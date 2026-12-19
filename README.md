@@ -8,6 +8,22 @@ incoming payments by **memo + asset + wallet**, accumulates partials from
 different payers, tracks settlement status, and exports settlement reports
 (JSON / CSV / printable HTML).
 
+## Live demo & screenshots
+
+**Live demo (Render free tier):** _deployment pending — see "Hosting on Render" below;
+the blueprint is in `render.yaml`._
+
+Screenshots below are from the running server (headless Chrome against
+`http://localhost:3000`, the same app that deploys to Render):
+
+| Dashboard (8 seeded testnet proof invoices) | Buyer payment page (`/pay/SF-KTBXNV`) |
+|---|---|
+| ![Dashboard](docs/screenshots/01-dashboard.png) | ![Buyer payment page](docs/screenshots/02-buyer-payment-page.png) |
+
+| Pricing — hypothesis, labelled unvalidated | Printable settlement report (`/report.html`) |
+|---|---|
+| ![Pricing](docs/screenshots/03-pricing-hypothesis.png) | ![Settlement report](docs/screenshots/04-settlement-report.png) |
+
 ## Status of this milestone (honest limits)
 
 - **Step 1 (done):** scaffold + matching engine + tests.
@@ -113,13 +129,17 @@ normalization fixtures, store persistence, and report output.
 ## Layout
 
 ```
-server/           config, money (stroops/BigInt), store, engine, horizon watcher, reports, http server
+server/           config, money (stroops/BigInt), store, engine, horizon watcher, reports,
+                  seed.js (hosted demo seed), http server
 public/           dashboard, buyer payment page, pricing, styles
 scripts/          Step 2: setup-wallets.js, run-proofs.js (live testnet proofs)
                   Step 3: deploy-contract.js, register-onchain.js, copy-wasm.js, lib/
 contracts/settlement-registry/   Soroban Rust contract (deployed to testnet), Cargo.lock,
                                  settlement_registry.wasm (exact deployed artifact)
-test/             node:test suite (offline; 28 tests)
+seed/demo-store.json             public proof state loaded on hosted boot (DEMO_SEED=1)
+docs/screenshots/                dashboard, buyer page, pricing, report (PNG)
+render.yaml                      Render Blueprint (free plan, no card)
+test/             node:test suite (offline; 32 tests)
 proofs/           wallet-setup.json, proof-cases.json, soroban-deploy.json,
                   onchain-registry.json (public keys + tx hashes only)
 data/store.json   runtime state (git-ignored)
@@ -217,6 +237,54 @@ left one extra instance at `CBHULFSVO4YIVKTBTD3UR4COHH4A36L57WKP7MNT4GEUI4WLZZR4
 `c87fea5ed5642253c1ff5640e9767b1c9e85496b82e32fc5338f6696f22b3099`). It was
 also that earlier attempt that uploaded the wasm, which is why the recorded
 deploy run skipped re-uploading. Testnet only, zero users, zero revenue.
+
+## Hosting on Render (free plan, no credit card)
+
+The repo ships a Render Blueprint (`render.yaml`). Two ways to go live:
+
+**A. Blueprint (in the Render dashboard):**
+1. Create a free Render account (GitHub sign-in; no card required).
+2. Dashboard → **New → Blueprint** → pick this repo → **Apply**.
+3. Render reads `render.yaml` and creates the free web service
+   `settleflow-stellar`:
+   - runtime `node`, plan `free`, branch `master`
+   - build `npm ci --omit=dev`, start `npm start`, health check `/api/health`
+   - env: `NODE_VERSION=20.18.0`, `DEMO_SEED=1`, testnet Horizon/Soroban
+     URLs, testnet USDC issuer, `SETTLEMENT_CONTRACT_ID`
+4. First deploy takes a couple of minutes; the URL is
+   `https://<service-name>.onrender.com`.
+
+**B. Manual web service:** create a Web Service pointing at this repo with
+the same values as `render.yaml`.
+
+Free-tier honest notes:
+
+- **Spins down when idle** (~15 min); the next request pays a cold start.
+- **Ephemeral disk:** `data/store.json` resets on deploy/restart. With
+  `DEMO_SEED=1` the server reloads the bundled public proof state
+  (`seed/demo-store.json`: the 8 Step 2 testnet proof invoices) on boot.
+  Invoices you create on the hosted demo may disappear after a restart.
+- **No secrets on the host:** the server never signs anything, so Render
+  gets no wallet keys — only public testnet config values.
+
+## Honest limits (all of them in one place)
+
+- **Testnet only.** Stellar testnet, Soroban testnet. No mainnet, no real funds.
+- **Zero users, zero revenue.** Nobody has signed up or paid anything.
+- **Pricing is an unvalidated hypothesis.** $19/$49 on `/pricing` are guesses,
+  labelled as such on the page and in the report.
+- **Deterministic, not AI.** "Intelligence" = exact rules: memo + asset +
+  wallet. No model, no training data.
+- **USDC proofs are offline-only.** The Circle testnet faucet was unavailable,
+  so the live payment proofs and the on-chain attested invoice are in XLM.
+  USDC trustlines exist on all four wallets; USDC matching (exact issuer) is
+  covered by unit tests only.
+- **On-chain registry is an attestation log, not custody.** The contract
+  stores invoice records, payment attestations, and hash commitments; it never
+  holds or moves funds. Attestations are submitted manually via
+  `npm run register` for one proof invoice, not automatically by the watcher.
+- **Hosted demo caveats:** Render free tier spins down when idle and has an
+  ephemeral disk (demo data is re-seeded from public proof state on boot).
 
 ## Next milestones (not done here)
 

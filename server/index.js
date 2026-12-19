@@ -12,11 +12,22 @@ const { createInvoice } = require('./invoices');
 const { scanWallets, isValidPublicKey } = require('./horizon');
 const { reconcileAll } = require('./engine');
 const { buildReport, buildCsv, buildHtml } = require('./report');
+const { seedIfEmpty } = require('./seed');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const STORE_PATH = path.join(__dirname, '..', config.DATA_DIR, config.STORE_FILE);
 
 const store = new Store(STORE_PATH);
+
+// Hosted demo (e.g. Render free, ephemeral disk): seed public proof data on
+// first boot when DEMO_SEED=1 and the store is empty.
+if (config.DEMO_SEED === '1') {
+  const seedPath = path.join(__dirname, '..', config.SEED_FILE);
+  const seeded = seedIfEmpty(store, seedPath);
+  if (seeded.seeded) {
+    console.log(`[seed] demo state loaded: ${seeded.invoices} invoices (public testnet proof data)`);
+  }
+}
 
 // Optional seed wallets from .env WATCH_WALLETS (comma-separated).
 for (const w of (config.WATCH_WALLETS || '').split(',').map((s) => s.trim()).filter(Boolean)) {
@@ -201,7 +212,7 @@ const PORT = Number(config.PORT);
 server.listen(PORT, () => {
   console.log(`SettleFlow Intelligence (testnet scaffold) running at http://localhost:${PORT}`);
   console.log(`  Horizon:  ${config.HORIZON_URL}`);
-  console.log(`  Soroban:  ${config.SOROBAN_RPC_URL} (contract not deployed yet)`);
+  console.log(`  Soroban:  ${config.SOROBAN_RPC_URL}${config.SETTLEMENT_CONTRACT_ID ? ` (registry: ${config.SETTLEMENT_CONTRACT_ID})` : ' (no registry configured)'}`);
   console.log(`  Watching ${store.listWallets().length} wallet(s). POST /api/scan to poll Horizon.`);
 });
 

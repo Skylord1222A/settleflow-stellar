@@ -9,6 +9,12 @@ const DEFAULTS = {
   WATCH_WALLETS: '',
   DATA_DIR: 'data',
   STORE_FILE: 'store.json',
+  // Hosted demo: when DEMO_SEED=1 and the store is empty, load the bundled
+  // public demo state (Step 2 proof invoices). Off by default.
+  DEMO_SEED: '',
+  SEED_FILE: 'seed/demo-store.json',
+  // Public value (contract address), set by `npm run deploy` in .env / Render env.
+  SETTLEMENT_CONTRACT_ID: '',
 };
 
 function readEnv() {

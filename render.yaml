@@ -1,0 +1,37 @@
+# Render Blueprint — SettleFlow Intelligence (free plan, no credit card).
+#
+# Deploy: Render Dashboard -> New -> Blueprint -> pick this repo -> Apply.
+# Render reads this file and creates the web service below.
+#
+# Notes for the free tier:
+#   - plan: free (spins down after ~15 min idle; cold start on next request)
+#   - ephemeral disk: data/store.json resets on every deploy/restart, so
+#     DEMO_SEED=1 loads the bundled public proof state on boot
+#   - no secrets are needed at runtime: the server never signs anything.
+#     Wallet secrets from `npm run setup` stay in local .env only.
+services:
+  - type: web
+    name: settleflow-stellar
+    runtime: node
+    plan: free
+    region: oregon
+    branch: master
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 20.18.0
+      - key: NODE_ENV
+        value: production
+      - key: DEMO_SEED
+        value: "1"
+      - key: HORIZON_URL
+        value: https://horizon-testnet.stellar.org
+      - key: SOROBAN_RPC_URL
+        value: https://soroban-testnet.stellar.org
+      - key: USDC_ISSUER
+        value: GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5
+      - key: SETTLEMENT_CONTRACT_ID
+        value: CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE

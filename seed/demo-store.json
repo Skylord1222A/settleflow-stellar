@@ -1,0 +1,345 @@
+{
+  "_note": "Public demo state from the Step 2 live testnet proofs (invoice records, public wallet addresses, payment tx ids). No secrets.",
+  "invoices": [
+    {
+      "id": "17ce1cd9-0399-4a82-be0b-e8629da369db",
+      "memoCode": "SF-KTBXNV",
+      "customer": "Exact Co",
+      "amount": "5.0",
+      "asset": {
+        "code": "XLM"
+      },
+      "dueDate": "2026-12-31",
+      "receivingWallet": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "createdAt": "2026-12-19T03:54:36.334Z",
+      "payments": [
+        {
+          "txId": "d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795",
+          "from": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+          "amount": "5.0000000",
+          "asset": {
+            "code": "XLM"
+          },
+          "memo": "SF-KTBXNV",
+          "ledgerCreatedAt": "2026-12-19T03:47:25Z"
+        }
+      ],
+      "receivedAmount": "5.0",
+      "status": "PAID"
+    },
+    {
+      "id": "8afc81e0-3764-4588-b3f8-4cd6654a9cb8",
+      "memoCode": "SF-37YYNJ",
+      "customer": "Partial Co",
+      "amount": "8.0",
+      "asset": {
+        "code": "XLM"
+      },
+      "dueDate": "2026-12-31",
+      "receivingWallet": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "createdAt": "2026-12-19T03:54:42.334Z",
+      "payments": [
+        {
+          "txId": "1673d9bdd3165aacd9b0287247304cb514120c9db5f74b633514a07321873cd3",
+          "from": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+          "amount": "3.0000000",
+          "asset": {
+            "code": "XLM"
+          },
+          "memo": "SF-37YYNJ",
+          "ledgerCreatedAt": "2026-12-19T03:47:30Z"
+        },
+        {
+          "txId": "49466b8ebd380a2d0867eede937beef0f8da291129c494fe4de9fc4cb6c447fe",
+          "from": "GAJ3QIHBR23SYETPNAKZYU5J7DOT6J5FTRMUNEFFBI4NT5NDBF7QPIKW",
+          "amount": "4.0000000",
+          "asset": {
+            "code": "XLM"
+          },
+          "memo": "SF-37YYNJ",
+          "ledgerCreatedAt": "2026-12-19T03:47:35Z"
+        },
+        {
+          "txId": "ddd377e5eec4383e11403c840c424cd75b5531facae9577bdb6400295645e840",
+          "from": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+          "amount": "1.0000000",
+          "asset": {
+            "code": "XLM"
+          },
+          "memo": "SF-37YYNJ",
+          "ledgerCreatedAt": "2026-12-19T03:47:40Z"
+        }
+      ],
+      "receivedAmount": "8.0",
+      "status": "PAID"
+    },
+    {
+      "id": "ab41403f-09bb-404c-9057-c4ab97d01f61",
+      "memoCode": "SF-H7TEXP",
+      "customer": "Under Co",
+      "amount": "10.0",
+      "asset": {
+        "code": "XLM"
+      },
+      "dueDate": "2026-12-31",
+      "receivingWallet": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "createdAt": "2026-12-19T03:54:58.097Z",
+      "payments": [
+        {
+          "txId": "8edb05ef49cd96c05e3fe802454d44e23c292b48b46ba822c4aaa543d0c71a1e",
+          "from": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+          "amount": "9.9999999",
+          "asset": {
+            "code": "XLM"
+          },
+          "memo": "SF-H7TEXP",
+          "ledgerCreatedAt": "2026-12-19T03:47:45Z"
+        }
+      ],
+      "receivedAmount": "9.9999999",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "25fdc33d-05aa-4765-bf61-a02ad8ed302d",
+      "memoCode": "SF-RMHH7G",
+      "customer": "Over Co",
+      "amount": "2.0",
+      "asset": {
+        "code": "XLM"
+      },
+      "dueDate": "2026-12-31",
+      "receivingWallet": "GB2PEOPZIZZTFATI3ZVRGFN43ENHHTQ7ABJFEIR2EHMYKWOYR4FZBCDR",
+      "createdAt": "2026-12-19T03:55:02.175Z",
+      "payments": [
+        {
+          "txId": "a757cf4bc80f68672e87dc65cf40ba4f8ddeb1a7b5fc9a86939a662ce1eff209",
+          "from": "GAJ3QIHBR23SYETPNAKZYU5J7DOT6J5FTRMUNEFFBI4NT5NDBF7QPIKW",
+          "amount": "2.0000001",
+          "asset": {
+            "code": "XLM"
+          },
+          "memo": "SF-RMHH7G",
+          "ledgerCreatedAt": "2026-12-19T03:47:50Z"
+        }
+      ],
+      "receivedAmount": "2.0000001",
+      "status": "OVERPAID"
+    },
+    {
+      "id": "05cde04c-680a-4408-86f1-15066d1770e5",
+      "memoCode": "SF-ZG3QH9",
+      "customer": "Dup Co",
+      "amount": "6.0",
+      "asset": {
+        "code": "XLM"
+      },
+      "dueDate": "2026-12-31",
+      "receivingWallet": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "createdAt": "2026-12-19T03:55:07.279Z",
+      "payments": [
+        {
+          "txId": "26db38ef26c4c6be771baeddbac8838670a95a04268dd9e7597f80ea51a2237a",
+          "from": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+          "amount": "3.0000000",
+          "asset": {
+            "code": "XLM"
+          },
+          "memo": "SF-ZG3QH9",
+          "ledgerCreatedAt": "2026-12-19T03:47:55Z"
+        }
+      ],
+      "receivedAmount": "3.0",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "3db53028-fac1-4d3e-a5be-0485ab1ee7b6",
+      "memoCode": "SF-E3TN9S",
+      "customer": "WrongMemo Co",
+      "amount": "7.0",
+      "asset": {
+        "code": "XLM"
+      },
+      "dueDate": "2026-12-31",
+      "receivingWallet": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "createdAt": "2026-12-19T03:55:12.768Z",
+      "payments": [],
+      "receivedAmount": "0.0",
+      "status": "UNPAID"
+    },
+    {
+      "id": "2fecd65b-e695-481a-a9b6-57d6398be15f",
+      "memoCode": "SF-UGCMXZ",
+      "customer": "WalletA Co",
+      "amount": "4.0",
+      "asset": {
+        "code": "XLM"
+      },
+      "dueDate": "2026-12-31",
+      "receivingWallet": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "createdAt": "2026-12-19T03:55:17.310Z",
+      "payments": [],
+      "receivedAmount": "0.0",
+      "status": "UNPAID"
+    },
+    {
+      "id": "39b82a75-fdc7-4635-a176-f97dffe29a5b",
+      "memoCode": "SF-VYDS2N",
+      "customer": "WalletB Co",
+      "amount": "4.0",
+      "asset": {
+        "code": "XLM"
+      },
+      "dueDate": "2026-12-31",
+      "receivingWallet": "GB2PEOPZIZZTFATI3ZVRGFN43ENHHTQ7ABJFEIR2EHMYKWOYR4FZBCDR",
+      "createdAt": "2026-12-19T03:55:17.312Z",
+      "payments": [
+        {
+          "txId": "f6041ff8fc9c27737b13292a1dbd0bff5ee068ef8f924394fa7218c6bcb7bd58",
+          "from": "GAJ3QIHBR23SYETPNAKZYU5J7DOT6J5FTRMUNEFFBI4NT5NDBF7QPIKW",
+          "amount": "4.0000000",
+          "asset": {
+            "code": "XLM"
+          },
+          "memo": "SF-VYDS2N",
+          "ledgerCreatedAt": "2026-12-19T03:48:10Z"
+        }
+      ],
+      "receivedAmount": "4.0",
+      "status": "PAID"
+    }
+  ],
+  "payments": [
+    {
+      "txId": "d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795",
+      "from": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+      "to": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "amount": "5.0000000",
+      "asset": {
+        "code": "XLM"
+      },
+      "memo": "SF-KTBXNV",
+      "ledgerCreatedAt": "2026-12-19T03:47:25Z",
+      "pagingToken": "27168580135030785"
+    },
+    {
+      "txId": "1673d9bdd3165aacd9b0287247304cb514120c9db5f74b633514a07321873cd3",
+      "from": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+      "to": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "amount": "3.0000000",
+      "asset": {
+        "code": "XLM"
+      },
+      "memo": "SF-37YYNJ",
+      "ledgerCreatedAt": "2026-12-19T03:47:30Z",
+      "pagingToken": "27168584429998081"
+    },
+    {
+      "txId": "49466b8ebd380a2d0867eede937beef0f8da291129c494fe4de9fc4cb6c447fe",
+      "from": "GAJ3QIHBR23SYETPNAKZYU5J7DOT6J5FTRMUNEFFBI4NT5NDBF7QPIKW",
+      "to": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "amount": "4.0000000",
+      "asset": {
+        "code": "XLM"
+      },
+      "memo": "SF-37YYNJ",
+      "ledgerCreatedAt": "2026-12-19T03:47:35Z",
+      "pagingToken": "27168588724981761"
+    },
+    {
+      "txId": "ddd377e5eec4383e11403c840c424cd75b5531facae9577bdb6400295645e840",
+      "from": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+      "to": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "amount": "1.0000000",
+      "asset": {
+        "code": "XLM"
+      },
+      "memo": "SF-37YYNJ",
+      "ledgerCreatedAt": "2026-12-19T03:47:40Z",
+      "pagingToken": "27168593019957249"
+    },
+    {
+      "txId": "8edb05ef49cd96c05e3fe802454d44e23c292b48b46ba822c4aaa543d0c71a1e",
+      "from": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+      "to": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "amount": "9.9999999",
+      "asset": {
+        "code": "XLM"
+      },
+      "memo": "SF-H7TEXP",
+      "ledgerCreatedAt": "2026-12-19T03:47:45Z",
+      "pagingToken": "27168597314908161"
+    },
+    {
+      "txId": "a757cf4bc80f68672e87dc65cf40ba4f8ddeb1a7b5fc9a86939a662ce1eff209",
+      "from": "GAJ3QIHBR23SYETPNAKZYU5J7DOT6J5FTRMUNEFFBI4NT5NDBF7QPIKW",
+      "to": "GB2PEOPZIZZTFATI3ZVRGFN43ENHHTQ7ABJFEIR2EHMYKWOYR4FZBCDR",
+      "amount": "2.0000001",
+      "asset": {
+        "code": "XLM"
+      },
+      "memo": "SF-RMHH7G",
+      "ledgerCreatedAt": "2026-12-19T03:47:50Z",
+      "pagingToken": "27168601609883649"
+    },
+    {
+      "txId": "26db38ef26c4c6be771baeddbac8838670a95a04268dd9e7597f80ea51a2237a",
+      "from": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+      "to": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "amount": "3.0000000",
+      "asset": {
+        "code": "XLM"
+      },
+      "memo": "SF-ZG3QH9",
+      "ledgerCreatedAt": "2026-12-19T03:47:55Z",
+      "pagingToken": "27168605904846849"
+    },
+    {
+      "txId": "b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe",
+      "from": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+      "to": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "amount": "7.0000000",
+      "asset": {
+        "code": "XLM"
+      },
+      "memo": "SF-NOPE99",
+      "ledgerCreatedAt": "2026-12-19T03:48:00Z",
+      "pagingToken": "27168610199826433"
+    },
+    {
+      "txId": "76c5069dcb5f60c673fd3352c5cbf38bcd4d947fd263baa491df1a93d140939f",
+      "from": "GAJ3QIHBR23SYETPNAKZYU5J7DOT6J5FTRMUNEFFBI4NT5NDBF7QPIKW",
+      "to": "GB2PEOPZIZZTFATI3ZVRGFN43ENHHTQ7ABJFEIR2EHMYKWOYR4FZBCDR",
+      "amount": "4.0000000",
+      "asset": {
+        "code": "XLM"
+      },
+      "memo": "SF-UGCMXZ",
+      "ledgerCreatedAt": "2026-12-19T03:48:05Z",
+      "pagingToken": "27168614494777345"
+    },
+    {
+      "txId": "f6041ff8fc9c27737b13292a1dbd0bff5ee068ef8f924394fa7218c6bcb7bd58",
+      "from": "GAJ3QIHBR23SYETPNAKZYU5J7DOT6J5FTRMUNEFFBI4NT5NDBF7QPIKW",
+      "to": "GB2PEOPZIZZTFATI3ZVRGFN43ENHHTQ7ABJFEIR2EHMYKWOYR4FZBCDR",
+      "amount": "4.0000000",
+      "asset": {
+        "code": "XLM"
+      },
+      "memo": "SF-VYDS2N",
+      "ledgerCreatedAt": "2026-12-19T03:48:10Z",
+      "pagingToken": "27168618789744641"
+    }
+  ],
+  "unmatched": [
+    "b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe",
+    "76c5069dcb5f60c673fd3352c5cbf38bcd4d947fd263baa491df1a93d140939f"
+  ],
+  "wallets": [
+    "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+    "GB2PEOPZIZZTFATI3ZVRGFN43ENHHTQ7ABJFEIR2EHMYKWOYR4FZBCDR"
+  ],
+  "cursors": {
+    "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E": "now",
+    "GB2PEOPZIZZTFATI3ZVRGFN43ENHHTQ7ABJFEIR2EHMYKWOYR4FZBCDR": "now"
+  }
+}
