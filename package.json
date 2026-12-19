@@ -7,7 +7,9 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "setup": "node scripts/setup-wallets.js",
+    "proof": "node scripts/run-proofs.js"
   },
   "engines": {
     "node": ">=20"

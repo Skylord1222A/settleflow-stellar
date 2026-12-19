@@ -1,0 +1,85 @@
+{
+  "runAt": "2026-12-19T03:54:00.011Z",
+  "network": "TESTNET",
+  "horizon": "https://horizon-testnet.stellar.org",
+  "usdcIssuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "wallets": {
+    "MERCHANT1": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+    "MERCHANT2": "GB2PEOPZIZZTFATI3ZVRGFN43ENHHTQ7ABJFEIR2EHMYKWOYR4FZBCDR",
+    "PAYER1": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+    "PAYER2": "GAJ3QIHBR23SYETPNAKZYU5J7DOT6J5FTRMUNEFFBI4NT5NDBF7QPIKW"
+  },
+  "funding": {
+    "MERCHANT1": {
+      "ok": true,
+      "hash": "ee9eede49cd01d65b8d4613893dcdaf1cc98dcc8f50c4dc1e039c615fe92436b"
+    },
+    "MERCHANT2": {
+      "ok": true,
+      "hash": "a92044fd502096273e7ea5dde1696a7864938591d870dd50544dee629b0bb343"
+    },
+    "PAYER1": {
+      "ok": true,
+      "hash": "7a3a939e986afe04aa5fadb5a479879306887b10292883140fef9c714e76ffa0"
+    },
+    "PAYER2": {
+      "ok": true,
+      "hash": "0bd8473b85e8794a4ecb1344193c89b7fbe57dc731e2ac7561c881a2badf5397"
+    }
+  },
+  "trustlines": {
+    "MERCHANT1": {
+      "ok": true,
+      "hash": "a7ecdde1ae77e1de3dae6b82b2428e1b0df145651af49ea6bb74f69d3f45f65a"
+    },
+    "MERCHANT2": {
+      "ok": true,
+      "hash": "db29e7caf5029157adbbee559597c265e0506c982902a1d15f55d8f933d7bdef"
+    },
+    "PAYER1": {
+      "ok": true,
+      "hash": "ab421b0af939b0c62ee63d29ae51e42eb65411cb48ca45ba0aa3a70e78893a37"
+    },
+    "PAYER2": {
+      "ok": true,
+      "hash": "1ba20947106b2e4fb559590fc0359ff148d35ba0c7d174a9412627fcaeb9b8b2"
+    }
+  },
+  "circleFaucet": {
+    "obtained": false,
+    "detail": [
+      {
+        "role": "PAYER1",
+        "ok": false,
+        "detail": [
+          "https://faucet.circle.com/api/stellar/testnet -> 404 <!DOCTYPE html><html class=\"min-h-screen w-full\" lang=\"en\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"w",
+          "https://faucet.circle.com/api/testnet/stellar -> 404 <!DOCTYPE html><html class=\"min-h-screen w-full\" lang=\"en\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"w"
+        ]
+      },
+      {
+        "role": "PAYER2",
+        "ok": false,
+        "detail": [
+          "https://faucet.circle.com/api/stellar/testnet -> 404 <!DOCTYPE html><html class=\"min-h-screen w-full\" lang=\"en\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"w",
+          "https://faucet.circle.com/api/testnet/stellar -> 404 <!DOCTYPE html><html class=\"min-h-screen w-full\" lang=\"en\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"w"
+        ]
+      },
+      {
+        "role": "MERCHANT1",
+        "ok": false,
+        "detail": [
+          "https://faucet.circle.com/api/stellar/testnet -> 404 <!DOCTYPE html><html class=\"min-h-screen w-full\" lang=\"en\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"w",
+          "https://faucet.circle.com/api/testnet/stellar -> 404 <!DOCTYPE html><html class=\"min-h-screen w-full\" lang=\"en\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"w"
+        ]
+      },
+      {
+        "role": "MERCHANT2",
+        "ok": false,
+        "detail": [
+          "https://faucet.circle.com/api/stellar/testnet -> 404 <!DOCTYPE html><html class=\"min-h-screen w-full\" lang=\"en\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"w",
+          "https://faucet.circle.com/api/testnet/stellar -> 404 <!DOCTYPE html><html class=\"min-h-screen w-full\" lang=\"en\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"w"
+        ]
+      }
+    ]
+  }
+}

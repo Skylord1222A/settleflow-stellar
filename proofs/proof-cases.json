@@ -1,0 +1,84 @@
+{
+  "runAt": "2026-12-19T03:55:27.968Z",
+  "network": "TESTNET",
+  "horizon": "https://horizon-testnet.stellar.org",
+  "assetUsed": "XLM (native)",
+  "note": "USDC trustlines established; Circle testnet USDC faucet unavailable at run time, so live payments were made in XLM. USDC+issuer matching is covered by offline unit tests. See README for the honest labelling.",
+  "cases": [
+    {
+      "id": 1,
+      "title": "exact payment -> PAID",
+      "expected": "PAID",
+      "ok": true,
+      "txHashes": [
+        "d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795"
+      ],
+      "detail": "status=PAID received=5.0 payments=1"
+    },
+    {
+      "id": 2,
+      "title": "partial x2 different payers accumulate -> PARTIAL -> PAID",
+      "expected": "PARTIAL(7/8) then PAID(8/8)",
+      "ok": true,
+      "txHashes": [
+        "1673d9bdd3165aacd9b0287247304cb514120c9db5f74b633514a07321873cd3",
+        "49466b8ebd380a2d0867eede937beef0f8da291129c494fe4de9fc4cb6c447fe",
+        "ddd377e5eec4383e11403c840c424cd75b5531facae9577bdb6400295645e840"
+      ],
+      "detail": "status=PAID received=8.0 payments=3 payers=2"
+    },
+    {
+      "id": 3,
+      "title": "under-payment -> PARTIAL",
+      "expected": "PARTIAL",
+      "ok": true,
+      "txHashes": [
+        "8edb05ef49cd96c05e3fe802454d44e23c292b48b46ba822c4aaa543d0c71a1e"
+      ],
+      "detail": "status=PARTIAL received=9.9999999 of 10.0"
+    },
+    {
+      "id": 4,
+      "title": "over-payment -> OVERPAID",
+      "expected": "OVERPAID",
+      "ok": true,
+      "txHashes": [
+        "a757cf4bc80f68672e87dc65cf40ba4f8ddeb1a7b5fc9a86939a662ce1eff209"
+      ],
+      "detail": "status=OVERPAID received=2.0000001 of 2.0"
+    },
+    {
+      "id": 5,
+      "title": "duplicate tx re-observed from Horizon -> counted once",
+      "expected": "state unchanged, tx counted once",
+      "ok": true,
+      "txHashes": [
+        "26db38ef26c4c6be771baeddbac8838670a95a04268dd9e7597f80ea51a2237a"
+      ],
+      "detail": "status=PARTIAL received=3.0 payments=1 duplicates_skipped=1"
+    },
+    {
+      "id": 6,
+      "title": "wrong memo -> UNMATCHED, invoice UNPAID",
+      "expected": "UNMATCHED / UNPAID",
+      "ok": true,
+      "txHashes": [
+        "b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe"
+      ],
+      "detail": "status=UNPAID unmatchedTx=b14f31e3…"
+    },
+    {
+      "id": 7,
+      "title": "multi-wallet: right memo to wrong wallet -> UNMATCHED; right memo to right wallet -> PAID",
+      "expected": "A UNPAID, B PAID, 1 UNMATCHED",
+      "ok": true,
+      "txHashes": [
+        "76c5069dcb5f60c673fd3352c5cbf38bcd4d947fd263baa491df1a93d140939f",
+        "f6041ff8fc9c27737b13292a1dbd0bff5ee068ef8f924394fa7218c6bcb7bd58"
+      ],
+      "detail": "invA=UNPAID invB=PAID unmatchedTx=76c5069d…"
+    }
+  ],
+  "passed": 7,
+  "failed": 0
+}
