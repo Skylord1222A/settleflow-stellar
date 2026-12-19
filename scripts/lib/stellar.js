@@ -58,7 +58,12 @@ function buildPaymentTx({ secret, destination, asset, amount, memo, sequence }) 
     .setTimeout(60)
     .build();
   tx.sign(kp);
-  return { xdr: tx.toXDR(), hash: tx.hash().toString('hex') };
+  return { xdr: tx.toXDR(), hash: txHashHex(tx) };
+}
+
+// SDK v17 returns the tx hash as a Uint8Array; normalize to lowercase hex.
+function txHashHex(tx) {
+  return Buffer.from(tx.hash()).toString('hex');
 }
 
 function buildTrustlineTx({ secret, asset, limit, sequence }) {
@@ -75,7 +80,7 @@ function buildTrustlineTx({ secret, asset, limit, sequence }) {
     .setTimeout(60)
     .build();
   tx.sign(kp);
-  return { xdr: tx.toXDR(), hash: tx.hash().toString('hex') };
+  return { xdr: tx.toXDR(), hash: txHashHex(tx) };
 }
 
 function assetToSdk(asset) {
@@ -164,5 +169,5 @@ async function tryCircleFaucet(publicKey, { timeoutMs = 12000 } = {}) {
 
 module.exports = {
   getAccount, friendbotFund, buildPaymentTx, buildTrustlineTx,
-  submitTx, waitForTx, tryCircleFaucet, assetToSdk, sleep,
+  submitTx, waitForTx, tryCircleFaucet, assetToSdk, sleep, txHashHex,
 };

@@ -1,19 +1,20 @@
+#![no_std]
 //! SettleFlow Intelligence — settlement registry (Stellar Soroban contract).
 //!
-//! SCAFFOLD ONLY. This contract is NOT deployed, NOT built, and NOT invoked
-//! anywhere in the current milestone. It exists so the on-chain design is
-//! reviewable. Per the hack plan: stop after scaffold + matching engine +
-//! tests; no contract deploy and no transactions yet.
-//!
-//! Design intent (deterministic, not AI — same rules as the Node engine):
+//! Deployed to Soroban TESTNET in Step 3 (see README for the contract ID and
+//! tx hashes). Deterministic, not AI — same rules as the Node engine:
 //!   - A merchant registers an invoice on-chain keyed by its SF-XXXXXX memo.
-//!   - The off-chain watcher (Horizon) records payment attestations here.
+//!   - The off-chain watcher (Horizon) records payment attestations here;
+//!     duplicates are rejected by tx id, so each transaction counts once.
 //!   - Status is recomputed from the recorded payments, never stored as a
-//!     free-floating claim, so the on-chain state is verifiable.
+//!     free-floating claim.
+//!   - The sha256 of the canonical off-chain invoice record and of the
+//!     canonical settlement report are committed on-chain (record_*_hash)
+//!     and can be read back (get_*_hash) to verify the off-chain state.
 //!
-//! All amounts are BigInt-like u128 stroops (7 decimals, like Stellar).
+//! All amounts are u128 stroops (7 decimals, like Stellar).
 
-use soroban_sdk::{contract, contracterror, contractimpl, contracttype, vec, Address, Env, String, Symbol, Vec};
+use soroban_sdk::{contract, contracterror, contractimpl, contracttype, vec, Env, String, Symbol, Vec};
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -28,8 +29,6 @@ pub enum Error {
     AssetMismatch = 4,
     /// Amount not positive.
     InvalidAmount = 5,
-    /// Caller is not the invoice owner.
-    NotOwner = 6,
 }
 
 #[contracttype]
@@ -43,7 +42,6 @@ pub enum Asset {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Invoice {
     pub memo_code: String,
-    pub owner: Address,
     pub customer: String,
     /// Invoice total in stroops (7 decimals).
     pub amount_stroops: u128,
@@ -93,10 +91,8 @@ impl SettlementRegistry {
         if env.storage().persistent().has(&key) {
             return Err(Error::InvoiceAlreadyExists);
         }
-        let owner = env.current_contract_address();
         let invoice = Invoice {
             memo_code: memo_code.clone(),
-            owner,
             customer,
             amount_stroops,
             asset,
@@ -160,10 +156,63 @@ impl SettlementRegistry {
             .get(&key)
             .ok_or(Error::InvoiceNotFound)
     }
+
+    /// Commit the sha256 (hex) of the canonical off-chain invoice record.
+    /// Requires the invoice to exist on-chain. Overwrites allowed so the
+    /// commitment can be updated if the off-chain record changes.
+    pub fn record_invoice_hash(env: Env, memo_code: String, invoice_hash: String) -> Result<(), Error> {
+        require_invoice(&env, &memo_code)?;
+        env.storage()
+            .persistent()
+            .set(&invoice_hash_key(&env, &memo_code), &invoice_hash);
+        Ok(())
+    }
+
+    /// Read back the committed invoice hash (empty string if not recorded).
+    pub fn get_invoice_hash(env: Env, memo_code: String) -> String {
+        env.storage()
+            .persistent()
+            .get(&invoice_hash_key(&env, &memo_code))
+            .unwrap_or_else(|| String::from_str(&env, ""))
+    }
+
+    /// Commit the sha256 (hex) of the canonical off-chain settlement report
+    /// for this invoice. Requires the invoice to exist on-chain.
+    pub fn record_report_hash(env: Env, memo_code: String, report_hash: String) -> Result<(), Error> {
+        require_invoice(&env, &memo_code)?;
+        env.storage()
+            .persistent()
+            .set(&report_hash_key(&env, &memo_code), &report_hash);
+        Ok(())
+    }
+
+    /// Read back the committed settlement report hash (empty string if not recorded).
+    pub fn get_report_hash(env: Env, memo_code: String) -> String {
+        env.storage()
+            .persistent()
+            .get(&report_hash_key(&env, &memo_code))
+            .unwrap_or_else(|| String::from_str(&env, ""))
+    }
+}
+
+fn require_invoice(env: &Env, memo_code: &String) -> Result<(), Error> {
+    if env.storage().persistent().has(&invoice_key(env, memo_code)) {
+        Ok(())
+    } else {
+        Err(Error::InvoiceNotFound)
+    }
 }
 
 fn invoice_key(env: &Env, memo_code: &String) -> (Symbol, String) {
     (Symbol::new(env, "invoice"), memo_code.clone())
+}
+
+fn invoice_hash_key(env: &Env, memo_code: &String) -> (Symbol, String) {
+    (Symbol::new(env, "invoice_hash"), memo_code.clone())
+}
+
+fn report_hash_key(env: &Env, memo_code: &String) -> (Symbol, String) {
+    (Symbol::new(env, "report_hash"), memo_code.clone())
 }
 
 /// Pure status computation — the same rule as the Node matching engine:
@@ -180,5 +229,6 @@ fn status_of(invoice: &Invoice) -> Status {
     }
 }
 
-// NOTE (honest limits): this contract has not been deployed to Soroban
-// testnet, has no users, and processes no real value. Testnet only.
+// NOTE (honest limits): testnet only. No users, no revenue, no real value.
+// Matching is deterministic rule-based, not AI. The contract is a registry
+// and attestation log — it does not custody funds or move value.

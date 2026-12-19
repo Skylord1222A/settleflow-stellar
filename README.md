@@ -14,8 +14,10 @@ different payers, tracks settlement status, and exports settlement reports
 - **Step 2 (done):** live testnet proofs — 4 testnet wallets, Friendbot
   funding, USDC trustlines, and 10 real payment transactions proving the
   7 matching cases. Tx hashes recorded above and in `proofs/`.
-- **Not done:** no Soroban contract deployment, nothing on-chain via Soroban.
-  We stop before that, as planned.
+- **Step 3 (done):** Soroban `settlement-registry` contract built to wasm,
+  deployed to Soroban testnet, invoice + payment registered on-chain,
+  invoice hash + settlement report hash committed on-chain, read back and
+  verified to match the off-chain engine (11/11 checks). See Step 3 below.
 - **Testnet only.** No mainnet, no real funds.
 - **Zero users. Zero revenue.** The [pricing page](http://localhost:3000/pricing)
   ($19 / $49) is an explicitly labelled, **unvalidated hypothesis**.
@@ -24,11 +26,11 @@ different payers, tracks settlement status, and exports settlement reports
 
 ## Stack
 
-- Node 20+ (zero web framework; `http` + `@stellar/stellar-sdk`)
+- Node 20+ (zero web framework; `http` + `@stellar/stellar-sdk` 17.5.0)
 - Static dashboard served by the same Node server (`npm start`)
 - JSON file store at `data/store.json` (runtime state, git-ignored)
-- Soroban Rust contract scaffold in `contracts/settlement-registry`
-  (**not deployed**)
+- Soroban Rust contract in `contracts/settlement-registry` → deployed to
+  Soroban testnet in Step 3 (contract ID below)
 - Horizon: `https://horizon-testnet.stellar.org`
 - Soroban RPC: `https://soroban-testnet.stellar.org`
 - Testnet USDC issuer: `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`
@@ -51,6 +53,19 @@ Step 2 scripts:
 npm run setup   # create/fund 4 testnet wallets, USDC trustlines, Circle faucet attempt
 npm run proof   # run proof cases 1-7 live on testnet, record tx hashes
 ```
+
+Step 3 scripts:
+
+```bash
+npm run build:contract   # cargo build --target wasm32-unknown-unknown --release + copy wasm
+npm run deploy           # upload wasm + deploy settlement-registry to Soroban testnet
+npm run register         # register proof invoice + payments, commit hashes, read back + verify
+```
+
+`build:contract` needs a Rust toolchain with the `wasm32-unknown-unknown`
+target (`cargo`). The built wasm is committed at
+`contracts/settlement-registry/settlement_registry.wasm`, so `deploy`,
+`register`, and all tests run without Rust.
 
 ## Pages
 
@@ -101,9 +116,12 @@ normalization fixtures, store persistence, and report output.
 server/           config, money (stroops/BigInt), store, engine, horizon watcher, reports, http server
 public/           dashboard, buyer payment page, pricing, styles
 scripts/          Step 2: setup-wallets.js, run-proofs.js (live testnet proofs)
-contracts/settlement-registry/   Soroban Rust scaffold (NOT deployed)
-test/             node:test suite (offline; 22 tests)
-proofs/           wallet-setup.json, proof-cases.json (public keys + tx hashes only)
+                  Step 3: deploy-contract.js, register-onchain.js, copy-wasm.js, lib/
+contracts/settlement-registry/   Soroban Rust contract (deployed to testnet), Cargo.lock,
+                                 settlement_registry.wasm (exact deployed artifact)
+test/             node:test suite (offline; 28 tests)
+proofs/           wallet-setup.json, proof-cases.json, soroban-deploy.json,
+                  onchain-registry.json (public keys + tx hashes only)
 data/store.json   runtime state (git-ignored)
 ```
 
@@ -147,8 +165,62 @@ USDC was obtained.** USDC trustlines to the exact issuer were created live,
 but the live payment proofs above were made in **XLM**. USDC+issuer matching
 is proven only by the offline unit tests, not by live transactions.
 
+## Step 3 — Soroban `settlement-registry` on testnet (2026-12-19)
+
+Contract built to wasm with `cargo build --target wasm32-unknown-unknown
+--release` (soroban-sdk 22, Rust 1.100.1), deployed via Soroban RPC with
+`@stellar/stellar-sdk` 17.5.0. Deployer/invoker: MERCHANT1
+(`GBTEHTVE…IPR2E`); the secret stays in `.env` only.
+
+| Item | Value |
+|---|---|
+| **Contract ID** | `CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE` |
+| Wasm sha256 | `8353c2ba7fc077fc9af989bbefc0e7bcbbd2fdc1eaa9411a4ebc8f00bd6ea1df` (24,160 bytes) |
+| Wasm upload tx | `e17ef652c8276892203808145470b6599858aad835a38b858e7f31746211d9c2` (SUCCESS, ledger 6339622) |
+| Deploy tx | `e5bfa12972445fece4acac08ab96bcc6cfdaeb5fbd0b89e92c089b2de645e25c` (SUCCESS, ledger 6339718) |
+
+On-chain attestation of the Step 2 proof invoice **`SF-KTBXNV`** ("Exact Co",
+5.0 XLM, received 5.0 XLM, status `PAID`, payment tx
+`d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795`):
+
+| Step | Contract call | Tx hash (all SUCCESS) |
+|---|---|---|
+| Register invoice | `register_invoice(SF-KTBXNV, "Exact Co", 50000000 stroops, NativeXlm, due_date)` | `264c1ef2c8dd67cdf9b3b84f6a44837ef858c2d59cfb5b2f36cbac3128e2dc66` |
+| Record payment | `record_payment(SF-KTBXNV, {tx_id, from, 50000000, NativeXlm})` | `c2fbbae0c3513f8aef1da3730cac963caadd52f3baf8f6cd618a57faaaa6807e` |
+| Commit invoice hash | `record_invoice_hash(SF-KTBXNV, e1ebad15…ffb3)` | `810ca33a4fd81deaccd72fea3c6b9b0363e763fab97532beef79791e5b3b7a42` |
+| Commit report hash | `record_report_hash(SF-KTBXNV, c5d761a2…7851)` | `9ca17a4e81566ea120cc07cf4f89b2b88d76d7ee6439a802d4916972fdda3f1b` |
+
+Hash commitments (sha256 of canonical, key-sorted JSON — see
+`scripts/lib/attest.js`):
+
+- Invoice hash `e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3`
+  = sha256 of `{memo_code, customer, amount_stroops, asset, due_date, payments[]}`
+- Settlement report hash `c5d761a276daedf6df363d2678007f77a74e20e3dad49d823062abed54f87851`
+  = sha256 of `{memo_code, status, amount_stroops, received_stroops, payment_count}`
+
+**Read back and verified (simulation, 11/11 MATCH):** `get_invoice` returned
+memo, customer, amount, received, payment count and payment tx id matching
+the off-chain engine; `invoice_status` returned `Paid` = off-chain `PAID`;
+`get_invoice_hash` and `get_report_hash` returned exactly the hashes above,
+and both were recomputed off-chain to confirm they match. Machine-readable:
+`proofs/soroban-deploy.json` and `proofs/onchain-registry.json`.
+
+Contract functions: `register_invoice`, `record_payment` (duplicate tx id
+rejected → counted once), `invoice_status`, `get_invoice`,
+`record_invoice_hash`, `get_invoice_hash`, `record_report_hash`,
+`get_report_hash`. The contract is a registry/attestation log: it does not
+custody funds or move value.
+
+Honest notes: an earlier deploy attempt (before the SDK v17 script fixes)
+left one extra instance at `CBHULFSVO4YIVKTBTD3UR4COHH4A36L57WKP7MNT4GEUI4WLZZR4E65K`
+(same wasm, unused, superseded by the canonical contract above; deploy tx
+`c87fea5ed5642253c1ff5640e9767b1c9e85496b82e32fc5338f6696f22b3099`). It was
+also that earlier attempt that uploaded the wasm, which is why the recorded
+deploy run skipped re-uploading. Testnet only, zero users, zero revenue.
+
 ## Next milestones (not done here)
 
-1. Deploy `settlement-registry` to Soroban testnet, record attestations on-chain.
-2. Record proof attestations on-chain via the contract.
-3. Stream (SSE) instead of 60s polling.
+1. Have the Horizon watcher submit `record_payment` attestations automatically
+   (today `npm run register` does it for one proof invoice).
+2. Stream (SSE) instead of 60s polling.
+3. Mainnet readiness review (real USDC issuer, fees, key management) — not started.

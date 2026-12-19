@@ -1,0 +1,17 @@
+{
+  "runAt": "2026-12-19T23:24:44.801Z",
+  "network": "TESTNET",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "wasmSha256": "8353c2ba7fc077fc9af989bbefc0e7bcbbd2fdc1eaa9411a4ebc8f00bd6ea1df",
+  "deployer": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+  "uploadTxHash": "e17ef652c8276892203808145470b6599858aad835a38b858e7f31746211d9c2",
+  "uploadNote": "The wasm was installed by the first deploy attempt (tx e17ef652..., RPC status SUCCESS, ledger 6339622). The recorded deploy run found the same wasm hash already installed and skipped re-uploading it.",
+  "deployTxHash": "e5bfa12972445fece4acac08ab96bcc6cfdaeb5fbd0b89e92c089b2de645e25c",
+  "deployLedger": 6339718,
+  "contractId": "CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE",
+  "supersededInstance": {
+    "contractId": "CBHULFSVO4YIVKTBTD3UR4COHH4A36L57WKP7MNT4GEUI4WLZZR4E65K",
+    "deployTxHash": "c87fea5ed5642253c1ff5640e9767b1c9e85496b82e32fc5338f6696f22b3099",
+    "note": "Earlier deploy attempt (before the SDK v17 script fixes). Same wasm, still on testnet, unused. The canonical instance is the contractId above."
+  }
+}

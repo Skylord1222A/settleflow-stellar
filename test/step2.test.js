@@ -38,7 +38,10 @@ test('tx builder: payment tx has correct op, memo, asset, amount', () => {
   assert.equal(op.asset.isNative(), true);
   const memo = tx.memo;
   assert.equal(memo.type, 'text');
-  assert.equal(String(memo.value?.toString() ?? memo.value).trim(), 'SF-ABC234');
+  const memoText = memo.value instanceof Uint8Array
+    ? Buffer.from(memo.value).toString('utf8')
+    : String(memo.value);
+  assert.equal(memoText.trim(), 'SF-ABC234');
 });
 
 test('tx builder: USDC payment uses the exact issuer; bad amounts rejected', () => {
