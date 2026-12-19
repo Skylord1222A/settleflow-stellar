@@ -1,0 +1,18 @@
+# Secrets - never commit
+.env
+
+# Dependencies
+node_modules/
+
+# Local JSON data store (runtime state)
+data/*.json
+
+# Build artifacts
+contracts/*/target/
+dist/
+build/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log

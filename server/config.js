@@ -1,0 +1,47 @@
+'use strict';
+// Central configuration. Values can be overridden via .env (git-ignored).
+
+const DEFAULTS = {
+  HORIZON_URL: 'https://horizon-testnet.stellar.org',
+  SOROBAN_RPC_URL: 'https://soroban-testnet.stellar.org',
+  USDC_ISSUER: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
+  PORT: '3000',
+  WATCH_WALLETS: '',
+  DATA_DIR: 'data',
+  STORE_FILE: 'store.json',
+};
+
+function readEnv() {
+  // Minimal .env loader (KEY=VALUE lines, # comments). Avoids extra deps.
+  const fs = require('fs');
+  const path = require('path');
+  const envPath = path.join(process.cwd(), '.env');
+  const out = {};
+  if (fs.existsSync(envPath)) {
+    for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq === -1) continue;
+      const key = trimmed.slice(0, eq).trim();
+      let val = trimmed.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+const env = readEnv();
+
+const config = {};
+for (const [key, def] of Object.entries(DEFAULTS)) {
+  config[key] = process.env[key] || env[key] || def;
+}
+
+module.exports = {
+  ...config,
+  isTest: process.env.NODE_ENV === 'test',
+};

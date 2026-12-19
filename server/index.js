@@ -1,0 +1,223 @@
+'use strict';
+// SettleFlow Intelligence - Node server.
+// Serves the static dashboard, the JSON API, the buyer payment pages,
+// and settlement reports. Single process, single window, this project only.
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const config = require('./config');
+const { Store } = require('./store');
+const { createInvoice } = require('./invoices');
+const { scanWallets, isValidPublicKey } = require('./horizon');
+const { reconcileAll } = require('./engine');
+const { buildReport, buildCsv, buildHtml } = require('./report');
+
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const STORE_PATH = path.join(__dirname, '..', config.DATA_DIR, config.STORE_FILE);
+
+const store = new Store(STORE_PATH);
+
+// Optional seed wallets from .env WATCH_WALLETS (comma-separated).
+for (const w of (config.WATCH_WALLETS || '').split(',').map((s) => s.trim()).filter(Boolean)) {
+  if (isValidPublicKey(w)) store.addWallet(w);
+}
+
+// ---------------------------------------------------------------------------
+// tiny helpers
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+};
+
+function sendJson(res, status, body) {
+  const data = JSON.stringify(body, null, 2);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(data);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 1e6) reject(Object.assign(new Error('body too large'), { statusCode: 413 }));
+    });
+    req.on('end', () => {
+      if (!raw) return resolve({});
+      try { resolve(JSON.parse(raw)); } catch { reject(Object.assign(new Error('invalid JSON body'), { statusCode: 400 })); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function serveStatic(res, filePath) {
+  fs.readFile(filePath, (err, data) => {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('Not found');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
+    res.end(data);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// API routes
+
+async function handleApi(req, res, url) {
+  const parts = url.pathname.split('/').filter(Boolean); // ['api', ...]
+
+  if (req.method === 'GET' && url.pathname === '/api/health') {
+    return sendJson(res, 200, { ok: true, horizon: config.HORIZON_URL, network: 'TESTNET' });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/invoices') {
+    return sendJson(res, 200, { invoices: store.listInvoices() });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/invoices') {
+    const body = await readBody(req);
+    const invoice = createInvoice(store, body, { usdcIssuer: config.USDC_ISSUER });
+    return sendJson(res, 201, { invoice, payUrl: `/pay/${invoice.memoCode}` });
+  }
+
+  if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'invoices' && parts[2]) {
+    const invoice = store.getInvoiceByMemo(parts[2]);
+    if (!invoice) return sendJson(res, 404, { error: 'invoice not found' });
+    return sendJson(res, 200, { invoice });
+  }
+
+  // Buyer payment page data: intentionally limited view for the payer.
+  if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'pay' && parts[2]) {
+    const invoice = store.getInvoiceByMemo(parts[2]);
+    if (!invoice) return sendJson(res, 404, { error: 'invoice not found' });
+    return sendJson(res, 200, {
+      memoCode: invoice.memoCode,
+      customer: invoice.customer,
+      amount: invoice.amount,
+      asset: invoice.asset,
+      dueDate: invoice.dueDate,
+      receivingWallet: invoice.receivingWallet,
+      status: invoice.status,
+      receivedAmount: invoice.receivedAmount,
+      usdcIssuer: invoice.asset.issuer || config.USDC_ISSUER,
+    });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/wallets') {
+    return sendJson(res, 200, { wallets: store.listWallets() });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/wallets') {
+    const body = await readBody(req);
+    const key = typeof body.wallet === 'string' ? body.wallet.trim() : '';
+    if (!isValidPublicKey(key)) {
+      return sendJson(res, 400, { error: 'wallet must be a valid Stellar public key (G...)' });
+    }
+    return sendJson(res, 201, { wallets: store.addWallet(key) });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/scan') {
+    const summary = await scanWallets(store, { horizonUrl: config.HORIZON_URL });
+    return sendJson(res, 200, { summary });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/unmatched') {
+    const ids = new Set(store.listUnmatchedTxIds());
+    return sendJson(res, 200, { unmatched: store.listPayments().filter((p) => ids.has(p.txId)) });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/report.json') {
+    // Full deterministic recompute from all known payments.
+    const all = store.listPayments();
+    const { invoices, unmatched } = reconcileAll(store.listInvoices(), all);
+    const unmatchedIds = new Set(unmatched.map((p) => p.txId));
+    const unmatchedPayments = all.filter((p) => unmatchedIds.has(p.txId));
+    return sendJson(res, 200, buildReport(invoices, unmatchedPayments));
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/report.csv') {
+    const { invoices } = reconcileAll(store.listInvoices(), store.listPayments());
+    res.writeHead(200, {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="settleflow-report.csv"',
+    });
+    return res.end(buildCsv(invoices));
+  }
+
+  return sendJson(res, 404, { error: 'not found' });
+}
+
+// ---------------------------------------------------------------------------
+// server
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+
+  try {
+    if (url.pathname === '/' || url.pathname === '/index.html') {
+      return serveStatic(res, path.join(PUBLIC_DIR, 'index.html'));
+    }
+    if (url.pathname === '/pricing') {
+      return serveStatic(res, path.join(PUBLIC_DIR, 'pricing.html'));
+    }
+    if (url.pathname === '/app.js') {
+      return serveStatic(res, path.join(PUBLIC_DIR, 'app.js'));
+    }
+    if (url.pathname === '/style.css') {
+      return serveStatic(res, path.join(PUBLIC_DIR, 'style.css'));
+    }
+    if (url.pathname === '/report.html') {
+      const all = store.listPayments();
+      const { invoices, unmatched } = reconcileAll(store.listInvoices(), all);
+      const unmatchedIds = new Set(unmatched.map((p) => p.txId));
+      const report = buildReport(invoices, all.filter((p) => unmatchedIds.has(p.txId)));
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(buildHtml(report));
+    }
+    // Buyer payment page /pay/SF-XXXXXX
+    const payMatch = url.pathname.match(/^\/pay\/(SF-[A-Z2-9]{6})$/i);
+    if (payMatch) {
+      return serveStatic(res, path.join(PUBLIC_DIR, 'pay.html'));
+    }
+    if (url.pathname.startsWith('/api/')) {
+      return await handleApi(req, res, url);
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.end('Not found');
+  } catch (err) {
+    sendJson(res, err.statusCode || 500, { error: err.message, details: err.details });
+  }
+});
+
+const PORT = Number(config.PORT);
+server.listen(PORT, () => {
+  console.log(`SettleFlow Intelligence (testnet scaffold) running at http://localhost:${PORT}`);
+  console.log(`  Horizon:  ${config.HORIZON_URL}`);
+  console.log(`  Soroban:  ${config.SOROBAN_RPC_URL} (contract not deployed yet)`);
+  console.log(`  Watching ${store.listWallets().length} wallet(s). POST /api/scan to poll Horizon.`);
+});
+
+// Background watcher: poll Horizon for all watched wallets every 60s.
+// Read-only. Disable in tests.
+if (!config.isTest) {
+  setInterval(async () => {
+    try {
+      const summary = await scanWallets(store, { horizonUrl: config.HORIZON_URL, logger: null });
+      if (summary.applied || summary.unmatched) {
+        console.log(`[watcher] applied=${summary.applied} unmatched=${summary.unmatched} dup=${summary.duplicates}`);
+      }
+    } catch (err) {
+      console.error(`[watcher] ${err.message}`);
+    }
+  }, 60_000).unref();
+}
+
+module.exports = { server, store };

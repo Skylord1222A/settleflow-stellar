@@ -1,0 +1,108 @@
+'use strict';
+// Horizon watcher. Polls the Stellar TESTNET Horizon server for payments
+// into each watched merchant wallet, normalizes them, and feeds them to the
+// matching engine. Idempotent: cursors + txId dedup mean re-polls are safe.
+//
+// NOTE: read-only. We never build or submit transactions in this scaffold.
+
+const { StrKey } = require('@stellar/stellar-sdk');
+const { reconcile, applyReconciliation } = require('./engine');
+
+// Horizon payment record -> normalized internal payment.
+// Pure function; tested with fixtures (no network).
+function normalizeHorizonPayment(record) {
+  if (!record) throw new Error('missing payment record');
+  const type = record.type;
+  let to, from, amount, asset;
+
+  if (type === 'payment' || type === 'path_payment_strict_send' || type === 'path_payment_strict_receive') {
+    to = record.to;
+    from = record.from;
+    amount = record.amount; // destination amount for path payments
+    if (record.asset_type === 'native') {
+      asset = { code: 'XLM' };
+    } else {
+      asset = { code: record.asset_code, issuer: record.asset_issuer };
+    }
+  } else if (type === 'account_merge') {
+    // account_merge shows up in the payments stream but is not a payment op
+    return null;
+  } else {
+    return null; // create_account etc. - not relevant to invoice matching
+  }
+
+  // Memo lives on the transaction, not the payment operation.
+  // With ?join=transactions Horizon embeds it under record.transaction.
+  let memo = '';
+  const tx = record.transaction;
+  if (tx) {
+    if (typeof tx.memo === 'string') memo = tx.memo;
+    else if (tx.memo && typeof tx.memo === 'object') memo = String(tx.memo.value ?? '');
+  }
+
+  return {
+    txId: record.transaction_hash,
+    from,
+    to,
+    amount: String(amount),
+    asset,
+    memo,
+    ledgerCreatedAt: record.created_at || null,
+    pagingToken: record.paging_token,
+  };
+}
+
+// Fetch one page of payments for a wallet from Horizon.
+// Uses the public Horizon REST API with join=transactions so the memo is included.
+async function fetchWalletPayments(horizonUrl, wallet, cursor) {
+  const url = new URL(`${horizonUrl.replace(/\/$/, '')}/accounts/${wallet}/payments`);
+  url.searchParams.set('order', 'asc');
+  url.searchParams.set('limit', '50');
+  url.searchParams.set('join', 'transactions');
+  if (cursor) url.searchParams.set('cursor', cursor);
+
+  const res = await fetch(url, { headers: { Accept: 'application/hal+json' } });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`Horizon ${res.status} for ${wallet}: ${body.slice(0, 200)}`);
+  }
+  return res.json();
+}
+
+// Scan every watched wallet once, reconcile everything new, persist.
+// Returns a summary { checked, applied, unmatched, duplicates, errors }.
+async function scanWallets(store, { horizonUrl, logger = console } = {}) {
+  const summary = { checked: 0, applied: 0, unmatched: 0, duplicates: 0, errors: [] };
+
+  for (const wallet of store.listWallets()) {
+    try {
+      const cursor = store.getCursor(wallet);
+      const page = await fetchWalletPayments(horizonUrl, wallet, cursor);
+      const payments = (page._embedded?.records || [])
+        .map(normalizeHorizonPayment)
+        .filter(Boolean);
+
+      if (payments.length > 0) {
+        const outcome = reconcile(store.listInvoices(), payments);
+        applyReconciliation(store, outcome);
+        summary.applied += outcome.applied.length;
+        summary.unmatched += outcome.unmatched.length;
+        summary.duplicates += outcome.duplicates.length;
+      }
+      summary.checked += payments.length;
+
+      const last = payments.length > 0 ? payments[payments.length - 1].pagingToken : null;
+      if (last) store.setCursor(wallet, last);
+    } catch (err) {
+      summary.errors.push({ wallet, message: err.message });
+      if (logger) logger.error(`[horizon] wallet ${wallet}: ${err.message}`);
+    }
+  }
+  return summary;
+}
+
+function isValidPublicKey(key) {
+  return typeof key === 'string' && StrKey.isValidEd25519PublicKey(key);
+}
+
+module.exports = { normalizeHorizonPayment, fetchWalletPayments, scanWallets, isValidPublicKey };

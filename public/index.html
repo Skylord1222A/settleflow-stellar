@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SettleFlow Intelligence — Dashboard</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>SettleFlow <span>Intelligence</span></h1>
+  <p class="tagline">Stablecoin invoice reconciliation on Stellar <strong>testnet</strong></p>
+  <nav>
+    <a href="/">Dashboard</a>
+    <a href="/pricing">Pricing</a>
+    <a href="/report.html" target="_blank">Settlement report ↗</a>
+    <a href="/api/report.csv">CSV ↧</a>
+  </nav>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Create invoice</h2>
+    <form id="create-form">
+      <label>Customer <input name="customer" required placeholder="Acme Corp"></label>
+      <label>Amount <input name="amount" required placeholder="250.00" inputmode="decimal"></label>
+      <label>Asset
+        <select name="asset">
+          <option value="USDC">USDC (testnet)</option>
+          <option value="XLM">XLM (native)</option>
+        </select>
+      </label>
+      <label>Due date <input name="dueDate" type="date" required></label>
+      <label>Receiving wallet <input name="receivingWallet" required placeholder="G..." class="mono"></label>
+      <button type="submit">Create invoice</button>
+      <p id="create-msg" class="msg" role="status"></p>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Watched merchant wallets</h2>
+    <form id="wallet-form">
+      <label class="inline">Add wallet <input name="wallet" placeholder="G..." class="mono"></label>
+      <button type="submit">Watch</button>
+    </form>
+    <ul id="wallet-list" class="wallets"></ul>
+    <div class="actions">
+      <button id="scan-btn">Scan Horizon now</button>
+      <span id="scan-msg" class="msg"></span>
+    </div>
+  </section>
+
+  <section class="card wide">
+    <h2>Invoices</h2>
+    <table id="invoice-table">
+      <thead><tr>
+        <th>Memo</th><th>Customer</th><th>Amount</th><th>Received</th>
+        <th>Status</th><th>Due</th><th>Pay page</th>
+      </tr></thead>
+      <tbody><tr><td colspan="7"><em>Loading…</em></td></tr></tbody>
+    </table>
+    <h3>Unmatched payments</h3>
+    <table id="unmatched-table">
+      <thead><tr><th>Tx</th><th>From</th><th>Amount</th><th>Memo</th></tr></thead>
+      <tbody><tr><td colspan="4"><em>None</em></td></tr></tbody>
+    </table>
+  </section>
+
+  <section class="card wide honest">
+    <h2>Honest limits</h2>
+    <ul>
+      <li><strong>Testnet only.</strong> No mainnet, no real funds.</li>
+      <li><strong>Zero users.</strong> This is a hack scaffold, not a product with customers.</li>
+      <li><strong>Zero revenue.</strong> Pricing on <a href="/pricing">/pricing</a> is an unvalidated hypothesis.</li>
+      <li><strong>Deterministic, not AI.</strong> Matching is exact rules: memo + asset + wallet. No machine learning.</li>
+    </ul>
+  </section>
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pay invoice — SettleFlow</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Settle<span>Flow</span></h1>
+  <p class="tagline">Pay this invoice on Stellar <strong>testnet</strong></p>
+</header>
+<main style="grid-template-columns: 1fr; max-width: 40rem; margin: 0 auto;">
+  <section class="card" id="invoice-card" hidden>
+    <h2>Invoice <span id="memo" class="mono"></span></h2>
+    <dl class="pay-details">
+      <dt>Pay to (merchant wallet)</dt><dd id="wallet" class="mono"></dd>
+      <dt>Amount</dt><dd id="amount" class="num"></dd>
+      <dt>Asset</dt><dd id="asset"></dd>
+      <dt>USDC issuer (testnet)</dt><dd id="issuer" class="mono"></dd>
+      <dt>Due date</dt><dd id="due"></dd>
+    </dl>
+    <div class="callout">
+      <p><strong>Include this exact memo text</strong> when sending your payment:</p>
+      <p class="memo-box mono" id="memo-box"></p>
+      <p>Payments without the exact memo, exact asset, and exact receiving wallet
+         will not be auto-matched to this invoice.</p>
+    </div>
+    <p class="msg" id="status-line"></p>
+  </section>
+  <section class="card" id="not-found" hidden>
+    <h2>Invoice not found</h2>
+    <p class="msg">This payment link is invalid or the invoice no longer exists.</p>
+  </section>
+  <section class="card honest">
+    <h2>Honest limits</h2>
+    <ul>
+      <li><strong>Testnet only.</strong> Do not send mainnet funds.</li>
+      <li><strong>Deterministic, not AI.</strong> Matching is exact rules: memo + asset + wallet.</li>
+    </ul>
+  </section>
+</main>
+<script>
+'use strict';
+const memoCode = decodeURIComponent(location.pathname.split('/').pop());
+async function load() {
+  try {
+    const res = await fetch(`/api/pay/${encodeURIComponent(memoCode)}`);
+    if (!res.ok) throw new Error();
+    const inv = await res.json();
+    document.getElementById('invoice-card').hidden = false;
+    document.getElementById('memo').textContent = inv.memoCode;
+    document.getElementById('wallet').textContent = inv.receivingWallet;
+    document.getElementById('amount').textContent = inv.amount;
+    document.getElementById('asset').textContent =
+      inv.asset.code === 'XLM' ? 'XLM (native lumens)' : 'USDC (testnet stablecoin)';
+    document.getElementById('issuer').textContent =
+      inv.asset.code === 'XLM' ? 'n/a (native asset)' : inv.usdcIssuer;
+    document.getElementById('due').textContent = inv.dueDate;
+    document.getElementById('memo-box').textContent = inv.memoCode;
+    document.getElementById('status-line').textContent =
+      `Status: ${inv.status} — received ${inv.receivedAmount} ${inv.asset.code} of ${inv.amount}`;
+  } catch {
+    document.getElementById('not-found').hidden = false;
+  }
+}
+load();
+</script>
+</body>
+</html>
