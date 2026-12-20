@@ -43,7 +43,8 @@
 </main>
 <script>
 'use strict';
-const memoCode = decodeURIComponent(location.pathname.split('/').pop());
+let memoCode = location.pathname.split('/').pop();
+try { memoCode = decodeURIComponent(memoCode); } catch { /* keep raw segment */ }
 async function load() {
   try {
     const res = await fetch(`/api/pay/${encodeURIComponent(memoCode)}`);

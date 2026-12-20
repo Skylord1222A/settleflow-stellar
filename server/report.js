@@ -49,7 +49,9 @@ const CSV_HEADER = [
 ];
 
 function csvEscape(value) {
-  const s = String(value ?? '');
+  let s = String(value ?? '');
+  // Neutralize spreadsheet formula injection for untrusted text fields.
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -94,6 +96,7 @@ function buildHtml(report) {
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SettleFlow Settlement Report</title>
 <style>
   body { font-family: system-ui, sans-serif; margin: 2rem; color: #1a1a2e; }
@@ -109,6 +112,11 @@ function buildHtml(report) {
   .overpaid { background: #fde2d4; color: #a0410e; }
   .unpaid { background: #e9e9f2; color: #444; }
   .meta { color: #666; font-size: 0.8rem; }
+  @media (max-width: 720px) {
+    body { margin: 1rem; }
+    h1 { font-size: 1.2rem; }
+    table { display: block; overflow-x: auto; white-space: nowrap; }
+  }
   @media print { .noprint { display: none; } }
 </style>
 </head>

@@ -15,7 +15,8 @@ const { buildReport, buildCsv, buildHtml } = require('./report');
 const { seedIfEmpty } = require('./seed');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
-const STORE_PATH = path.join(__dirname, '..', config.DATA_DIR, config.STORE_FILE);
+const STORE_PATH = path.resolve(__dirname, '..', config.DATA_DIR, config.STORE_FILE);
+const MAX_BODY_BYTES = 1e6;
 
 const store = new Store(STORE_PATH);
 
@@ -55,16 +56,59 @@ function sendJson(res, status, body) {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let raw = '';
+    let size = 0;
+    let settled = false;
+    const fail = (statusCode, message) => {
+      if (settled) return;
+      settled = true;
+      reject(Object.assign(new Error(message), { statusCode }));
+    };
+
+    const declared = Number(req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+      fail(413, 'body too large');
+      req.resume();
+      return;
+    }
+
     req.on('data', (chunk) => {
+      if (settled) return;
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        raw = '';
+        fail(413, 'body too large');
+        return;
+      }
       raw += chunk;
-      if (raw.length > 1e6) reject(Object.assign(new Error('body too large'), { statusCode: 413 }));
     });
     req.on('end', () => {
-      if (!raw) return resolve({});
-      try { resolve(JSON.parse(raw)); } catch { reject(Object.assign(new Error('invalid JSON body'), { statusCode: 400 })); }
+      if (settled) return;
+      if (!raw) {
+        settled = true;
+        return resolve({});
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        settled = true;
+        resolve(parsed);
+      } catch {
+        fail(400, 'invalid JSON body');
+      }
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
   });
+}
+
+function decodeSegment(segment) {
+  try { return decodeURIComponent(segment); } catch { return segment; }
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function serveStatic(res, filePath) {
@@ -95,19 +139,22 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'POST' && url.pathname === '/api/invoices') {
     const body = await readBody(req);
+    if (!isPlainObject(body)) {
+      return sendJson(res, 400, { error: 'request body must be a JSON object', details: ['request body must be a JSON object'] });
+    }
     const invoice = createInvoice(store, body, { usdcIssuer: config.USDC_ISSUER });
     return sendJson(res, 201, { invoice, payUrl: `/pay/${invoice.memoCode}` });
   }
 
   if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'invoices' && parts[2]) {
-    const invoice = store.getInvoiceByMemo(parts[2]);
+    const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));
     if (!invoice) return sendJson(res, 404, { error: 'invoice not found' });
     return sendJson(res, 200, { invoice });
   }
 
   // Buyer payment page data: intentionally limited view for the payer.
   if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'pay' && parts[2]) {
-    const invoice = store.getInvoiceByMemo(parts[2]);
+    const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));
     if (!invoice) return sendJson(res, 404, { error: 'invoice not found' });
     return sendJson(res, 200, {
       memoCode: invoice.memoCode,
@@ -128,6 +175,9 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'POST' && url.pathname === '/api/wallets') {
     const body = await readBody(req);
+    if (!isPlainObject(body)) {
+      return sendJson(res, 400, { error: 'request body must be a JSON object', details: ['request body must be a JSON object'] });
+    }
     const key = typeof body.wallet === 'string' ? body.wallet.trim() : '';
     if (!isValidPublicKey(key)) {
       return sendJson(res, 400, { error: 'wallet must be a valid Stellar public key (G...)' });
@@ -170,9 +220,8 @@ async function handleApi(req, res, url) {
 // server
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-
   try {
+    const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/' || url.pathname === '/index.html') {
       return serveStatic(res, path.join(PUBLIC_DIR, 'index.html'));
     }
@@ -204,6 +253,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(404, { 'Content-Type': 'text/plain' });
     res.end('Not found');
   } catch (err) {
+    if (res.headersSent) return res.end();
     sendJson(res, err.statusCode || 500, { error: err.message, details: err.details });
   }
 });

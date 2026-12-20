@@ -7,7 +7,25 @@ const { generateMemoCode, normalizeAsset } = require('./engine');
 const { toStroops, fromStroops } = require('./money');
 const { newId } = require('./store');
 
+function isValidDueDate(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= daysInMonth;
+}
+
 function createInvoice(store, input, { usdcIssuer } = {}) {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+    const err = new Error('request body must be a JSON object');
+    err.statusCode = 400;
+    err.details = ['request body must be a JSON object'];
+    throw err;
+  }
   const errors = [];
   const customer = typeof input.customer === 'string' ? input.customer.trim() : '';
   if (!customer) errors.push('customer is required');
@@ -35,7 +53,7 @@ function createInvoice(store, input, { usdcIssuer } = {}) {
   }
 
   const dueDate = typeof input.dueDate === 'string' ? input.dueDate.trim() : '';
-  if (!dueDate || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || Number.isNaN(Date.parse(dueDate))) {
+  if (!dueDate || !isValidDueDate(dueDate)) {
     errors.push('dueDate must be a valid date in YYYY-MM-DD format');
   }
 
@@ -68,4 +86,4 @@ function createInvoice(store, input, { usdcIssuer } = {}) {
   return store.addInvoice(invoice);
 }
 
-module.exports = { createInvoice };
+module.exports = { createInvoice, isValidDueDate };

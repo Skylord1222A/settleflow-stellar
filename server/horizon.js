@@ -78,27 +78,48 @@ async function scanWallets(store, { horizonUrl, logger = console } = {}) {
     try {
       const cursor = store.getCursor(wallet);
       const page = await fetchWalletPayments(horizonUrl, wallet, cursor);
-      const payments = (page._embedded?.records || [])
+      const records = page._embedded?.records || [];
+      const payments = records
         .map(normalizeHorizonPayment)
         .filter(Boolean);
+      summary.checked += payments.length;
 
-      if (payments.length > 0) {
-        const outcome = reconcile(store.listInvoices(), payments);
+      // Skip anything already persisted (matched or unmatched), so re-polls
+      // and duplicate records in one page are counted once.
+      const knownTxIds = new Set(store.listPayments().map((p) => p.txId));
+      const fresh = [];
+      for (const p of payments) {
+        if (knownTxIds.has(p.txId)) {
+          summary.duplicates++;
+          continue;
+        }
+        knownTxIds.add(p.txId);
+        fresh.push(p);
+      }
+
+      if (fresh.length > 0) {
+        const outcome = reconcile(store.listInvoices(), fresh);
         applyReconciliation(store, outcome);
         summary.applied += outcome.applied.length;
         summary.unmatched += outcome.unmatched.length;
         summary.duplicates += outcome.duplicates.length;
       }
-      summary.checked += payments.length;
 
-      const last = payments.length > 0 ? payments[payments.length - 1].pagingToken : null;
-      if (last) store.setCursor(wallet, last);
+      // Advance past the last record in the page, even if it was a
+      // non-payment operation that normalizeHorizonPayment ignored.
+      const lastRecord = records[records.length - 1];
+      const last = lastRecord?.paging_token || (paymentsLast(payments));
+      if (last && last !== cursor) store.setCursor(wallet, last);
     } catch (err) {
       summary.errors.push({ wallet, message: err.message });
       if (logger) logger.error(`[horizon] wallet ${wallet}: ${err.message}`);
     }
   }
   return summary;
+}
+
+function paymentsLast(payments) {
+  return payments.length > 0 ? payments[payments.length - 1].pagingToken : null;
 }
 
 function isValidPublicKey(key) {

@@ -48,7 +48,7 @@ function assetsEqual(a, b) {
   if (!a || !b) return false;
   if (a.code !== b.code) return false;
   if (a.code === 'XLM') return b.code === 'XLM';
-  return a.issuer === b.issuer;
+  return typeof a.issuer === 'string' && a.issuer.length > 0 && a.issuer === b.issuer;
 }
 
 // Validate an asset spec coming from user input.
@@ -56,7 +56,11 @@ function normalizeAsset(asset, usdcIssuer) {
   if (typeof asset !== 'string') throw new Error('asset must be a string');
   const up = asset.trim().toUpperCase();
   if (up === 'XLM') return { code: 'XLM' };
-  if (up === 'USDC') return { code: 'USDC', issuer: usdcIssuer };
+  if (up === 'USDC') {
+    const issuer = typeof usdcIssuer === 'string' ? usdcIssuer.trim() : '';
+    if (!/^G[A-Z2-7]{55}$/.test(issuer)) throw new Error('USDC issuer is not configured or invalid');
+    return { code: 'USDC', issuer };
+  }
   throw new Error(`unsupported asset "${asset}" (only USDC or XLM)`);
 }
 
@@ -95,7 +99,7 @@ function reconcile(invoices, newPayments) {
 
   const applied = [];
   const unmatched = [];
-  let duplicates = [];
+  const duplicates = [];
 
   for (const payment of newPayments) {
     if (seenTxIds.has(payment.txId)) {
@@ -124,6 +128,7 @@ function reconcile(invoices, newPayments) {
       });
       applied.push(payment);
     } else {
+      seenTxIds.add(payment.txId);
       unmatched.push(payment);
     }
   }

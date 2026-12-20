@@ -52,7 +52,9 @@ class Store {
   }
 
   getInvoiceByMemo(memoCode) {
-    return this.data.invoices.find((i) => i.memoCode === memoCode) || null;
+    const code = typeof memoCode === 'string' ? memoCode.trim().toUpperCase() : '';
+    if (!code) return null;
+    return this.data.invoices.find((i) => String(i.memoCode).toUpperCase() === code) || null;
   }
 
   listInvoices() {

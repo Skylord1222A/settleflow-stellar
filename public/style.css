@@ -60,3 +60,17 @@ a { color: var(--accent); }
 .callout p { margin: 0.3rem 0; font-size: 0.88rem; color: var(--muted); }
 .memo-box { background: var(--bg); padding: 0.6rem 0.8rem; border-radius: 6px; font-size: 1.05rem; color: var(--accent); text-align: center; }
 .hypo { font-size: 0.65rem; background: #6b5410; color: #ffe49a; padding: 0.15rem 0.5rem; border-radius: 999px; vertical-align: middle; font-weight: 700; letter-spacing: 0.04em; }
+.table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+@media (max-width: 720px) {
+  header { padding: 1rem; }
+  h1 { font-size: 1.35rem; }
+  nav a { display: inline-block; margin: 0.2rem 0.9rem 0.2rem 0; }
+  main { padding: 1rem; grid-template-columns: 1fr; gap: 1rem; }
+  .card { padding: 0.9rem; }
+  .card.wide, .card.honest { grid-column: auto; }
+  label.inline input { min-width: 0; width: 100%; margin-top: 0.3rem; }
+  table { min-width: 36rem; }
+  .table-wrap { border: 1px solid var(--border); border-radius: 6px; }
+  .table-wrap table { border: none; }
+}
