@@ -22,7 +22,7 @@ services:
     autoDeploy: true
     envVars:
       - key: NODE_VERSION
-        value: 20.18.0
+        value: 22.11.0
       - key: NODE_ENV
         value: production
       - key: DEMO_SEED
