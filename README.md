@@ -10,11 +10,13 @@ different payers, tracks settlement status, and exports settlement reports
 
 ## Live demo & screenshots
 
-**Live demo (Render free tier):** _deployment pending — see "Hosting on Render" below;
-the blueprint is in `render.yaml`._
+**Live demo:** **https://settleflow-stellar.onrender.com**  
+Health check: https://settleflow-stellar.onrender.com/api/health  
+Hosted on Render's free tier (Node 24.11.0, blueprint in `render.yaml`; spins
+down after ~15 min idle, so the first request may cold-start).
 
 Screenshots below are from the running server (headless Chrome against
-`http://localhost:3000`, the same app that deploys to Render):
+`http://localhost:3000`, the same app that is deployed at the live URL):
 
 | Dashboard (8 seeded testnet proof invoices) | Buyer payment page (`/pay/SF-KTBXNV`) |
 |---|---|
@@ -35,14 +37,18 @@ Screenshots below are from the running server (headless Chrome against
   invoice hash + settlement report hash committed on-chain, read back and
   verified to match the off-chain engine (11/11 checks). See Step 3 below.
 - **Testnet only.** No mainnet, no real funds.
-- **Zero users. Zero revenue.** The [pricing page](http://localhost:3000/pricing)
+- **Zero users. Zero revenue.** The [pricing page](https://settleflow-stellar.onrender.com/pricing)
   ($19 / $49) is an explicitly labelled, **unvalidated hypothesis**.
 - **Deterministic, not AI.** "Intelligence" = exact rule-based matching
   (memo + asset + wallet). No machine learning anywhere.
+- **Hardened & stress-tested:** 41/41 tests pass, including a hard suite run
+  x10 consecutively (matching/duplicates/partials/noise, reports, API errors,
+  500 sequential + 100 concurrent load, mobile), all with exit code 0.
 
 ## Stack
 
-- Node 20+ (zero web framework; `http` + `@stellar/stellar-sdk` 17.5.0)
+- Node 24.11.0 on Render (`engines: >=20` for local development); zero web
+  framework (`http` + `@stellar/stellar-sdk` 17.5.0)
 - Static dashboard served by the same Node server (`npm start`)
 - JSON file store at `data/store.json` (runtime state, git-ignored)
 - Soroban Rust contract in `contracts/settlement-registry` → deployed to
@@ -119,12 +125,36 @@ A payment matches an invoice iff **all three** hold:
 ## Tests
 
 ```bash
-npm test
+npm test                      # full suite: 41/41 tests, offline
+node --test test/hard.test.js # hard suite alone
 ```
 
-Scenarios: exact, partial ×2 different payers, under, over, duplicate tx,
-wrong memo, multi-wallet — plus asset rules, determinism, Horizon
-normalization fixtures, store persistence, and report output.
+**Latest verified result:** `npm test` → **41/41 passed, exit 0**; the hard
+suite (`test/hard.test.js`) was run **x10 consecutively** → all 10 runs
+**exit 0**.
+
+Coverage includes:
+
+- **Matching & reconciliation x10 randomized rounds:** exact, partial ×2 from
+  different payers, under/over-payment, multi-wallet, wrong memo, wrong
+  asset/issuer, duplicate txIds, deterministic incremental vs full recompute.
+- **Edge/validation:** strict calendar dates (rejects `2026-02-30`), stroop
+  precision, malformed/non-object JSON bodies, body-size limit `413`,
+  case-insensitive memo lookup.
+- **Horizon idempotency:** duplicate matched/unmatched records, re-poll
+  dedup, cursor advance past non-payment records (mocked fetch, no network).
+- **Reports:** JSON/CSV/HTML consistency x10 rounds, CSV escaping and formula
+  injection neutralization, HTML escaping, report totals.
+- **API errors:** bad JSON, invalid fields/dates/amounts/assets/wallets, 404s,
+  limited buyer view, static/mobile assets.
+- **Load:** 500 sequential requests + 100 concurrent invoice creates; unique
+  memo codes and consistent store/report/CSV state.
+- **Mobile:** viewport meta, single-column responsive grid, table scroll
+  wrappers, no fixed-width overflow.
+
+Existing scenarios also cover asset rules, determinism, Horizon normalization
+fixtures, store persistence, Step 2/3 helpers, contract wasm spec/integrity,
+seed/Render checks, and honest labels.
 
 ## Layout
 
@@ -139,7 +169,7 @@ contracts/settlement-registry/   Soroban Rust contract (deployed to testnet), Ca
 seed/demo-store.json             public proof state loaded on hosted boot (DEMO_SEED=1)
 docs/screenshots/                dashboard, buyer page, pricing, report (PNG)
 render.yaml                      Render Blueprint (free plan, no card)
-test/             node:test suite (offline; 32 tests)
+test/             node:test suite (offline; 41 tests incl. hard/load/mobile suite)
 proofs/           wallet-setup.json, proof-cases.json, soroban-deploy.json,
                   onchain-registry.json (public keys + tx hashes only)
 data/store.json   runtime state (git-ignored)
@@ -240,19 +270,22 @@ deploy run skipped re-uploading. Testnet only, zero users, zero revenue.
 
 ## Hosting on Render (free plan, no credit card)
 
-The repo ships a Render Blueprint (`render.yaml`). Two ways to go live:
+**Live service:** https://settleflow-stellar.onrender.com
+
+The repo ships a Render Blueprint (`render.yaml`). Two ways to deploy:
 
 **A. Blueprint (in the Render dashboard):**
 1. Create a free Render account (GitHub sign-in; no card required).
 2. Dashboard → **New → Blueprint** → pick this repo → **Apply**.
 3. Render reads `render.yaml` and creates the free web service
    `settleflow-stellar`:
-   - runtime `node`, plan `free`, branch `master`
+   - runtime `node`, plan `free`, region `oregon`, branch `master`
    - build `npm ci --omit=dev`, start `npm start`, health check `/api/health`
-   - env: `NODE_VERSION=20.18.0`, `DEMO_SEED=1`, testnet Horizon/Soroban
-     URLs, testnet USDC issuer, `SETTLEMENT_CONTRACT_ID`
-4. First deploy takes a couple of minutes; the URL is
-   `https://<service-name>.onrender.com`.
+   - env: `NODE_VERSION=24.11.0`, `DEMO_SEED=1`, `NODE_ENV=production`,
+     testnet Horizon/Soroban URLs, testnet USDC issuer,
+     `SETTLEMENT_CONTRACT_ID=CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE`
+4. Auto-deploy is enabled on `master`; the live URL is
+   `https://settleflow-stellar.onrender.com`.
 
 **B. Manual web service:** create a Web Service pointing at this repo with
 the same values as `render.yaml`.
@@ -283,8 +316,11 @@ Free-tier honest notes:
   stores invoice records, payment attestations, and hash commitments; it never
   holds or moves funds. Attestations are submitted manually via
   `npm run register` for one proof invoice, not automatically by the watcher.
-- **Hosted demo caveats:** Render free tier spins down when idle and has an
-  ephemeral disk (demo data is re-seeded from public proof state on boot).
+- **Hosted demo caveats:** the live demo at
+  https://settleflow-stellar.onrender.com runs on Render's free tier, spins
+  down when idle, and has an ephemeral disk (demo data is re-seeded from
+  public proof state on boot; created invoices may reset). It runs Node
+  24.11.0 and holds no wallet secrets.
 
 ## Next milestones (not done here)
 
