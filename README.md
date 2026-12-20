@@ -41,9 +41,11 @@ Screenshots below are from the running server (headless Chrome against
   ($19 / $49) is an explicitly labelled, **unvalidated hypothesis**.
 - **Deterministic, not AI.** "Intelligence" = exact rule-based matching
   (memo + asset + wallet). No machine learning anywhere.
-- **Hardened & stress-tested:** 41/41 tests pass, including a hard suite run
-  x10 consecutively (matching/duplicates/partials/noise, reports, API errors,
-  500 sequential + 100 concurrent load, mobile), all with exit code 0.
+- **Hardened & stress-tested:** 141/141 tests pass (32 original + 9 hard +
+  100 new hard tests covering every part), including a hard suite run x10
+  consecutively (matching/duplicates/partials/noise, reports, API errors,
+  500 sequential + 100 concurrent load, mobile, scripts/proofs/contract), all
+  with exit code 0.
 
 ## Stack
 
@@ -125,22 +127,28 @@ A payment matches an invoice iff **all three** hold:
 ## Tests
 
 ```bash
-npm test                      # full suite: 41/41 tests, offline
-node --test test/hard.test.js # hard suite alone
+npm test                                              # full suite: 141/141 tests, offline
+node --test test/hard.test.js test/hard100.test.js    # hard suite alone (109 tests)
 ```
 
-**Latest verified result:** `npm test` → **41/41 passed, exit 0**; the hard
-suite (`test/hard.test.js`) was run **x10 consecutively** → all 10 runs
-**exit 0**.
+**Latest verified result:** `npm test` → **141/141 passed, exit 0**; the hard
+suite (`test/hard.test.js` + `test/hard100.test.js`) was run **x10
+consecutively** → all 10 runs **exit 0**.
 
 Coverage includes:
 
+- **100 new hard tests across every part:** money/stroops, matching engine,
+  invoice validation, store persistence, demo seed, Horizon normalization and
+  scan idempotency, reports/CSV/HTML escaping, config/.env, attestation hashes,
+  Stellar tx builders/fetch helpers, wallet provisioning, Soroban helpers,
+  committed wasm/contract/proof artifacts, package/Render/public/mobile/docs,
+  and extra HTTP API edge cases.
 - **Matching & reconciliation x10 randomized rounds:** exact, partial ×2 from
   different payers, under/over-payment, multi-wallet, wrong memo, wrong
   asset/issuer, duplicate txIds, deterministic incremental vs full recompute.
 - **Edge/validation:** strict calendar dates (rejects `2026-02-30`), stroop
   precision, malformed/non-object JSON bodies, body-size limit `413`,
-  case-insensitive memo lookup.
+  case-insensitive memo lookup, extra path segments rejected.
 - **Horizon idempotency:** duplicate matched/unmatched records, re-poll
   dedup, cursor advance past non-payment records (mocked fetch, no network).
 - **Reports:** JSON/CSV/HTML consistency x10 rounds, CSV escaping and formula
@@ -169,7 +177,7 @@ contracts/settlement-registry/   Soroban Rust contract (deployed to testnet), Ca
 seed/demo-store.json             public proof state loaded on hosted boot (DEMO_SEED=1)
 docs/screenshots/                dashboard, buyer page, pricing, report (PNG)
 render.yaml                      Render Blueprint (free plan, no card)
-test/             node:test suite (offline; 41 tests incl. hard/load/mobile suite)
+test/             node:test suite (offline; 141 tests incl. 100 new hard + load/mobile suite)
 proofs/           wallet-setup.json, proof-cases.json, soroban-deploy.json,
                   onchain-registry.json (public keys + tx hashes only)
 data/store.json   runtime state (git-ignored)

@@ -364,7 +364,10 @@ before(async () => {
 
 after(async () => {
   if (testServer) {
-    await new Promise((resolve) => testServer.close(resolve));
+    await new Promise((resolve) => {
+      testServer.close(resolve);
+      if (typeof testServer.closeAllConnections === 'function') testServer.closeAllConnections();
+    });
   }
   if (serverTmp) fs.rmSync(serverTmp, { recursive: true, force: true });
 });

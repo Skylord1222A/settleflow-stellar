@@ -63,10 +63,20 @@ function reportHash(invoice) {
 }
 
 function dueDateToUnix(dueDate) {
-  // YYYY-MM-DD -> unix seconds (UTC midnight).
-  const ms = Date.parse(`${dueDate}T00:00:00Z`);
-  if (Number.isNaN(ms)) throw new Error(`bad dueDate: ${dueDate}`);
-  return BigInt(Math.floor(ms / 1000));
+  // YYYY-MM-DD -> unix seconds (UTC midnight). Reject impossible dates
+  // instead of letting Date.parse roll them over (e.g. 2026-02-30).
+  if (typeof dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+    throw new Error(`bad dueDate: ${dueDate}`);
+  }
+  const [year, month, day] = dueDate.split('-').map(Number);
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth) {
+    throw new Error(`bad dueDate: ${dueDate}`);
+  }
+  const d = new Date(Date.UTC(2000, month - 1, day));
+  d.setUTCFullYear(year);
+  return BigInt(d.getTime() / 1000);
 }
 
 function wasmHash(wasmBuffer) {

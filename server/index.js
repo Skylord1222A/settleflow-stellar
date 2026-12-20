@@ -146,14 +146,14 @@ async function handleApi(req, res, url) {
     return sendJson(res, 201, { invoice, payUrl: `/pay/${invoice.memoCode}` });
   }
 
-  if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'invoices' && parts[2]) {
+  if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'invoices' && parts[2] && parts.length === 3) {
     const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));
     if (!invoice) return sendJson(res, 404, { error: 'invoice not found' });
     return sendJson(res, 200, { invoice });
   }
 
   // Buyer payment page data: intentionally limited view for the payer.
-  if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'pay' && parts[2]) {
+  if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'pay' && parts[2] && parts.length === 3) {
     const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));
     if (!invoice) return sendJson(res, 404, { error: 'invoice not found' });
     return sendJson(res, 200, {

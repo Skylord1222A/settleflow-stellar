@@ -127,6 +127,6 @@ async function read(client, method, args) {
 }
 
 module.exports = {
-  nodeSigner, rpcServer, clientFromWasm, clientFromContractId,
+  nodeSigner, rpcServer, clientFromWasm, clientFromContractId, sentHash,
   uploadWasm, deployContract, invoke, read, pollTransaction,
 };

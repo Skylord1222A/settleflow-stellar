@@ -7,7 +7,11 @@
 const fs = require('fs');
 
 function seedIfEmpty(store, seedPath) {
-  if (store.listInvoices().length > 0) {
+  const data = store.data;
+  const hasData = ['invoices', 'payments', 'unmatched', 'wallets']
+    .some((k) => Array.isArray(data[k]) && data[k].length > 0)
+    || (data.cursors && Object.keys(data.cursors).length > 0);
+  if (hasData) {
     return { seeded: false, reason: 'store not empty' };
   }
   if (!seedPath || !fs.existsSync(seedPath)) {

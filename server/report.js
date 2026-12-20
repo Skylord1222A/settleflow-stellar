@@ -2,20 +2,22 @@
 // Settlement reports: JSON, CSV, and printable HTML.
 // Deterministic snapshot of invoice reconciliation state.
 
-function buildReport(invoices, unmatchedPayments) {
+function buildReport(invoices, unmatchedPayments = []) {
+  const list = Array.isArray(invoices) ? invoices : [];
+  const unmatched = Array.isArray(unmatchedPayments) ? unmatchedPayments : [];
   const totals = { UNPAID: 0, PARTIAL: 0, PAID: 0, OVERPAID: 0 };
-  for (const inv of invoices) {
+  for (const inv of list) {
     if (totals[inv.status] !== undefined) totals[inv.status]++;
   }
   return {
     generatedAt: new Date().toISOString(),
     summary: {
-      invoiceCount: invoices.length,
+      invoiceCount: list.length,
       totals,
-      unmatchedPaymentCount: unmatchedPayments.length,
+      unmatchedPaymentCount: unmatched.length,
     },
-    invoices: invoices.map(toReportInvoice),
-    unmatchedPayments,
+    invoices: list.map(toReportInvoice),
+    unmatchedPayments: unmatched,
     notes: [
       'Stellar TESTNET data only. Not mainnet. No real funds.',
       'Rule-based deterministic matching (memo + asset + wallet). Not AI.',
@@ -24,6 +26,7 @@ function buildReport(invoices, unmatchedPayments) {
 }
 
 function toReportInvoice(inv) {
+  const payments = Array.isArray(inv.payments) ? inv.payments : [];
   return {
     memoCode: inv.memoCode,
     customer: inv.customer,
@@ -33,8 +36,8 @@ function toReportInvoice(inv) {
     dueDate: inv.dueDate,
     status: inv.status,
     receivedAmount: inv.receivedAmount,
-    paymentCount: inv.payments.length,
-    payments: inv.payments.map((p) => ({
+    paymentCount: payments.length,
+    payments: payments.map((p) => ({
       txId: p.txId,
       from: p.from,
       amount: p.amount,
@@ -57,10 +60,11 @@ function csvEscape(value) {
 
 function buildCsv(invoices) {
   const lines = [CSV_HEADER.join(',')];
-  for (const inv of invoices) {
+  for (const inv of Array.isArray(invoices) ? invoices : []) {
+    const paymentCount = Array.isArray(inv.payments) ? inv.payments.length : 0;
     lines.push([
       inv.memoCode, inv.customer, inv.amount, inv.asset.code, inv.status,
-      inv.receivedAmount, inv.payments.length, inv.dueDate, inv.receivingWallet,
+      inv.receivedAmount, paymentCount, inv.dueDate, inv.receivingWallet,
     ].map(csvEscape).join(','));
   }
   return lines.join('\r\n') + '\r\n';
