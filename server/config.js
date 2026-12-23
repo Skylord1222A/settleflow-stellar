@@ -18,6 +18,12 @@ const DEFAULTS = {
   // HMAC key for signed payment intents (agent auto-pay). Auto-provisioned
   // into git-ignored .env when missing; tests inject it via process.env.
   INTENT_SECRET: '',
+  // CCTP V2 cross-chain invoice settlement (Base Sepolia -> Stellar testnet).
+  CROSSCHAIN_IRIS_URL: 'https://iris-api-sandbox.circle.com',
+  CCTP_FORWARDER_CONTRACT_ID: 'CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ',
+  // Stellar account secret that signs mint_and_forward (relayer fee only).
+  // Leave blank to disable the cross-chain endpoint. Never logged.
+  CROSSCHAIN_RELAYER_SECRET: '',
 };
 
 function readEnv() {

@@ -12,12 +12,14 @@
     "proof": "node scripts/run-proofs.js",
     "build:contract": "cargo build --manifest-path contracts/settlement-registry/Cargo.toml --target wasm32-unknown-unknown --release && node scripts/copy-wasm.js",
     "deploy": "node scripts/deploy-contract.js",
-    "register": "node scripts/register-onchain.js"
+    "register": "node scripts/register-onchain.js",
+    "proof:crosschain": "node scripts/run-crosschain-proofs.js"
   },
   "engines": {
     "node": ">=22.12"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "^17.5.0"
+    "@stellar/stellar-sdk": "^17.5.0",
+    "viem": "^2.58.15"
   }
 }

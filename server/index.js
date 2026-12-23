@@ -15,6 +15,7 @@ const { buildReport, buildCsv, buildHtml } = require('./report');
 const { buildPaymentInstructions, quoteXlmPath } = require('./agent');
 const { toStroops, fromStroops } = require('./money');
 const { loadOrCreateSecret, buildIntent, signIntent, tokensMatch } = require('./intent');
+const { processCrosschainBurn } = require('./crosschain');
 const { seedIfEmpty } = require('./seed');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -268,6 +269,32 @@ async function handleApi(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/unmatched') {
     const ids = new Set(store.listUnmatchedTxIds());
     return sendJson(res, 200, { unmatched: store.listPayments().filter((p) => ids.has(p.txId)) });
+  }
+
+  // CCTP V2 cross-chain settlement: fetch the Circle sandbox attestation for
+  // a Base Sepolia burn, parse the forwarder hook memo, call Stellar
+  // CctpForwarder.mint_and_forward, and reconcile by burn tx hash.
+  if (req.method === 'POST' && url.pathname === '/api/crosschain/process') {
+    const body = await readBody(req);
+    if (!isPlainObject(body)) {
+      return sendJson(res, 400, { error: 'request body must be a JSON object' });
+    }
+    if (!config.CROSSCHAIN_RELAYER_SECRET) {
+      return sendJson(res, 503, { error: 'cross-chain relayer not configured (CROSSCHAIN_RELAYER_SECRET)' });
+    }
+    try {
+      const result = await processCrosschainBurn(store, {
+        burnTxHash: body.burnTxHash,
+        irisUrl: config.CROSSCHAIN_IRIS_URL,
+        forwarderContractId: config.CCTP_FORWARDER_CONTRACT_ID,
+        usdcIssuer: config.USDC_ISSUER,
+        rpcUrl: config.SOROBAN_RPC_URL,
+        relayerSecret: config.CROSSCHAIN_RELAYER_SECRET,
+      });
+      return sendJson(res, result.duplicate ? 200 : 201, result);
+    } catch (err) {
+      return sendJson(res, err.statusCode || 502, { error: err.message });
+    }
   }
 
   if (req.method === 'GET' && url.pathname === '/api/report.json') {

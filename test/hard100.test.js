@@ -1439,8 +1439,10 @@ test('package: scripts, engines, main/type and stellar-sdk dependency match lock
   for (const s of ['setup', 'proof', 'build:contract', 'deploy', 'register']) assert.ok(pkg.scripts[s], s);
   assert.match(pkg.engines.node, />=22\.12/);
   assert.match(pkg.dependencies['@stellar/stellar-sdk'], /17\.5\.0/);
+  assert.match(pkg.dependencies.viem, /2\.58\.15/);
   assert.equal(lock.name, pkg.name);
   assert.equal(lock.packages[''].dependencies['@stellar/stellar-sdk'], pkg.dependencies['@stellar/stellar-sdk']);
+  assert.equal(lock.packages[''].dependencies.viem, pkg.dependencies.viem);
   assert.ok(lock.packages['node_modules/@stellar/stellar-sdk'].version.startsWith('17.5.'));
 });
 

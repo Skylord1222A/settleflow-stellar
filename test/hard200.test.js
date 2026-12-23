@@ -1627,6 +1627,7 @@ test('attest: README-documented commitment hashes recompute exactly', () => {
 const CONFIG_ENV_KEYS = [
   'HORIZON_URL', 'SOROBAN_RPC_URL', 'USDC_ISSUER', 'PORT', 'WATCH_WALLETS',
   'DATA_DIR', 'STORE_FILE', 'DEMO_SEED', 'SEED_FILE', 'SETTLEMENT_CONTRACT_ID', 'NODE_ENV',
+  'CROSSCHAIN_IRIS_URL', 'CCTP_FORWARDER_CONTRACT_ID', 'CROSSCHAIN_RELAYER_SECRET',
 ];
 
 function withFreshConfig(setup, check) {
@@ -1975,7 +1976,7 @@ test('artifacts: every 64-hex hash mentioned in README exists in a proof file', 
 test('artifacts: package.json has no test framework dependency (node:test only)', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.ok(!pkg.devDependencies || Object.keys(pkg.devDependencies).length === 0);
-  assert.deepEqual(Object.keys(pkg.dependencies), ['@stellar/stellar-sdk']);
+  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['@stellar/stellar-sdk', 'viem']);
 });
 
 test('artifacts: .gitignore excludes .env and the runtime data store', () => {
