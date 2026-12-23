@@ -24,6 +24,9 @@ const DEFAULTS = {
   // Stellar account secret that signs mint_and_forward (relayer fee only).
   // Leave blank to disable the cross-chain endpoint. Never logged.
   CROSSCHAIN_RELAYER_SECRET: '',
+  // Simple merchant token auth: comma-separated token=tenantId pairs.
+  // Required for dashboard and merchant API routes; empty means fail-closed.
+  MERCHANT_TOKENS: '',
 };
 
 function readEnv() {

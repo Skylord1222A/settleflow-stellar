@@ -111,22 +111,47 @@ async function pollTransaction(server, hash, { timeoutMs = 90000 } = {}) {
   }
 }
 
+function isTransientNetworkError(err) {
+  const msg = String(err && err.message ? err.message : err);
+  return /fetch failed|ECONNRESET|ETIMEDOUT|socket hang up|network timeout|503 Service Unavailable|502 Bad Gateway/i.test(msg)
+    || ['ECONNRESET', 'ETIMEDOUT', 'ECONNREFUSED', 'UND_ERR_SOCKET'].includes(err?.code);
+}
+
+async function withNetworkRetry(fn, { attempts = 5, delayMs = 2500 } = {}) {
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (!isTransientNetworkError(err) || i === attempts - 1) throw err;
+      await new Promise((r) => setTimeout(r, delayMs * (i + 1)));
+    }
+  }
+  throw lastErr;
+}
+
 // Invoke a contract method (write). Returns { txHash, result }.
 // SDK v17: dynamic client methods return Promise<AssembledTransaction>.
 async function invoke(client, method, args, { keypair } = {}) {
-  const tx = await client[method](args);
-  const sent = await tx.signAndSend({ signTransaction: nodeSigner(keypair) });
-  return { txHash: sentHash(sent), result: tx.result };
+  return withNetworkRetry(async () => {
+    const tx = await client[method](args);
+    const sent = await tx.signAndSend({ signTransaction: nodeSigner(keypair) });
+    return { txHash: sentHash(sent), result: tx.result };
+  });
 }
 
 // Read-only call via simulation (no transaction, no fee).
 async function read(client, method, args) {
-  const tx = await client[method](args);
-  await tx.simulate();
-  return tx.result;
+  return withNetworkRetry(async () => {
+    const tx = await client[method](args);
+    await tx.simulate();
+    return tx.result;
+  });
 }
 
 module.exports = {
   nodeSigner, rpcServer, clientFromWasm, clientFromContractId, sentHash,
   uploadWasm, deployContract, invoke, read, pollTransaction,
+  isTransientNetworkError, withNetworkRetry,
 };

@@ -1,4 +1,5 @@
 'use strict';
+const TEST_MERCHANT_TOKEN = 'test-token-a';
 // Hard test suite: matching/duplicates/partials/noise x10 randomized rounds,
 // report consistency + escaping, Horizon re-poll idempotency, API error paths,
 // load (500 sequential + 100 concurrent), and mobile/static checks.
@@ -344,7 +345,8 @@ let baseUrl = '';
 
 async function httpReq(pathname, opts = {}) {
   const { method = 'GET', body, headers = {} } = opts;
-  const res = await fetch(baseUrl + pathname, { method, body, headers });
+  const mergedHeaders = { Authorization: `Bearer ${TEST_MERCHANT_TOKEN}`, ...headers };
+  const res = await fetch(baseUrl + pathname, { method, body, headers: mergedHeaders });
   const text = await res.text();
   let json = null;
   try { json = JSON.parse(text); } catch { /* non-JSON (HTML/CSV) */ }
@@ -358,6 +360,7 @@ before(async () => {
   process.env.DATA_DIR = serverTmp;
   process.env.DEMO_SEED = '0';
   process.env.NODE_ENV = 'test';
+  process.env.MERCHANT_TOKENS = 'test-token-a=default,test-token-b=tenant-b';
   process.env.WATCH_WALLETS = ',';
   const { server } = require('../server/index');
   testServer = server;

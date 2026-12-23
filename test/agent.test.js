@@ -156,6 +156,7 @@ before(async () => {
   process.env.DATA_DIR = serverTmp;
   process.env.DEMO_SEED = '0';
   process.env.NODE_ENV = 'test';
+  process.env.MERCHANT_TOKENS = 'test-token-a=default,test-token-b=tenant-b';
   process.env.WATCH_WALLETS = ',';
   const mod = require('../server/index');
   server = mod.server;
@@ -177,7 +178,7 @@ after(async () => {
 
 test('api agent: unknown memo is 404 and extra path segments are 404', async () => {
   assert.equal((await httpReq('/api/agent/SF-NOPE99')).status, 404);
-  assert.equal((await httpReq('/api/agent/SF-NOPE99/extra')).status, 404);
+  assert.equal((await httpReq('/api/agent/SF-NOPE99/extra?token=test-token-a')).status, 404);
 });
 
 test('api agent: default source returns the invoice plus direct payment instructions', async () => {

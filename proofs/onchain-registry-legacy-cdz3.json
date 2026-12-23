@@ -1,0 +1,99 @@
+{
+  "legacy": true,
+  "label": "LEGACY - old no-auth contract CDZ3...QUEE, superseded by the new auth contract; kept for historical proofs only",
+  "runAt": "2026-12-19T23:27:55.235Z",
+  "network": "TESTNET",
+  "contractId": "CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE",
+  "invoice": {
+    "memoCode": "SF-KTBXNV",
+    "customer": "Exact Co",
+    "amount": "5.0",
+    "asset": "XLM",
+    "status": "PAID",
+    "receivedAmount": "5.0",
+    "paymentTxIds": [
+      "d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795"
+    ]
+  },
+  "commitments": {
+    "invoiceHash": "e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3",
+    "reportHash": "c5d761a276daedf6df363d2678007f77a74e20e3dad49d823062abed54f87851"
+  },
+  "transactions": {
+    "registerInvoice": "264c1ef2c8dd67cdf9b3b84f6a44837ef858c2d59cfb5b2f36cbac3128e2dc66",
+    "recordPayment": [
+      "c2fbbae0c3513f8aef1da3730cac963caadd52f3baf8f6cd618a57faaaa6807e"
+    ],
+    "recordInvoiceHash": "810ca33a4fd81deaccd72fea3c6b9b0363e763fab97532beef79791e5b3b7a42",
+    "recordReportHash": "9ca17a4e81566ea120cc07cf4f89b2b88d76d7ee6439a802d4916972fdda3f1b"
+  },
+  "checks": [
+    {
+      "name": "memo_code",
+      "actual": "SF-KTBXNV",
+      "expected": "SF-KTBXNV",
+      "ok": true
+    },
+    {
+      "name": "customer",
+      "actual": "Exact Co",
+      "expected": "Exact Co",
+      "ok": true
+    },
+    {
+      "name": "amount_stroops",
+      "actual": "50000000",
+      "expected": "50000000",
+      "ok": true
+    },
+    {
+      "name": "received_stroops",
+      "actual": "50000000",
+      "expected": "50000000",
+      "ok": true
+    },
+    {
+      "name": "payment_count",
+      "actual": "1",
+      "expected": "1",
+      "ok": true
+    },
+    {
+      "name": "payment_tx_id[0]",
+      "actual": "d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795",
+      "expected": "d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795",
+      "ok": true
+    },
+    {
+      "name": "status",
+      "actual": "PAID",
+      "expected": "PAID",
+      "ok": true
+    },
+    {
+      "name": "invoice_hash",
+      "actual": "e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3",
+      "expected": "e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3",
+      "ok": true
+    },
+    {
+      "name": "report_hash",
+      "actual": "c5d761a276daedf6df363d2678007f77a74e20e3dad49d823062abed54f87851",
+      "expected": "c5d761a276daedf6df363d2678007f77a74e20e3dad49d823062abed54f87851",
+      "ok": true
+    },
+    {
+      "name": "invoice_hash (recomputed)",
+      "actual": "e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3",
+      "expected": "e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3",
+      "ok": true
+    },
+    {
+      "name": "report_hash (recomputed)",
+      "actual": "c5d761a276daedf6df363d2678007f77a74e20e3dad49d823062abed54f87851",
+      "expected": "c5d761a276daedf6df363d2678007f77a74e20e3dad49d823062abed54f87851",
+      "ok": true
+    }
+  ],
+  "allMatch": true
+}

@@ -18,6 +18,7 @@ const { loadOrCreateSecret, buildIntent, signIntent, tokensMatch } = require('./
 const { processCrosschainBurn, normalizeBurnTxHash } = require('./crosschain');
 const { seedIfEmpty } = require('./seed');
 const { paymentKeys, hasOperationIdentity } = require('./payment-identity');
+const { parseMerchantTokens, authenticateRequest, matchToken } = require('./auth');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const STORE_PATH = path.resolve(__dirname, '..', config.DATA_DIR, config.STORE_FILE);
@@ -31,9 +32,31 @@ function unmatchedPaymentsFor(all, unmatched) {
   return all.filter((p) => paymentKeys(p).some((k) => keys.has(k)));
 }
 
+function tenantPayments(store, tenantId) {
+  return store.listPayments().filter((p) => store.paymentBelongsToTenant(p, tenantId));
+}
+
+function tenantUnmatched(store, tenantId) {
+  const markers = new Set(store.listUnmatchedMarkers());
+  return tenantPayments(store, tenantId).filter((p) => isUnmatchedPayment(p, markers));
+}
+
+function reconcileTenant(store, tenantId) {
+  const invoices = store.listInvoices(tenantId);
+  const payments = tenantPayments(store, tenantId);
+  const { invoices: reconciled, unmatched } = reconcileAll(invoices, payments);
+  return { invoices: reconciled, unmatchedPayments: unmatchedPaymentsFor(payments, unmatched) };
+}
+
+function buildTenantReport(store, tenantId) {
+  const { invoices, unmatchedPayments } = reconcileTenant(store, tenantId);
+  return buildReport(invoices, unmatchedPayments);
+}
+
 const MAX_BODY_BYTES = 1e6;
 
 const store = new Store(STORE_PATH);
+const MERCHANT_TOKENS = parseMerchantTokens(config.MERCHANT_TOKENS);
 
 // Intent signing key for agent auto-pay. Order: process.env (tests),
 // .env, auto-generated + appended to .env; ephemeral if not writable.
@@ -133,16 +156,38 @@ function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function serveStatic(res, filePath) {
+function serveStatic(res, filePath, extraHeaders = {}) {
   fs.readFile(filePath, (err, data) => {
     if (err) {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
       res.end('Not found');
       return;
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream',
+      ...extraHeaders,
+    });
     res.end(data);
   });
+}
+
+function cookieHeaders(url) {
+  const token = url.searchParams.get('token');
+  if (!token || !matchToken(token, MERCHANT_TOKENS)) return {};
+  return {
+    'Set-Cookie': `sf_merchant=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800`,
+  };
+}
+
+function sendMerchantPageAuthRequired(res, isHtml) {
+  if (isHtml) {
+    res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end('<!DOCTYPE html><html><body><h1>Merchant authentication required</h1>'
+      + '<p>Open this dashboard with a valid token: <code>/?token=YOUR_TOKEN</code> '
+      + '(or send Authorization: Bearer YOUR_TOKEN for API calls).</p></body></html>');
+    return;
+  }
+  sendJson(res, 401, { error: 'merchant authentication required' });
 }
 
 // ---------------------------------------------------------------------------
@@ -155,8 +200,21 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, horizon: config.HORIZON_URL, network: 'TESTNET' });
   }
 
+  // Buyer routes stay public/private-token-gated; every other API route
+  // requires a configured merchant token.
+  const isBuyerApi = req.method === 'GET'
+    && parts[0] === 'api'
+    && (parts[1] === 'pay' || parts[1] === 'agent')
+    && parts[2] && parts.length === 3;
+  let tenantId = null;
+  if (url.pathname !== '/api/health' && !isBuyerApi) {
+    const auth = authenticateRequest(req, url, MERCHANT_TOKENS);
+    if (!auth) return sendMerchantPageAuthRequired(res, false);
+    tenantId = auth.tenantId;
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/invoices') {
-    return sendJson(res, 200, { invoices: store.listInvoices() });
+    return sendJson(res, 200, { invoices: store.listInvoices(tenantId) });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/invoices') {
@@ -164,7 +222,7 @@ async function handleApi(req, res, url) {
     if (!isPlainObject(body)) {
       return sendJson(res, 400, { error: 'request body must be a JSON object', details: ['request body must be a JSON object'] });
     }
-    const invoice = createInvoice(store, body, { usdcIssuer: config.USDC_ISSUER });
+    const invoice = createInvoice(store, body, { usdcIssuer: config.USDC_ISSUER, tenantId });
     return sendJson(res, 201, {
       invoice,
       payUrl: `/pay/${invoice.memoCode}`,
@@ -174,7 +232,7 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'invoices' && parts[2] && parts.length === 3) {
-    const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));
+    const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]), tenantId);
     if (!invoice) return sendJson(res, 404, { error: 'invoice not found' });
     return sendJson(res, 200, { invoice });
   }
@@ -261,7 +319,7 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/wallets') {
-    return sendJson(res, 200, { wallets: store.listWallets() });
+    return sendJson(res, 200, { wallets: store.listWallets(tenantId) });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/wallets') {
@@ -273,17 +331,17 @@ async function handleApi(req, res, url) {
     if (!isValidPublicKey(key)) {
       return sendJson(res, 400, { error: 'wallet must be a valid Stellar public key (G...)' });
     }
-    return sendJson(res, 201, { wallets: store.addWallet(key) });
+    store.addWallet(key, tenantId);
+    return sendJson(res, 201, { wallets: store.listWallets(tenantId) });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/scan') {
-    const summary = await scanWallets(store, { horizonUrl: config.HORIZON_URL });
+    const summary = await scanWallets(store, { horizonUrl: config.HORIZON_URL, wallets: store.listWallets(tenantId) });
     return sendJson(res, 200, { summary });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/unmatched') {
-    const markers = new Set(store.listUnmatchedMarkers());
-    return sendJson(res, 200, { unmatched: store.listPayments().filter((p) => isUnmatchedPayment(p, markers)) });
+    return sendJson(res, 200, { unmatched: tenantUnmatched(store, tenantId) });
   }
 
   // CCTP V2 cross-chain settlement: fetch the Circle sandbox attestation for
@@ -308,6 +366,7 @@ async function handleApi(req, res, url) {
         usdcIssuer: config.USDC_ISSUER,
         rpcUrl: config.SOROBAN_RPC_URL,
         relayerSecret: config.CROSSCHAIN_RELAYER_SECRET,
+        tenantId,
       });
       return sendJson(res, result.duplicate ? 200 : 201, result);
     } catch (err) {
@@ -316,14 +375,12 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/report.json') {
-    // Full deterministic recompute from all known payments.
-    const all = store.listPayments();
-    const { invoices, unmatched } = reconcileAll(store.listInvoices(), all);
-    return sendJson(res, 200, buildReport(invoices, unmatchedPaymentsFor(all, unmatched)));
+    // Deterministic recompute scoped to the authenticated tenant.
+    return sendJson(res, 200, buildTenantReport(store, tenantId));
   }
 
   if (req.method === 'GET' && url.pathname === '/api/report.csv') {
-    const { invoices } = reconcileAll(store.listInvoices(), store.listPayments());
+    const { invoices } = reconcileTenant(store, tenantId);
     res.writeHead(200, {
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': 'attachment; filename="settleflow-report.csv"',
@@ -341,7 +398,9 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/' || url.pathname === '/index.html') {
-      return serveStatic(res, path.join(PUBLIC_DIR, 'index.html'));
+      const auth = authenticateRequest(req, url, MERCHANT_TOKENS);
+      if (!auth) return sendMerchantPageAuthRequired(res, true);
+      return serveStatic(res, path.join(PUBLIC_DIR, 'index.html'), cookieHeaders(url));
     }
     if (url.pathname === '/pricing') {
       return serveStatic(res, path.join(PUBLIC_DIR, 'pricing.html'));
@@ -353,10 +412,10 @@ const server = http.createServer(async (req, res) => {
       return serveStatic(res, path.join(PUBLIC_DIR, 'style.css'));
     }
     if (url.pathname === '/report.html') {
-      const all = store.listPayments();
-      const { invoices, unmatched } = reconcileAll(store.listInvoices(), all);
-      const report = buildReport(invoices, unmatchedPaymentsFor(all, unmatched));
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      const auth = authenticateRequest(req, url, MERCHANT_TOKENS);
+      if (!auth) return sendMerchantPageAuthRequired(res, true);
+      const report = buildTenantReport(store, auth.tenantId);
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', ...cookieHeaders(url) });
       return res.end(buildHtml(report));
     }
     // Buyer payment page /pay/SF-XXXXXX
@@ -375,11 +434,15 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;
+
 const PORT = Number(config.PORT);
 server.listen(PORT, () => {
   console.log(`SettleFlow Intelligence (testnet scaffold) running at http://localhost:${PORT}`);
   console.log(`  Horizon:  ${config.HORIZON_URL}`);
   console.log(`  Soroban:  ${config.SOROBAN_RPC_URL}${config.SETTLEMENT_CONTRACT_ID ? ` (registry: ${config.SETTLEMENT_CONTRACT_ID})` : ' (no registry configured)'}`);
+  console.log(`  Merchant auth: ${MERCHANT_TOKENS.size > 0 ? `${MERCHANT_TOKENS.size} token(s) configured` : 'NOT CONFIGURED - dashboard/API fail closed'}`);
   console.log(`  Watching ${store.listWallets().length} wallet(s). POST /api/scan to poll Horizon.`);
 });
 

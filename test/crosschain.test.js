@@ -1,4 +1,5 @@
 'use strict';
+const TEST_MERCHANT_TOKEN = 'test-token-a';
 // Offline tests for CCTP V2 cross-chain invoice settlement:
 // hook codec, raw V2 message parsing, Iris attestation fetch, Stellar
 // mint_and_forward orchestration (mocked), and exactly-once reconciliation
@@ -440,6 +441,7 @@ before(async () => {
   process.env.DATA_DIR = serverTmp;
   process.env.DEMO_SEED = '0';
   process.env.NODE_ENV = 'test';
+  process.env.MERCHANT_TOKENS = 'test-token-a=default,test-token-b=tenant-b';
   process.env.WATCH_WALLETS = ',';
   delete process.env.CROSSCHAIN_RELAYER_SECRET;
   const mod = require('../server/index');
@@ -461,7 +463,7 @@ after(async () => {
 test('api crosschain: unconfigured relayer is 503, malformed body is 400', async () => {
   const res = await fetch(`${baseUrl}/api/crosschain/process`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TEST_MERCHANT_TOKEN}` },
     body: JSON.stringify({ burnTxHash: BURN_HASH }),
   });
   assert.equal(res.status, 503);
@@ -469,7 +471,7 @@ test('api crosschain: unconfigured relayer is 503, malformed body is 400', async
 
   const bad = await fetch(`${baseUrl}/api/crosschain/process`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TEST_MERCHANT_TOKEN}` },
     body: '{',
   });
   assert.equal(bad.status, 400);
@@ -477,7 +479,7 @@ test('api crosschain: unconfigured relayer is 503, malformed body is 400', async
 
   const arr = await fetch(`${baseUrl}/api/crosschain/process`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TEST_MERCHANT_TOKEN}` },
     body: '[]',
   });
   assert.equal(arr.status, 400);
@@ -485,7 +487,7 @@ test('api crosschain: unconfigured relayer is 503, malformed body is 400', async
 
 test('api crosschain: GET/PUT are not routed (404)', async () => {
   for (const method of ['GET', 'PUT', 'DELETE']) {
-    const res = await fetch(`${baseUrl}/api/crosschain/process`, { method });
+    const res = await fetch(`${baseUrl}/api/crosschain/process`, { method, headers: { Authorization: `Bearer ${TEST_MERCHANT_TOKEN}` } });
     assert.equal(res.status, 404, method);
   }
 });

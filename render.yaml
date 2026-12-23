@@ -7,8 +7,11 @@
 #   - plan: free (spins down after ~15 min idle; cold start on next request)
 #   - ephemeral disk: data/store.json resets on every deploy/restart, so
 #     DEMO_SEED=1 loads the bundled public proof state on boot
-#   - no secrets are needed at runtime: the server never signs anything.
+#   - no wallet secrets are needed at runtime: the server never signs payments.
 #     Wallet secrets from `npm run setup` stay in local .env only.
+#   - MERCHANT_TOKENS below is a PUBLIC demo bearer token for the hosted demo
+#     (not a secret; do not reuse for real data). Real tokens belong in Render's
+#     dashboard secret env, never in git.
 services:
   - type: web
     name: settleflow-stellar
@@ -34,4 +37,6 @@ services:
       - key: USDC_ISSUER
         value: GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5
       - key: SETTLEMENT_CONTRACT_ID
-        value: CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE
+        value: CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE
+      - key: MERCHANT_TOKENS
+        value: demo-merchant-token=default

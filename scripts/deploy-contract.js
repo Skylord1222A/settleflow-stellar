@@ -17,7 +17,7 @@ const path = require('path');
 const config = require('../server/config');
 const { parseEnvFile } = require('./lib/wallets');
 const { wasmHash } = require('./lib/attest');
-const { deployContract } = require('./lib/soroban');
+const { deployContract, rpcServer } = require('./lib/soroban');
 
 const ENV_PATH = path.join(process.cwd(), '.env');
 const WASM_PATH = path.join(process.cwd(), 'contracts', 'settlement-registry', 'settlement_registry.wasm');
@@ -64,15 +64,58 @@ async function main() {
     fs.appendFileSync(ENV_PATH, `\n# --- SettleFlow Step 3 (public value, safe to print) ---\nSETTLEMENT_CONTRACT_ID=${deployed.contractId}\n`, 'utf8');
   }
 
+  const existingProof = fs.existsSync(PROOF_PATH)
+    ? JSON.parse(fs.readFileSync(PROOF_PATH, 'utf8'))
+    : null;
+
+  let deployLedger = null;
+  try {
+    const tx = await rpcServer(config.SOROBAN_RPC_URL).getTransaction(deployed.txHash);
+    deployLedger = tx?.ledger ?? tx?.ledgerSequence ?? null;
+  } catch { /* proof ledger is best-effort metadata */ }
+
+  const isNewContract = existingProof
+    && existingProof.contractId
+    && existingProof.contractId !== deployed.contractId;
+  let supersededInstance = existingProof?.supersededInstance || null;
+  if (isNewContract) {
+    const legacyPrefix = existingProof.contractId.slice(0, 4).toLowerCase();
+    const legacyPath = path.join(process.cwd(), 'proofs', `soroban-deploy-legacy-${legacyPrefix}.json`);
+    if (!fs.existsSync(legacyPath)) {
+      fs.writeFileSync(legacyPath, JSON.stringify({
+        legacy: true,
+        label: `LEGACY - superseded contract ${existingProof.contractId}; kept for historical proofs only`,
+        ...existingProof,
+      }, null, 2));
+    }
+    supersededInstance = {
+      contractId: existingProof.contractId,
+      deployTxHash: existingProof.deployTxHash,
+      deployLedger: existingProof.deployLedger ?? null,
+      uploadTxHash: existingProof.uploadTxHash ?? null,
+      wasmSha256: existingProof.wasmSha256,
+      legacyProof: `proofs/soroban-deploy-legacy-${legacyPrefix}.json`,
+      note: 'Previous deployed instance, superseded by this deploy; kept as legacy proof for historical transaction records only. The canonical instance is contractId above.',
+    };
+  }
+
+  const uploadTxHash = deployed.uploadTxHash
+    || (existingProof && existingProof.wasmSha256 === hash ? existingProof.uploadTxHash : null)
+    || (existingProof?.supersededInstance?.wasmSha256 === hash ? existingProof.supersededInstance.uploadTxHash : null);
   const record = {
     runAt: new Date().toISOString(),
     network: 'TESTNET',
     rpc: config.SOROBAN_RPC_URL,
     wasmSha256: hash,
     deployer: keypair.publicKey(),
-    uploadTxHash: deployed.uploadTxHash,
+    uploadTxHash,
+    uploadNote: deployed.alreadyInstalled
+      ? 'already installed (skipped); uploadTxHash is the original upload of this wasm'
+      : 'uploaded new wasm',
     deployTxHash: deployed.txHash,
+    deployLedger,
     contractId: deployed.contractId,
+    supersededInstance,
   };
   fs.writeFileSync(PROOF_PATH, JSON.stringify(record, null, 2));
   console.log(`\nWrote ${path.relative(process.cwd(), PROOF_PATH)} and SETTLEMENT_CONTRACT_ID to .env`);

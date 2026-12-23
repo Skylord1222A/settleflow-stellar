@@ -1,4 +1,5 @@
 'use strict';
+const TEST_MERCHANT_TOKEN = 'test-token-a';
 // Tests for innovation 2: agent auto-pay (signed payment intents) and the
 // private invoice link. Covers server/intent.js (canonical JSON, HMAC signing,
 // verification, tamper/expiry rejection), the token-gated buyer view
@@ -115,7 +116,8 @@ let port = 0;
 
 async function httpReq(pathname, opts = {}) {
   const { method = 'GET', body, headers = {} } = opts;
-  const res = await fetch(baseUrl + pathname, { method, body, headers });
+  const mergedHeaders = { Authorization: `Bearer ${TEST_MERCHANT_TOKEN}`, ...headers };
+  const res = await fetch(baseUrl + pathname, { method, body, headers: mergedHeaders });
   const text = await res.text();
   let json = null;
   try { json = JSON.parse(text); } catch { /* non-JSON */ }
@@ -140,6 +142,7 @@ before(async () => {
   process.env.DATA_DIR = serverTmp;
   process.env.DEMO_SEED = '0';
   process.env.NODE_ENV = 'test';
+  process.env.MERCHANT_TOKENS = 'test-token-a=default,test-token-b=tenant-b';
   process.env.WATCH_WALLETS = ',';
   process.env.INTENT_SECRET = TEST_SECRET;
   const mod = require('../server/index');

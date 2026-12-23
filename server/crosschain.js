@@ -374,6 +374,7 @@ async function processCrosschainBurn(store, {
   intervalMs = 5000,
   sleepImpl = sleep,
   logger = null,
+  tenantId = null,
 } = {}) {
   const txId = normalizeBurnTxHash(burnTxHash);
   if (!txId) throw Object.assign(new Error('burnTxHash must be a 32-byte 0x-prefixed transaction hash'), { statusCode: 400 });
@@ -382,6 +383,9 @@ async function processCrosschainBurn(store, {
   // Exactly-once: the burn transaction hash is the canonical payment txId.
   if (store.listPayments().some((p) => p.txId === txId)) {
     const state = statusForTx(store, txId);
+    if (tenantId && (!state.invoiceMemo || !store.getInvoiceByMemo(state.invoiceMemo, tenantId))) {
+      throw Object.assign(new Error('invoice not found'), { statusCode: 404 });
+    }
     return {
       ok: true,
       duplicate: true,
@@ -408,6 +412,9 @@ async function processCrosschainBurn(store, {
   }
   if (!parsed.hook.memo) {
     throw Object.assign(new Error('hook data has no trailing SF-XXXXXX invoice memo'), { statusCode: 400 });
+  }
+  if (tenantId && !store.getInvoiceByMemo(parsed.hook.memo, tenantId)) {
+    throw Object.assign(new Error('invoice not found'), { statusCode: 404 });
   }
   if (parsed.feeExecuted > parsed.amount) {
     throw Object.assign(new Error('CCTP feeExecuted exceeds burn amount'), { statusCode: 400 });

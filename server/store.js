@@ -1,19 +1,62 @@
 'use strict';
 // JSON file store. Single-file, synchronous, write-through persistence.
 // Runtime state only - the file lives in data/ and is git-ignored.
+//
+// Writes are atomic: unique temp file -> fsync -> rename -> directory fsync,
+// keeping the previous valid file as .bak. On load, a corrupt or missing main
+// file is recovered from .bak when available; otherwise corrupt JSON throws.
 
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { paymentKeys, paymentsConflict } = require('./payment-identity');
 
+const DEFAULT_TENANT = 'default';
+
 const EMPTY = {
   invoices: [], // see engine.js for shape
   payments: [], // raw normalized payment records (dedup by operation id / paging token)
   unmatched: [], // unmatched payment operation keys (legacy entries may be txIds)
-  wallets: [], // merchant wallet public keys being watched
+  wallets: [], // merchant wallet public keys being watched (global union)
+  tenantWallets: {}, // wallet public key -> [tenantId] ownership
   cursors: {}, // wallet -> last Horizon paging cursor
 };
+
+function fsyncDir(dir) {
+  let fd;
+  try {
+    fd = fs.openSync(dir, 'r');
+    fs.fsyncSync(fd);
+  } catch {
+    // Directory fsync is not supported on every platform (e.g. Windows).
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* ignore */ }
+    }
+  }
+}
+
+function writeAtomic(filePath, content, { sync = true } = {}) {
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  let fd;
+  try {
+    fd = fs.openSync(tmp, 'w');
+    fs.writeFileSync(fd, content, 'utf8');
+    if (sync) fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = undefined;
+    fs.renameSync(tmp, filePath);
+    if (sync) fsyncDir(dir);
+  } catch (err) {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* ignore */ }
+    }
+    try { fs.unlinkSync(tmp); } catch { /* ignore */ }
+    throw err;
+  }
+}
 
 class Store {
   constructor(filePath) {
@@ -21,27 +64,85 @@ class Store {
     this.data = this.load();
   }
 
+  normalize(parsed) {
+    return {
+      ...structuredClone(EMPTY),
+      ...parsed,
+      cursors: parsed.cursors || {},
+      tenantWallets: parsed.tenantWallets || {},
+    };
+  }
+
   load() {
+    let mainRaw = null;
+    let mainError = null;
     try {
-      const raw = fs.readFileSync(this.filePath, 'utf8');
-      const parsed = JSON.parse(raw);
-      return {
-        ...structuredClone(EMPTY),
-        ...parsed,
-        cursors: parsed.cursors || {},
-      };
+      mainRaw = fs.readFileSync(this.filePath, 'utf8');
+      return this.normalize(JSON.parse(mainRaw));
     } catch (err) {
-      if (err.code === 'ENOENT') return structuredClone(EMPTY);
-      throw err;
+      mainError = err;
+      if (err.code === 'ENOENT') mainRaw = null;
+    }
+
+    // Main file is missing or corrupt: recover from the last valid backup.
+    const backupPath = `${this.filePath}.bak`;
+    try {
+      const backupRaw = fs.readFileSync(backupPath, 'utf8');
+      const parsed = JSON.parse(backupRaw);
+      try { writeAtomic(this.filePath, backupRaw); } catch { /* keep serving backup */ }
+      return this.normalize(parsed);
+    } catch {
+      if (mainError.code === 'ENOENT') return structuredClone(EMPTY);
+      throw mainError;
     }
   }
 
   save() {
-    const dir = path.dirname(this.filePath);
-    fs.mkdirSync(dir, { recursive: true });
-    const tmp = `${this.filePath}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2));
-    fs.renameSync(tmp, this.filePath);
+    const content = JSON.stringify(this.data, null, 2);
+    // Keep the previous main file as a recovery backup when it is valid JSON.
+    try {
+      const existing = fs.readFileSync(this.filePath, 'utf8');
+      try {
+        JSON.parse(existing);
+        writeAtomic(`${this.filePath}.bak`, existing, { sync: false });
+      } catch { /* old main was not valid JSON - do not overwrite good backup */ }
+    } catch { /* no existing main file yet */ }
+    writeAtomic(this.filePath, content);
+  }
+
+  // --- tenancy ---
+
+  tenantOfInvoice(invoice) {
+    return invoice && typeof invoice.tenantId === 'string' && invoice.tenantId
+      ? invoice.tenantId
+      : DEFAULT_TENANT;
+  }
+
+  walletOwners(publicKey) {
+    const owners = new Set();
+    const explicit = this.data.tenantWallets && this.data.tenantWallets[publicKey];
+    if (Array.isArray(explicit)) {
+      for (const tenant of explicit) owners.add(tenant);
+    }
+    for (const inv of this.data.invoices) {
+      if (inv.receivingWallet === publicKey) owners.add(this.tenantOfInvoice(inv));
+    }
+    if (owners.size === 0 && this.data.wallets.includes(publicKey)) owners.add(DEFAULT_TENANT);
+    return owners;
+  }
+
+  paymentBelongsToTenant(payment, tenantId) {
+    if (!payment || typeof payment.to !== 'string' || !payment.to) return false;
+    const owners = this.walletOwners(payment.to);
+    // Unowned legacy/global wallets (e.g. injected test or seeded payments)
+    // belong to the default tenant only; explicit tenants stay isolated.
+    const owned = owners.has(tenantId) || (owners.size === 0 && tenantId === DEFAULT_TENANT);
+    if (!owned) return false;
+    if (typeof payment.memo === 'string' && payment.memo) {
+      const inv = this.getInvoiceByMemo(payment.memo);
+      if (inv && this.tenantOfInvoice(inv) !== tenantId) return false;
+    }
+    return true;
   }
 
   // --- invoices ---
@@ -52,14 +153,18 @@ class Store {
     return invoice;
   }
 
-  getInvoiceByMemo(memoCode) {
+  getInvoiceByMemo(memoCode, tenantId) {
     const code = typeof memoCode === 'string' ? memoCode.trim().toUpperCase() : '';
     if (!code) return null;
-    return this.data.invoices.find((i) => String(i.memoCode).toUpperCase() === code) || null;
+    return this.data.invoices.find((i) => (
+      String(i.memoCode).toUpperCase() === code
+      && (tenantId === undefined || tenantId === null || this.tenantOfInvoice(i) === tenantId)
+    )) || null;
   }
 
-  listInvoices() {
-    return this.data.invoices;
+  listInvoices(tenantId) {
+    if (tenantId === undefined || tenantId === null) return this.data.invoices;
+    return this.data.invoices.filter((inv) => this.tenantOfInvoice(inv) === tenantId);
   }
 
   // --- payments ---
@@ -108,23 +213,57 @@ class Store {
 
   // --- wallets ---
 
-  addWallet(publicKey) {
+  addWallet(publicKey, tenantId) {
+    let changed = false;
     if (!this.data.wallets.includes(publicKey)) {
       this.data.wallets.push(publicKey);
-      this.save();
+      changed = true;
     }
+    if (tenantId !== undefined && tenantId !== null && tenantId !== '') {
+      if (!this.data.tenantWallets || typeof this.data.tenantWallets !== 'object') {
+        this.data.tenantWallets = {};
+      }
+      const owners = Array.isArray(this.data.tenantWallets[publicKey])
+        ? this.data.tenantWallets[publicKey]
+        : [];
+      if (!owners.includes(tenantId)) {
+        this.data.tenantWallets[publicKey] = [...owners, tenantId];
+        changed = true;
+      }
+    }
+    if (changed) this.save();
     return this.data.wallets;
   }
 
-  removeWallet(publicKey) {
+  removeWallet(publicKey, tenantId) {
+    if (tenantId !== undefined && tenantId !== null) {
+      const remainingOwners = new Set();
+      if (this.data.tenantWallets && Array.isArray(this.data.tenantWallets[publicKey])) {
+        const remaining = this.data.tenantWallets[publicKey].filter((t) => t !== tenantId);
+        if (remaining.length > 0) this.data.tenantWallets[publicKey] = remaining;
+        else delete this.data.tenantWallets[publicKey];
+        for (const t of remaining) remainingOwners.add(t);
+      }
+      for (const inv of this.data.invoices) {
+        if (inv.receivingWallet === publicKey) remainingOwners.add(this.tenantOfInvoice(inv));
+      }
+      if (remainingOwners.size === 0) {
+        this.data.wallets = this.data.wallets.filter((w) => w !== publicKey);
+        delete this.data.cursors[publicKey];
+      }
+      this.save();
+      return this.listWallets(tenantId);
+    }
     this.data.wallets = this.data.wallets.filter((w) => w !== publicKey);
     delete this.data.cursors[publicKey];
+    if (this.data.tenantWallets) delete this.data.tenantWallets[publicKey];
     this.save();
     return this.data.wallets;
   }
 
-  listWallets() {
-    return this.data.wallets;
+  listWallets(tenantId) {
+    if (tenantId === undefined || tenantId === null) return this.data.wallets;
+    return this.data.wallets.filter((w) => this.walletOwners(w).has(tenantId));
   }
 
   getCursor(wallet) {
@@ -141,4 +280,4 @@ function newId() {
   return crypto.randomUUID();
 }
 
-module.exports = { Store, newId };
+module.exports = { Store, newId, DEFAULT_TENANT };

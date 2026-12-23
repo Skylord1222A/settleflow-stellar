@@ -108,16 +108,18 @@ test('wasm spec: register_invoice args convert (u128 BigInt, asset enum)', async
     allowHttp: false,
   });
   const args = client.spec.funcArgsToScVals('register_invoice', {
+    operator: 'GAKDEMUODSWEDDC65BH3EGAEAU6X6V6CGYS36VWOIY6FIQFEB4U5XCQK',
+    merchant: 'GAKDEMUODSWEDDC65BH3EGAEAU6X6V6CGYS36VWOIY6FIQFEB4U5XCQK',
     memo_code: 'SF-ABC234',
     customer: 'Acme Corp',
     amount_stroops: 1000000000n,
     asset: { tag: 'Usdc' },
     due_date: 1798761600n,
   });
-  assert.equal(args.length, 5);
+  assert.equal(args.length, 7);
   // Asset enum becomes a Soroban UDT union vector: [symbol('Usdc')].
-  assert.deepEqual(JSON.parse(JSON.stringify(args[3])), { vec: [{ symbol: 'Usdc' }] });
-  // Missing arguments are rejected.
+  assert.deepEqual(JSON.parse(JSON.stringify(args[5])), { vec: [{ symbol: 'Usdc' }] });
+  // Missing auth arguments are rejected.
   assert.throws(() => client.spec.funcArgsToScVals('register_invoice', {
     memo_code: 'x', customer: 'y', amount_stroops: 1000n, asset: { tag: 'Usdc' },
   }));
@@ -132,15 +134,21 @@ test('wasm spec: record_payment args convert (struct + enum)', async () => {
     allowHttp: false,
   });
   const args = client.spec.funcArgsToScVals('record_payment', {
+    operator: 'GAKDEMUODSWEDDC65BH3EGAEAU6X6V6CGYS36VWOIY6FIQFEB4U5XCQK',
     memo_code: 'SF-ABC234',
     payment: {
       tx_id: 'abc123',
+      operation_id: 'op-123',
       from: 'GAKDEMUODSWEDDC65BH3EGAEAU6X6V6CGYS36VWOIY6FIQFEB4U5XCQK',
       amount_stroops: 50000000n,
       asset: { tag: 'NativeXlm' },
     },
   });
-  assert.equal(args.length, 2);
+  assert.equal(args.length, 3);
+  assert.throws(() => client.spec.funcArgsToScVals('record_payment', {
+    memo_code: 'SF-ABC234',
+    payment: { tx_id: 'abc123', operation_id: 'op-123', from: 'G', amount_stroops: 1n, asset: { tag: 'NativeXlm' } },
+  }));
 });
 
 test('integrity: committed wasm hash matches the deployed contract record', () => {

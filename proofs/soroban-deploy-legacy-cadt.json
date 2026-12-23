@@ -1,0 +1,23 @@
+{
+  "legacy": true,
+  "label": "LEGACY - earlier deploy of the auth contract CADTGIJHXBBVKR2ZES4223L7ZPMZXBRM2ORF2MMZQXA5LR5ETHGLLZXR whose proof run was aborted after a transient network failure; superseded by CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE; kept for historical proofs only",
+  "runAt": "2026-12-23T04:25:37.532Z",
+  "network": "TESTNET",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "wasmSha256": "703f2f44fb63b7e3e7ec125f5a2ec4e319e96deef5be89ebefb8fadb6bf49c4c",
+  "deployer": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+  "uploadTxHash": "af257e342759809a5dc23b5c828ee954d0839d3888af75819bb812e36204c8cb",
+  "uploadNote": "uploaded new wasm",
+  "deployTxHash": "941f192ed429e5d1f2448daffe61ca5ab089caf371f4c541e83e157e1f7ef9f9",
+  "deployLedger": 6395169,
+  "contractId": "CADTGIJHXBBVKR2ZES4223L7ZPMZXBRM2ORF2MMZQXA5LR5ETHGLLZXR",
+  "supersededInstance": {
+    "contractId": "CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE",
+    "deployTxHash": "e5bfa12972445fece4acac08ab96bcc6cfdaeb5fbd0b89e92c089b2de645e25c",
+    "deployLedger": 6339718,
+    "uploadTxHash": "e17ef652c8276892203808145470b6599858aad835a38b858e7f31746211d9c2",
+    "wasmSha256": "8353c2ba7fc077fc9af989bbefc0e7bcbbd2fdc1eaa9411a4ebc8f00bd6ea1df",
+    "legacyProof": "proofs/soroban-deploy-legacy-cdz3.json",
+    "note": "Previous canonical instance (no-auth contract), kept as legacy proof. The canonical instance is contractId above."
+  }
+}

@@ -1,4 +1,5 @@
 'use strict';
+const TEST_MERCHANT_TOKEN = 'test-token-a';
 // 200 additional hard tests (round 3), all NEW relative to matching.test.js,
 // hard.test.js, hard100.test.js, step2/3/4.test.js. Covers: invoice
 // validation, matching (partial/over/under/wrong-memo/duplicate/idempotency),
@@ -1627,6 +1628,7 @@ const CONFIG_ENV_KEYS = [
   'HORIZON_URL', 'SOROBAN_RPC_URL', 'USDC_ISSUER', 'PORT', 'WATCH_WALLETS',
   'DATA_DIR', 'STORE_FILE', 'DEMO_SEED', 'SEED_FILE', 'SETTLEMENT_CONTRACT_ID', 'NODE_ENV',
   'CROSSCHAIN_IRIS_URL', 'CCTP_FORWARDER_CONTRACT_ID', 'CROSSCHAIN_RELAYER_SECRET',
+  'INTENT_SECRET', 'MERCHANT_TOKENS',
 ];
 
 function withFreshConfig(setup, check) {
@@ -1679,7 +1681,7 @@ test('config: keys outside DEFAULTS are ignored', () => {
     assert.equal(cfg.PORT, '4321');
     assert.equal(cfg.UNKNOWN_KEY, undefined);
     for (const key of Object.keys(cfg)) {
-      if (key !== 'isTest') assert.ok(CONFIG_ENV_KEYS.includes(key) || key === 'SEED_FILE' || key === 'INTENT_SECRET', `unexpected key ${key}`);
+      if (key !== 'isTest') assert.ok(CONFIG_ENV_KEYS.includes(key) || key === 'SEED_FILE', `unexpected key ${key}`);
     }
   });
 });
@@ -2004,7 +2006,8 @@ let port = 0;
 
 async function httpReq(pathname, opts = {}) {
   const { method = 'GET', body, headers = {} } = opts;
-  const res = await fetch(baseUrl + pathname, { method, body, headers });
+  const mergedHeaders = { Authorization: `Bearer ${TEST_MERCHANT_TOKEN}`, ...headers };
+  const res = await fetch(baseUrl + pathname, { method, body, headers: mergedHeaders });
   const text = await res.text();
   let json = null;
   try { json = JSON.parse(text); } catch { /* non-JSON */ }
@@ -2014,7 +2017,7 @@ async function httpReq(pathname, opts = {}) {
 // Raw HTTP request with manual chunk writes (no Content-Length -> chunked).
 function rawPost(pathname, chunkBuffers) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: 'localhost', port, path: pathname, method: 'POST' }, (res) => {
+    const req = http.request({ host: 'localhost', port, path: pathname, method: 'POST', headers: { Authorization: `Bearer ${TEST_MERCHANT_TOKEN}` } }, (res) => {
       let data = '';
       res.on('data', (c) => { data += c; });
       res.on('end', () => resolve({ status: res.statusCode, body: data }));
@@ -2036,6 +2039,7 @@ before(async () => {
   process.env.DATA_DIR = serverTmp;
   process.env.DEMO_SEED = '0';
   process.env.NODE_ENV = 'test';
+  process.env.MERCHANT_TOKENS = 'test-token-a=default,test-token-b=tenant-b';
   process.env.WATCH_WALLETS = ',';
   const mod = require('../server/index');
   server = mod.server;

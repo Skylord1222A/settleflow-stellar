@@ -20,7 +20,7 @@ function isValidDueDate(value) {
   return day <= daysInMonth;
 }
 
-function createInvoice(store, input, { usdcIssuer } = {}) {
+function createInvoice(store, input, { usdcIssuer, tenantId } = {}) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     const err = new Error('request body must be a JSON object');
     err.statusCode = 400;
@@ -84,9 +84,12 @@ function createInvoice(store, input, { usdcIssuer } = {}) {
     receivedAmount: fromStroops(0n),
     status: 'UNPAID',
   };
+  if (tenantId !== undefined && tenantId !== null && tenantId !== '') {
+    invoice.tenantId = String(tenantId);
+  }
 
   // Auto-watch the receiving wallet so payments to it are scanned.
-  store.addWallet(receivingWallet);
+  store.addWallet(receivingWallet, invoice.tenantId);
   return store.addInvoice(invoice);
 }
 

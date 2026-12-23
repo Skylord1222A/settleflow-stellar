@@ -81,10 +81,10 @@ async function fetchWalletPayments(horizonUrl, wallet, cursor) {
 
 // Scan every watched wallet once, reconcile everything new, persist.
 // Returns a summary { checked, applied, unmatched, duplicates, errors }.
-async function scanWallets(store, { horizonUrl, logger = console } = {}) {
+async function scanWallets(store, { horizonUrl, logger = console, wallets } = {}) {
   const summary = { checked: 0, applied: 0, unmatched: 0, duplicates: 0, errors: [] };
 
-  for (const wallet of store.listWallets()) {
+  for (const wallet of wallets || store.listWallets()) {
     try {
       const cursor = store.getCursor(wallet);
       const page = await fetchWalletPayments(horizonUrl, wallet, cursor);

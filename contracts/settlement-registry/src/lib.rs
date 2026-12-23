@@ -1,11 +1,17 @@
 #![no_std]
 //! SettleFlow Intelligence — settlement registry (Stellar Soroban contract).
 //!
-//! Deployed to Soroban TESTNET in Step 3 (see README for the contract ID and
-//! tx hashes). Deterministic, not AI — same rules as the Node engine:
+//! TESTNET only. No users, no revenue, no real value. Deterministic, not AI.
+//! Deployed to Soroban TESTNET (see README for the current contract ID and tx
+//! hashes; old deployments are kept as legacy proofs):
 //!   - A merchant registers an invoice on-chain keyed by its SF-XXXXXX memo.
-//!   - The off-chain watcher (Horizon) records payment attestations here;
-//!     duplicates are rejected by tx id, so each transaction counts once.
+//!     Both the registry operator and the merchant must authorize this write.
+//!   - The off-chain watcher (operator) records payment attestations here.
+//!     Writes are authorized by the operator (and merchant for hash commits).
+//!     Duplicates are rejected at operation level: operation_id identifies a
+//!     Stellar operation, so two distinct operations inside one transaction
+//!     both count, while a replayed attestation is rejected. Legacy payments
+//!     without an operation_id fall back to tx_id and reject duplicate tx ids.
 //!   - Status is recomputed from the recorded payments, never stored as a
 //!     free-floating claim.
 //!   - The sha256 of the canonical off-chain invoice record and of the
@@ -14,7 +20,7 @@
 //!
 //! All amounts are u128 stroops (7 decimals, like Stellar).
 
-use soroban_sdk::{contract, contracterror, contractimpl, contracttype, vec, Env, String, Symbol, Vec};
+use soroban_sdk::{contract, contracterror, contractimpl, contracttype, vec, Address, Env, String, Symbol, Vec};
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -23,7 +29,7 @@ pub enum Error {
     InvoiceAlreadyExists = 1,
     /// No invoice with this memo code.
     InvoiceNotFound = 2,
-    /// Payment (transaction hash) already recorded — duplicates count once.
+    /// Payment attestation (operation id, or tx id for legacy) already recorded.
     DuplicatePayment = 3,
     /// Asset does not match the invoice asset.
     AssetMismatch = 4,
@@ -43,12 +49,19 @@ pub enum Asset {
 pub struct Invoice {
     pub memo_code: String,
     pub customer: String,
+    /// Merchant that owns this invoice (authorized at registration).
+    pub merchant: Address,
     /// Invoice total in stroops (7 decimals).
     pub amount_stroops: u128,
     pub asset: Asset,
     pub due_date: u64,
-    /// Recorded payment transaction hashes, in order.
+    /// Recorded payment transaction hashes, in order (may repeat for
+    /// multiple distinct operations in the same transaction).
     pub payment_tx_ids: Vec<String>,
+    /// Recorded operation-level payment identities, in order. A payment with
+    /// a non-empty operation_id uses that id; legacy attestations without one
+    /// fall back to tx_id. Duplicate identities are rejected.
+    pub payment_operation_ids: Vec<String>,
     /// Sum of recorded payment amounts in stroops.
     pub received_stroops: u128,
 }
@@ -57,12 +70,16 @@ pub struct Invoice {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Payment {
     pub tx_id: String,
+    /// Stellar operation id (or paging token) for operation-level identity.
+    /// Empty string means legacy attestation, fall back to tx_id.
+    pub operation_id: String,
     pub from: String,
     pub amount_stroops: u128,
     pub asset: Asset,
 }
 
 #[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Status {
     Unpaid,
     Partial,
@@ -75,15 +92,20 @@ pub struct SettlementRegistry;
 
 #[contractimpl]
 impl SettlementRegistry {
-    /// Register an invoice. Fails if the memo code is taken.
+    /// Register an invoice. Both operator and merchant must authorize.
+    /// Fails if the memo code is taken.
     pub fn register_invoice(
         env: Env,
+        operator: Address,
+        merchant: Address,
         memo_code: String,
         customer: String,
         amount_stroops: u128,
         asset: Asset,
         due_date: u64,
     ) -> Result<Invoice, Error> {
+        operator.require_auth();
+        merchant.require_auth();
         if amount_stroops == 0 {
             return Err(Error::InvalidAmount);
         }
@@ -94,10 +116,12 @@ impl SettlementRegistry {
         let invoice = Invoice {
             memo_code: memo_code.clone(),
             customer,
+            merchant,
             amount_stroops,
             asset,
             due_date,
             payment_tx_ids: vec![&env],
+            payment_operation_ids: vec![&env],
             received_stroops: 0,
         };
         env.storage().persistent().set(&key, &invoice);
@@ -105,13 +129,16 @@ impl SettlementRegistry {
     }
 
     /// Record a payment attestation from the off-chain Horizon watcher.
-    /// Idempotent by tx_id: a duplicate transaction is counted once and
-    /// rejected with DuplicatePayment.
+    /// Operator authorization is required. Identity is operation-level:
+    /// duplicate operation ids (or legacy duplicate tx ids) are rejected,
+    /// while two distinct operations in one transaction both count.
     pub fn record_payment(
         env: Env,
+        operator: Address,
         memo_code: String,
         payment: Payment,
     ) -> Result<Invoice, Error> {
+        operator.require_auth();
         let key = invoice_key(&env, &memo_code);
         let mut invoice: Invoice = env
             .storage()
@@ -125,11 +152,29 @@ impl SettlementRegistry {
         if payment.asset != invoice.asset {
             return Err(Error::AssetMismatch);
         }
-        if invoice.payment_tx_ids.contains(&payment.tx_id) {
-            return Err(Error::DuplicatePayment);
-        }
+
+        let identity = if payment.operation_id.len() > 0 {
+            // A modern op attestation must not replay an op id, and must not
+            // double-count a legacy attestation already keyed by this tx id.
+            if invoice.payment_operation_ids.contains(&payment.operation_id)
+                || invoice.payment_operation_ids.contains(&payment.tx_id)
+            {
+                return Err(Error::DuplicatePayment);
+            }
+            payment.operation_id.clone()
+        } else {
+            // Legacy fallback: tx id is the identity. Reject if that tx was
+            // already recorded in any form (legacy or modern operation).
+            if invoice.payment_operation_ids.contains(&payment.tx_id)
+                || invoice.payment_tx_ids.contains(&payment.tx_id)
+            {
+                return Err(Error::DuplicatePayment);
+            }
+            payment.tx_id.clone()
+        };
 
         invoice.payment_tx_ids.push_back(payment.tx_id);
+        invoice.payment_operation_ids.push_back(identity);
         invoice.received_stroops = invoice
             .received_stroops
             .checked_add(payment.amount_stroops)
@@ -158,10 +203,18 @@ impl SettlementRegistry {
     }
 
     /// Commit the sha256 (hex) of the canonical off-chain invoice record.
-    /// Requires the invoice to exist on-chain. Overwrites allowed so the
-    /// commitment can be updated if the off-chain record changes.
-    pub fn record_invoice_hash(env: Env, memo_code: String, invoice_hash: String) -> Result<(), Error> {
-        require_invoice(&env, &memo_code)?;
+    /// Requires the invoice to exist on-chain and both operator and the
+    /// invoice's merchant to authorize. Overwrites allowed so the commitment
+    /// can be updated if the off-chain record changes.
+    pub fn record_invoice_hash(
+        env: Env,
+        operator: Address,
+        memo_code: String,
+        invoice_hash: String,
+    ) -> Result<(), Error> {
+        operator.require_auth();
+        let invoice = load_invoice(&env, &memo_code)?;
+        invoice.merchant.require_auth();
         env.storage()
             .persistent()
             .set(&invoice_hash_key(&env, &memo_code), &invoice_hash);
@@ -177,9 +230,16 @@ impl SettlementRegistry {
     }
 
     /// Commit the sha256 (hex) of the canonical off-chain settlement report
-    /// for this invoice. Requires the invoice to exist on-chain.
-    pub fn record_report_hash(env: Env, memo_code: String, report_hash: String) -> Result<(), Error> {
-        require_invoice(&env, &memo_code)?;
+    /// for this invoice. Requires operator and merchant authorization.
+    pub fn record_report_hash(
+        env: Env,
+        operator: Address,
+        memo_code: String,
+        report_hash: String,
+    ) -> Result<(), Error> {
+        operator.require_auth();
+        let invoice = load_invoice(&env, &memo_code)?;
+        invoice.merchant.require_auth();
         env.storage()
             .persistent()
             .set(&report_hash_key(&env, &memo_code), &report_hash);
@@ -195,12 +255,11 @@ impl SettlementRegistry {
     }
 }
 
-fn require_invoice(env: &Env, memo_code: &String) -> Result<(), Error> {
-    if env.storage().persistent().has(&invoice_key(env, memo_code)) {
-        Ok(())
-    } else {
-        Err(Error::InvoiceNotFound)
-    }
+fn load_invoice(env: &Env, memo_code: &String) -> Result<Invoice, Error> {
+    env.storage()
+        .persistent()
+        .get(&invoice_key(env, memo_code))
+        .ok_or(Error::InvoiceNotFound)
 }
 
 fn invoice_key(env: &Env, memo_code: &String) -> (Symbol, String) {
@@ -229,6 +288,257 @@ fn status_of(invoice: &Invoice) -> Status {
     }
 }
 
-// NOTE (honest limits): testnet only. No users, no revenue, no real value.
-// Matching is deterministic rule-based, not AI. The contract is a registry
-// and attestation log — it does not custody funds or move value.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use soroban_sdk::testutils::{Address as _, MockAuth, MockAuthInvoke};
+    use soroban_sdk::IntoVal;
+
+    fn setup() -> (Env, Address, SettlementRegistryClient<'static>, Address, Address) {
+        let env = Env::default();
+        let contract_id = env.register(SettlementRegistry, ());
+        let client = SettlementRegistryClient::new(&env, &contract_id);
+        let operator = Address::generate(&env);
+        let merchant = Address::generate(&env);
+        (env, contract_id, client, operator, merchant)
+    }
+
+    fn register_args(
+        env: &Env,
+        operator: &Address,
+        merchant: &Address,
+        memo: &String,
+    ) -> soroban_sdk::Val {
+        (
+            operator.clone(),
+            merchant.clone(),
+            memo.clone(),
+            String::from_str(env, "Auth Co"),
+            1000u128,
+            Asset::NativeXlm,
+            1_800_000_000u64,
+        )
+            .into_val(env)
+    }
+
+    fn pay(env: &Env, tx: &str, op: &str, amount: u128) -> Payment {
+        Payment {
+            tx_id: String::from_str(env, tx),
+            operation_id: String::from_str(env, op),
+            from: String::from_str(env, "GWALLET"),
+            amount_stroops: amount,
+            asset: Asset::NativeXlm,
+        }
+    }
+
+    #[test]
+    fn register_and_pay_status_flow() {
+        let (env, _cid, client, operator, merchant) = setup();
+        env.mock_all_auths();
+        let memo = String::from_str(&env, "SF-AUTH01");
+        let invoice = client.register_invoice(
+            &operator, &merchant, &memo, &String::from_str(&env, "Auth Co"),
+            &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
+        );
+        assert_eq!(invoice.merchant, merchant);
+        assert_eq!(client.invoice_status(&memo), Status::Unpaid);
+
+        client.record_payment(&operator, &memo, &pay(&env, "tx-1", "op-1", 400));
+        assert_eq!(client.invoice_status(&memo), Status::Partial);
+        let paid = client.record_payment(&operator, &memo, &pay(&env, "tx-2", "op-2", 600));
+        assert_eq!(paid.received_stroops, 1000);
+        assert_eq!(client.invoice_status(&memo), Status::Paid);
+    }
+
+    #[test]
+    fn register_requires_operator_and_merchant_auth() {
+        let env = Env::default();
+        let contract_id = env.register(SettlementRegistry, ());
+        let client = SettlementRegistryClient::new(&env, &contract_id);
+        let operator = Address::generate(&env);
+        let merchant = Address::generate(&env);
+        let memo = String::from_str(&env, "SF-AUTH02");
+        let args = register_args(&env, &operator, &merchant, &memo);
+
+        // No auth at all (unauthorized caller) -> rejected.
+        assert!(client
+            .try_register_invoice(
+                &operator, &merchant, &memo, &String::from_str(&env, "Auth Co"),
+                &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
+            )
+            .is_err());
+
+        // Only merchant authorizes, operator missing -> rejected.
+        let merchant_auth = MockAuth {
+            address: &merchant,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "register_invoice",
+                args: args.clone().into_val(&env),
+                sub_invokes: &[],
+            },
+        };
+        env.mock_auths(&[merchant_auth]);
+        assert!(client
+            .try_register_invoice(
+                &operator, &merchant, &memo, &String::from_str(&env, "Auth Co"),
+                &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
+            )
+            .is_err());
+
+        // Only operator authorizes, merchant missing -> rejected.
+        let operator_auth = MockAuth {
+            address: &operator,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "register_invoice",
+                args: args.clone().into_val(&env),
+                sub_invokes: &[],
+            },
+        };
+        env.mock_auths(&[operator_auth]);
+        assert!(client
+            .try_register_invoice(
+                &operator, &merchant, &memo, &String::from_str(&env, "Auth Co"),
+                &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
+            )
+            .is_err());
+
+        // Both authorize -> succeeds.
+        let both = [
+            MockAuth {
+                address: &operator,
+                invoke: &MockAuthInvoke {
+                    contract: &contract_id,
+                    fn_name: "register_invoice",
+                    args: args.clone().into_val(&env),
+                    sub_invokes: &[],
+                },
+            },
+            MockAuth {
+                address: &merchant,
+                invoke: &MockAuthInvoke {
+                    contract: &contract_id,
+                    fn_name: "register_invoice",
+                    args: args.clone().into_val(&env),
+                    sub_invokes: &[],
+                },
+            },
+        ];
+        env.mock_auths(&both);
+        let invoice = client.register_invoice(
+            &operator, &merchant, &memo, &String::from_str(&env, "Auth Co"),
+            &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
+        );
+        assert_eq!(invoice.memo_code, memo);
+    }
+
+    #[test]
+    fn record_payment_and_hash_commits_require_auth() {
+        let (env, _cid, client, operator, merchant) = setup();
+        env.mock_all_auths();
+        let memo = String::from_str(&env, "SF-AUTH03");
+        client.register_invoice(
+            &operator, &merchant, &memo, &String::from_str(&env, "Auth Co"),
+            &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
+        );
+
+        // Drop all mocked auth entries: every write below must be rejected.
+        env.mock_auths(&[]);
+        assert!(client
+            .try_record_payment(&operator, &memo, &pay(&env, "tx-u", "op-u", 100))
+            .is_err());
+        assert!(client
+            .try_record_invoice_hash(&operator, &memo, &String::from_str(&env, "hash"))
+            .is_err());
+        assert!(client
+            .try_record_report_hash(&operator, &memo, &String::from_str(&env, "hash"))
+            .is_err());
+
+        // Reads still work, and nothing unauthorized was recorded.
+        assert_eq!(client.invoice_status(&memo), Status::Unpaid);
+        assert_eq!(client.get_invoice_hash(&memo), String::from_str(&env, ""));
+        assert_eq!(client.get_report_hash(&memo), String::from_str(&env, ""));
+    }
+
+    #[test]
+    fn duplicate_operation_attestation_rejected() {
+        let (env, _cid, client, operator, merchant) = setup();
+        env.mock_all_auths();
+        let memo = String::from_str(&env, "SF-DUP001");
+        client.register_invoice(
+            &operator, &merchant, &memo, &String::from_str(&env, "Dup Co"),
+            &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
+        );
+        client.record_payment(&operator, &memo, &pay(&env, "tx-1", "op-1", 250));
+        let err = client
+            .try_record_payment(&operator, &memo, &pay(&env, "tx-1", "op-1", 250))
+            .unwrap_err();
+        assert_eq!(err.unwrap(), Error::DuplicatePayment);
+        let inv = client.get_invoice(&memo);
+        assert_eq!(inv.received_stroops, 250);
+        assert_eq!(inv.payment_operation_ids.len(), 1);
+    }
+
+    #[test]
+    fn duplicate_legacy_txid_attestation_rejected() {
+        let (env, _cid, client, operator, merchant) = setup();
+        env.mock_all_auths();
+        let memo = String::from_str(&env, "SF-DUP002");
+        client.register_invoice(
+            &operator, &merchant, &memo, &String::from_str(&env, "Dup Co"),
+            &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
+        );
+        client.record_payment(&operator, &memo, &pay(&env, "tx-legacy", "", 250));
+        let err = client
+            .try_record_payment(&operator, &memo, &pay(&env, "tx-legacy", "", 250))
+            .unwrap_err();
+        assert_eq!(err.unwrap(), Error::DuplicatePayment);
+        assert_eq!(client.get_invoice(&memo).received_stroops, 250);
+    }
+
+    #[test]
+    fn multi_op_single_tx_both_count_and_replay_rejected() {
+        let (env, _cid, client, operator, merchant) = setup();
+        env.mock_all_auths();
+        let memo = String::from_str(&env, "SF-MULTI1");
+        client.register_invoice(
+            &operator, &merchant, &memo, &String::from_str(&env, "Multi Co"),
+            &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
+        );
+        // Same tx hash, two different operations (e.g. two payments in one tx).
+        client.record_payment(&operator, &memo, &pay(&env, "tx-same", "op-1", 300));
+        let inv = client.record_payment(&operator, &memo, &pay(&env, "tx-same", "op-2", 700));
+        assert_eq!(inv.received_stroops, 1000);
+        assert_eq!(inv.payment_tx_ids.len(), 2);
+        assert_eq!(inv.payment_tx_ids.get(0).unwrap(), String::from_str(&env, "tx-same"));
+        assert_eq!(inv.payment_tx_ids.get(1).unwrap(), String::from_str(&env, "tx-same"));
+        assert_eq!(inv.payment_operation_ids.get(0).unwrap(), String::from_str(&env, "op-1"));
+        assert_eq!(inv.payment_operation_ids.get(1).unwrap(), String::from_str(&env, "op-2"));
+        assert_eq!(client.invoice_status(&memo), Status::Paid);
+
+        // Replaying either operation is rejected (same tx, same op).
+        let err = client
+            .try_record_payment(&operator, &memo, &pay(&env, "tx-same", "op-2", 700))
+            .unwrap_err();
+        assert_eq!(err.unwrap(), Error::DuplicatePayment);
+        assert_eq!(client.get_invoice(&memo).received_stroops, 1000);
+    }
+
+    #[test]
+    fn legacy_fallback_after_modern_op_same_tx_rejected() {
+        let (env, _cid, client, operator, merchant) = setup();
+        env.mock_all_auths();
+        let memo = String::from_str(&env, "SF-LEG001");
+        client.register_invoice(
+            &operator, &merchant, &memo, &String::from_str(&env, "Legacy Co"),
+            &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
+        );
+        client.record_payment(&operator, &memo, &pay(&env, "tx-same", "op-1", 400));
+        let err = client
+            .try_record_payment(&operator, &memo, &pay(&env, "tx-same", "", 400))
+            .unwrap_err();
+        assert_eq!(err.unwrap(), Error::DuplicatePayment);
+        assert_eq!(client.get_invoice(&memo).received_stroops, 400);
+    }
+}

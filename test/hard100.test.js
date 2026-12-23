@@ -1,4 +1,5 @@
 'use strict';
+const TEST_MERCHANT_TOKEN = 'test-token-a';
 // 100 additional hard tests covering every SettleFlow part:
 // money, engine, invoices, store, seed, horizon, reports, config, attestation,
 // Stellar tx helpers, wallets, Soroban helpers, committed proofs/contract/seed,
@@ -890,7 +891,8 @@ test('config: process.env overrides .env values', () => {
 });
 
 test('config: isTest is true only for NODE_ENV=test', () => {
-  withFreshConfig(() => { process.env.NODE_ENV = 'test'; }, (cfg) => {
+  withFreshConfig(() => { process.env.NODE_ENV = 'test';
+}, (cfg) => {
     assert.equal(cfg.isTest, true);
   });
   withFreshConfig(() => { process.env.NODE_ENV = 'production'; }, (cfg) => {
@@ -1361,15 +1363,22 @@ test('artifacts: soroban-deploy.json contract/tx/wasm fields are consistent', ()
   assert.match(deploy.uploadNote, /already installed|skipped/i);
 });
 
-test('artifacts: onchain-registry.json matches contract, 11/11 checks, seed hashes and proof tx', () => {
+test('artifacts: onchain-registry.json matches contract, 18/18 checks, seed hashes and proof tx', () => {
   const onchain = JSON.parse(fs.readFileSync(path.join(ROOT, 'proofs', 'onchain-registry.json'), 'utf8'));
   const deploy = JSON.parse(fs.readFileSync(path.join(ROOT, 'proofs', 'soroban-deploy.json'), 'utf8'));
   const seed = JSON.parse(fs.readFileSync(SEED_PATH, 'utf8'));
   const inv = seed.invoices.find((i) => i.memoCode === 'SF-KTBXNV');
   assert.equal(onchain.contractId, deploy.contractId);
   assert.equal(onchain.allMatch, true);
-  assert.equal(onchain.checks.length, 11);
+  assert.equal(onchain.checks.length, 18);
   assert.ok(onchain.checks.every((c) => c.ok === true));
+  const checkNames = onchain.checks.map((c) => c.name);
+  for (const name of ['duplicate_attestation_rejected', 'unauthorized_operator_rejected', 'payment_operation_count', 'payment_operation_id[0]', 'merchant']) {
+    assert.ok(checkNames.includes(name), name);
+  }
+  assert.equal(onchain.invoice.merchant, deploy.deployer);
+  assert.equal(onchain.invoice.paymentOperationIds.length, 1);
+  assert.match(onchain.invoice.paymentOperationIds[0], TX_RE);
   assert.equal(onchain.invoice.memoCode, 'SF-KTBXNV');
   assert.equal(onchain.invoice.status, 'PAID');
   assert.deepEqual(onchain.invoice.paymentTxIds, inv.payments.map((p) => p.txId));
@@ -1554,9 +1563,14 @@ test('docs: README has live URL/Node 24/contract+tx proof/honest limits/test cou
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   assert.ok(readme.includes('https://settleflow-stellar.onrender.com'));
   assert.match(readme, /Node 24\.11\.0/);
+  assert.ok(readme.includes('CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE'));
   assert.ok(readme.includes('CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE'));
+  assert.ok(readme.includes('328b7040289df1ef8fbc3a7ba8eda0cc4a6f498326185040867e5ea89e013af4'));
   assert.ok(readme.includes('d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795'));
   assert.ok(readme.includes('e5bfa12972445fece4acac08ab96bcc6cfdaeb5fbd0b89e92c089b2de645e25c'));
+  assert.match(readme, /18\/18 MATCH/);
+  assert.match(readme, /Legacy Soroban contract/i);
+  assert.match(readme, /442\/442/);
   assert.match(readme, /Honest limits/);
   assert.match(readme, /Testnet only/i);
   assert.match(readme, /Zero users/i);
@@ -1578,7 +1592,8 @@ let sampleMemo = '';
 
 async function httpReq(pathname, opts = {}) {
   const { method = 'GET', body, headers = {} } = opts;
-  const res = await fetch(baseUrl + pathname, { method, body, headers });
+  const mergedHeaders = { Authorization: `Bearer ${TEST_MERCHANT_TOKEN}`, ...headers };
+  const res = await fetch(baseUrl + pathname, { method, body, headers: mergedHeaders });
   const text = await res.text();
   let json = null;
   try { json = JSON.parse(text); } catch { /* non-JSON */ }
@@ -1591,6 +1606,7 @@ before(async () => {
   process.env.DATA_DIR = serverTmp;
   process.env.DEMO_SEED = '0';
   process.env.NODE_ENV = 'test';
+  process.env.MERCHANT_TOKENS = 'test-token-a=default,test-token-b=tenant-b';
   process.env.WATCH_WALLETS = ',';
   const mod = require('../server/index');
   server = mod.server;
