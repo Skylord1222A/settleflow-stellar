@@ -19,6 +19,11 @@ function fmtWallet(w) {
   return `${w.slice(0, 10)}…${w.slice(-6)}`;
 }
 
+function payPageHref(inv) {
+  const base = `/pay/${encodeURIComponent(inv.memoCode)}`;
+  return inv.privateToken ? `${base}?token=${encodeURIComponent(inv.privateToken)}` : base;
+}
+
 async function refreshInvoices() {
   try {
     const { invoices } = await api('/api/invoices');
@@ -35,7 +40,7 @@ async function refreshInvoices() {
         <td class="num">${inv.receivedAmount}</td>
         <td>${badge(inv.status)}</td>
         <td>${inv.dueDate}</td>
-        <td><a href="/pay/${inv.memoCode}" target="_blank">/pay/${inv.memoCode} ↗</a></td>
+        <td><a href="${escapeHtml(payPageHref(inv))}" target="_blank" rel="noopener">/pay/${escapeHtml(inv.memoCode)} ↗</a></td>
         <td>${inv.verifyUrl
           ? `<a href="${escapeHtml(inv.verifyUrl)}" target="_blank" rel="noopener">Verify on Stellar ↗</a>`
           : '<em>not attested</em>'}</td>
