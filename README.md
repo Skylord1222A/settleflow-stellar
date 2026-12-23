@@ -20,10 +20,11 @@ rules and an on-chain attestation log.
 | Pricing hypothesis (labelled unvalidated) | https://settleflow-stellar.onrender.com/pricing |
 | **CCTP V2 proofs** (3 live cases + 20 live cases) | `proofs/crosschain.json` · `proofs/crosschain2.json` |
 | **CCTP V2 API** | `POST /api/crosschain/process` — see [CCTP V2 hook, judge, API](#cctp-v2-cross-chain-hook-judge-api) |
-| **Soroban contract** (constructor-auth contract, testnet) | `CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7` — [Stellar Expert testnet](https://stellar.expert/explorer/testnet/contract/CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7) |
-| Soroban deploy tx (testnet) | [`0efb9bbb321c19a59b4dba8980907fbe4a86133e5edb4449e90c9d176e4abd99`](https://stellar.expert/explorer/testnet/tx/0efb9bbb321c19a59b4dba8980907fbe4a86133e5edb4449e90c9d176e4abd99) |
+| **Soroban contract** (single-operator constructor-auth contract, testnet) | `CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B` — [Stellar Expert testnet](https://stellar.expert/explorer/testnet/contract/CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B) |
+| Soroban deploy tx (testnet) | [`2edf4c02ddacd3ffbdb3abac95dc6558478153ed43b1cfd55e80dbed6e062f9a`](https://stellar.expert/explorer/testnet/tx/2edf4c02ddacd3ffbdb3abac95dc6558478153ed43b1cfd55e80dbed6e062f9a) |
 | **Legacy Soroban contract** (superseded no-auth `CDZ3…QUEE`, historical proofs only) | `CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE` — see `proofs/soroban-deploy-legacy-cdz3.json` · `proofs/onchain-registry-legacy-cdz3.json` |
 | Legacy auth-contract instance (superseded `CAON…JZBE`, historical proofs only) | `CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE` — see `proofs/soroban-deploy-legacy-caon.json` · `proofs/onchain-registry-legacy-caon.json` |
+| Legacy constructor-auth instance (superseded `CAPQW…TQH7`, historical proofs only) | `CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7` — see `proofs/soroban-deploy-legacy-capq.json` · `proofs/onchain-registry-legacy-capq.json` |
 | Legacy Soroban deploy tx (no-auth, superseded) | [`e5bfa12972445fece4acac08ab96bcc6cfdaeb5fbd0b89e92c089b2de645e25c`](https://stellar.expert/explorer/testnet/tx/e5bfa12972445fece4acac08ab96bcc6cfdaeb5fbd0b89e92c089b2de645e25c) |
 | Real exact-payment tx (testnet, XLM) | [`d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795`](https://horizon-testnet.stellar.org/transactions/d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795) |
 
@@ -43,8 +44,8 @@ rules and an on-chain attestation log.
 | **CCTP V2 cross-chain invoices — 3 live cases** (Base Sepolia USDC `depositForBurnWithHook` domain 27 → Circle `iris-api-sandbox` attestation → Stellar testnet `CctpForwarder.mint_and_forward`) | **3/3 passed** (2026-12-23) — exact → `PAID` (burn `0x81545612ad8112247573260ce65ed526992e58233986607d42c7239cc0779ac2`, mint `a3d6b73ebbd7dc49a054beee716fd0fa733c2bcd205fda8a951c63c7d8e53ea3`, 0.99987 USDC net after 130-unit fee); partial → `PARTIAL` (burn `0xd8ec4716c598a2a30da0aef09293fab48382b9817e4721fa0a67b1f90e06093b`, mint `c00efbe6cea86d63182f87dbcf785d8f05f258cb238ce4f1e86790fadcbcc4ea`, 0.499935 of 0.7); wrong memo → `UNMATCHED` (invoice `SF-SXJU25`, sent `SF-WRNG99`; burn `0x4966963adfe4b9589cbdd31e036b5a78c81885651016b793f4fa5531cafb34bf`, mint `5997e59acad7777ce505afd30008e83fa196a41b3acae248a460b1d70c7a3f83`); duplicate burn-hash processing was a no-op in all 3 cases | **Base Sepolia testnet USDC burned → Stellar testnet USDC minted (testnet only)** | `proofs/crosschain.json` |
 | **CCTP V2 cross-chain volume 2 — 20 live cases** (Base Sepolia USDC `depositForBurnWithHook` domain 27 → Circle `iris-api-sandbox` attestation → Stellar `CctpForwarder.mint_and_forward`; exact 8 / partial 4 / over 4 / wrong-memo 4) | **20/20 passed** (2026-12-23) — **`PAID` 8 / `PARTIAL` 4 / `OVERPAID` 4 / `UNMATCHED` 4**; **20 distinct Base burns + 20 distinct Stellar mints**; burned **`1,450,000` units = `1.450000` USDC** (fast fee 1.3 bps = 180 units total, net minted `1,449,820` units = `1.449820` USDC); wrong memos `SF-WRONGQ/R/S/T` stayed `UNMATCHED` (invoices `UNPAID`); duplicate re-processing no-op in all 20; e.g. exact case 0 burn `0xf595b181fd6d82facac113a773dd8c6cbe1e043373acedf02514300ea7442708` → mint `a795d3eedf865820d0caff11d307e616300990796b25b237e7517e65d59b7258`, wrong-memo case 16 burn `0x2a1982816b9b763e0ed58ac6accfd348e4e66c4e0cab8404842cca19d9a8579d` → mint `428ff32c2d5a95504e07e2d4fa8b5c4eafcc772f384e1905b21d9302c79e780f`; all 20 burn+mint hashes in proof file | **Base Sepolia testnet USDC burned → Stellar testnet USDC minted (testnet only)** | `proofs/crosschain2.json` |
 | **Live XLM payment matching** through the real Horizon watcher | **7/7 passed** | **Stellar TESTNET**, asset **XLM (native)** — labelled XLM, not USDC | `proofs/proof-cases.json` |
-| **Soroban on-chain attestation** read-back (`SF-KTBXNV`, constructor-auth contract) | **18/18 MATCH** — includes trusted-operator auth, duplicate attestation rejected, unauthorized operator rejected, state unchanged after rejections | **Soroban TESTNET** | `proofs/onchain-registry.json` |
-| **Soroban contract unit tests** (`cargo test`, 8 tests) | **8/8 passed** — operator+merchant auth, trusted-operator constructor, attacker with own signature rejected, duplicate operation/tx rejected, multi-op one tx counts, legacy fallback rejected | offline Rust tests + wasm build | `contracts/settlement-registry/src/lib.rs` |
+| **Soroban on-chain attestation** read-back (`SF-KTBXNV`, single-operator constructor-auth contract) | **18/18 MATCH** — includes trusted-operator auth, duplicate attestation rejected, unauthorized operator rejected, state unchanged after rejections | **Soroban TESTNET** | `proofs/onchain-registry.json` |
+| **Soroban contract unit tests** (`cargo test`, 8 tests) | **8/8 passed** — trusted-operator constructor, operator-only writes (merchant stored without signature), attacker with own signature rejected on every write, duplicate operation/tx rejected, multi-op one tx counts, legacy fallback rejected | offline Rust tests + wasm build | `contracts/settlement-registry/src/lib.rs` |
 | **Seeded demo invoices** | **8 invoices** (10 payments, 2 unmatched) — seeded proof state, not live | TESTNET proof state | `seed/demo-store.json` |
 | `test/hard100.test.js` — hard tests round 2 | **100/100 passed, exit 0** | offline, no network | `test/hard100.test.js` |
 | `test/hard200.test.js` — hard tests round 3 | **200/200 passed, exit 0** | offline, no network | `test/hard200.test.js` |
@@ -381,7 +382,7 @@ cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 8 So
 Coverage includes:
 
 - **25 merchant auth / tenant isolation / persistence tests (`test/auth-persistence.test.js`):** fail-closed 401 on dashboard/report/merchant API without a token, wrong-token rejection across Bearer / `X-Merchant-Token` / query / cookie, valid auth carriers, HttpOnly `sf_merchant` cookie from `/?token=`, tenant-scoped invoices/wallets/scan/unmatched/reports/CSV/HTML between two token tenants, public/gated buyer routes, new-vs-legacy Soroban proof artifacts, Rust auth/operation-identity source checks, atomic save rotation, `.bak` recovery after corrupt/missing main, restart reload, and corrupt-without-backup SyntaxError.
-- **8 Soroban Rust tests (`cargo test`):** trusted operator stored by `__constructor`; attacker with their own signature rejected with `Unauthorized`; register requires both operator and merchant auth; payment/hash commits require auth; duplicate operation attestations rejected; duplicate legacy tx ids rejected; two distinct operations in one transaction both count and replay is rejected; legacy tx-id fallback after a modern operation in the same tx is rejected.
+- **8 Soroban Rust tests (`cargo test`):** trusted operator stored by `__constructor`; attacker with their own signature rejected with `Unauthorized` on every write; register requires operator auth and stores the merchant as data without a merchant signature; payment/hash commits require operator auth; duplicate operation attestations rejected; duplicate legacy tx ids rejected; two distinct operations in one transaction both count and replay is rejected; legacy tx-id fallback after a modern operation in the same tx is rejected.
 - **6 operation-identity dedup tests (`test/dedup-identity.test.js`):**
   operation id + paging token aliases with txId legacy fallback; Horizon
   normalization captures `operationId`; two payment operations in one tx both
@@ -527,23 +528,24 @@ total; outcomes `PAID` 50 / `PARTIAL` 20 / `OVERPAID` 15 / `UNMATCHED` 15)
 passed 100/100 through the Horizon watcher. All 100 live tx hashes and outcome
 counts are in `proofs/volume-run.json`.
 
-## Step 3 detail — Soroban `settlement-registry` on testnet (constructor-auth contract, 2026-12-23)
+## Step 3 detail — Soroban `settlement-registry` on testnet (single-operator constructor-auth contract, 2026-12-23)
 
 Contract rebuilt to wasm from `contracts/settlement-registry` (`soroban-sdk 22.0.0`,
 Rust 1.100.1, target `wasm32-unknown-unknown --release`) with a trusted operator
 stored at deploy time via `__constructor`, `require_operator` on all writes
-(returning `Unauthorized = 6` for any other address), operator/merchant
-`require_auth()`, operation-level payment identity, duplicate-attestation
+(returning `Unauthorized = 6` for any other address) followed by
+`operator.require_auth()`, merchant addresses stored as data with no merchant
+signature required, operation-level payment identity, duplicate-attestation
 rejection and 8 Rust unit tests. Deployed to Soroban TESTNET via Soroban RPC
 with `@stellar/stellar-sdk` 17.5.0. Deployer/invoker: MERCHANT1
 (`GBTEHTVE…IPR2E`); the secret stays in `.env` only.
 
 | Item | Value |
 |---|---|
-| **Contract ID (canonical, constructor-auth contract)** | `CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7` |
-| Wasm sha256 | `d82238a8fe27e63e7e0eff0e804ede956b1943bc8442efaf164455339efb8a42` (28,639 bytes) |
-| Wasm upload tx | `08e24e6ded98b4802cf1c601e1ff869a6e796134bd4cad689f58b69addbc1915` (SUCCESS) |
-| Deploy tx | `0efb9bbb321c19a59b4dba8980907fbe4a86133e5edb4449e90c9d176e4abd99` (SUCCESS, ledger 6402831) |
+| **Contract ID (canonical, single-operator constructor-auth contract)** | `CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B` |
+| Wasm sha256 | `d2aad2c68a9da2f86b62326df29b4dffd4cc14bb23ad7585318349828791b3ac` (28,491 bytes) |
+| Wasm upload tx | `4b9d2100a43e13d88966878f1f172af4a3f7d6950756640f75d299331aba1928` (SUCCESS) |
+| Deploy tx | `2edf4c02ddacd3ffbdb3abac95dc6558478153ed43b1cfd55e80dbed6e062f9a` (SUCCESS, ledger 6402998) |
 | Proof files | `proofs/soroban-deploy.json`, `proofs/onchain-registry.json` |
 
 On-chain attestation of the Step 2 proof invoice **`SF-KTBXNV`** ("Exact Co",
@@ -552,10 +554,10 @@ On-chain attestation of the Step 2 proof invoice **`SF-KTBXNV`** ("Exact Co",
 
 | Step | Contract call | Tx hash (all SUCCESS) |
 |---|---|---|
-| Register invoice | `register_invoice(operator, merchant, SF-KTBXNV, "Exact Co", 50000000 stroops, NativeXlm, due_date)` | `b26d12f024fc2d06e134872dbcc2002bc4dc0655a53d6f998971399bbe2ea093` |
-| Record payment | `record_payment(operator, SF-KTBXNV, {tx_id, operation_id, from, 50000000, NativeXlm})` | `cf6c5d82209e5c90adbff0f8ae94d11564b46dc9e03eff7ad6ed71d749f56f58` |
-| Commit invoice hash | `record_invoice_hash(operator, SF-KTBXNV, e1ebad15…ffb3)` | `c1c1ce4f609c5e88bbc8e88f436bc9fe3312ac37e116e55f0c6e1d6e2c8aa579` |
-| Commit report hash | `record_report_hash(operator, SF-KTBXNV, c5d761a2…7851)` | `15d94a557c2d71ae07306bc552c4e37d3a0be1108ee31fa442696e8ccf5ad7bd` |
+| Register invoice | `register_invoice(operator, merchant, SF-KTBXNV, "Exact Co", 50000000 stroops, NativeXlm, due_date)` | `0840f7274c97335ba40000caf22866cd2624128730ec1e2703814e104d751af7` |
+| Record payment | `record_payment(operator, SF-KTBXNV, {tx_id, operation_id, from, 50000000, NativeXlm})` | `852765702e1b0726cfbc05f1cb29045c10df023f04251ce2f78fe401ed27426a` |
+| Commit invoice hash | `record_invoice_hash(operator, SF-KTBXNV, e1ebad15…ffb3)` | `126a69b40b2a3cd780c0ce9413f29ef281bde50b981411c971db658c21d230a9` |
+| Commit report hash | `record_report_hash(operator, SF-KTBXNV, c5d761a2…7851)` | `72e63771c664463a39628f8015a0b9ea63a005f2955c4f7baa779f5c71fb65f6` |
 
 Hash commitments (sha256 of canonical, key-sorted JSON — see
 `scripts/lib/attest.js`):
@@ -578,20 +580,31 @@ both rejections. Machine-readable: `proofs/soroban-deploy.json` and
 `proofs/onchain-registry.json`.
 
 Contract functions: `__constructor(operator)` (stores the trusted operator in
-instance storage), `register_invoice` (trusted operator + merchant auth),
-`record_payment` (trusted operator auth via `require_operator`; duplicate
-operation id rejected; legacy payments without operation id fall back to tx id
-and reject duplicate tx ids; two distinct operations in one transaction both
-count), `invoice_status`, `get_invoice`, `record_invoice_hash`,
-`get_invoice_hash`, `record_report_hash`, `get_report_hash`. The contract is a
-registry/attestation log: it does not custody funds or move value.
+instance storage), `register_invoice` (trusted operator auth; merchant address
+stored as metadata), `record_payment` (trusted operator auth via
+`require_operator`; duplicate operation id rejected; legacy payments without
+operation id fall back to tx id and reject duplicate tx ids; two distinct
+operations in one transaction both count), `invoice_status`, `get_invoice`,
+`record_invoice_hash` (trusted operator auth), `get_invoice_hash`,
+`record_report_hash` (trusted operator auth), `get_report_hash`. The contract
+is a registry/attestation log: it does not custody funds or move value.
 
-Rust unit tests (`cargo test`, 8/8 passing) cover: status flow, register auth
-(operator + merchant), payment/hash commit auth, attacker signing with their
-own address rejected as `Unauthorized`, duplicate operation attestation
-rejected, duplicate legacy tx id rejected, two operations in one transaction
-both counted with replay rejected, and legacy fallback after a modern operation
-in the same transaction rejected.
+**Trust model:** the deployer address stored by `__constructor` is the single
+trusted operator and the only authorized writer. Every write function calls
+`require_operator`, which rejects any other caller with `Unauthorized` before
+requiring the stored operator's signature. The `merchant` field is stored data
+only; no merchant signature is required, so the contract does not
+cryptographically prove merchant ownership of that address. All security rests
+on protecting the operator secret (kept in `.env` only); read functions are
+public.
+
+Rust unit tests (`cargo test`, 8/8 passing) cover: status flow, register
+requiring operator auth and storing merchant without a signature,
+payment/hash commit auth, an attacker signing with their own address rejected
+as `Unauthorized` on every write, duplicate operation attestation rejected,
+duplicate legacy tx id rejected, two operations in one transaction both counted
+with replay rejected, and legacy fallback after a modern operation in the same
+transaction rejected.
 
 ### Legacy contract proofs (kept, clearly labelled)
 
@@ -614,9 +627,18 @@ in the same transaction rejected.
   upload tx `af257e342759809a5dc23b5c828ee954d0839d3888af75819bb812e36204c8cb`,
   deploy tx `328b7040289df1ef8fbc3a7ba8eda0cc4a6f498326185040867e5ea89e013af4`
   (ledger 6395242). Superseded by the constructor-auth contract
-  `CAPQW…TQH7`; preserved with `legacy: true` labels in
+  `CAPQW…TQH7` (now also legacy); preserved with `legacy: true` labels in
   `proofs/soroban-deploy-legacy-caon.json` and
   `proofs/onchain-registry-legacy-caon.json`.
+- **`CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7` — LEGACY
+  constructor-auth instance requiring merchant co-signatures.** Wasm sha256
+  `d82238a8fe27e63e7e0eff0e804ede956b1943bc8442efaf164455339efb8a42`,
+  upload tx `08e24e6ded98b4802cf1c601e1ff869a6e796134bd4cad689f58b69addbc1915`,
+  deploy tx `0efb9bbb321c19a59b4dba8980907fbe4a86133e5edb4449e90c9d176e4abd99`
+  (ledger 6402831). Superseded by the single-operator constructor-auth contract
+  `CCYB…P53A2B`; preserved with `legacy: true` labels in
+  `proofs/soroban-deploy-legacy-capq.json` and
+  `proofs/onchain-registry-legacy-capq.json`.
 - **`CADTGIJHXBBVKR2ZES4223L7ZPMZXBRM2ORF2MMZQXA5LR5ETHGLLZXR` — LEGACY
   intermediate auth-contract instance.** First deploy of the earlier auth
   wasm (upload tx `af257e34…4c8cb`, deploy tx
@@ -696,17 +718,20 @@ Testnet only, zero users, zero revenue.
   stores invoice records, payment attestations, and hash commitments; it never
   holds or moves funds. Attestations are submitted manually via
   `npm run register` for one proof invoice, not automatically by the watcher.
-  The canonical contract was redeployed on 2026-12-23 (`CAPQW…TQH7`): the
+  The canonical contract was redeployed on 2026-12-23 (`CCYB…P53A2B`): the
   trusted operator is stored at deploy time by `__constructor`, every write
   calls `require_operator` (returning `Unauthorized` for any other address
-  before `require_auth()`), `register_invoice` also requires merchant auth,
-  hash commits require operator + merchant auth, operation-level payment
-  identity rejects duplicate attestations while two distinct operations in one
-  transaction both count, and unauthorized / duplicate calls were rejected on
-  live testnet (18/18 read-back checks including state unchanged after
-  rejections). The earlier `CAON…JZBE` auth contract and old unauthenticated
-  `CDZ3…QUEE` contract are kept only as clearly labelled legacy proofs; they
-  are not the canonical contract.
+  before `require_auth()`), merchant addresses are stored metadata with no
+  merchant signature required, operation-level payment identity rejects
+  duplicate attestations while two distinct operations in one transaction both
+  count, and unauthorized / duplicate calls were rejected on live testnet
+  (18/18 read-back checks including state unchanged after rejections). The
+  single-operator trust model means the operator key is the sole write trust
+  root; the merchant field does not prove merchant ownership on-chain. Earlier
+  `CAPQW…TQH7` (constructor operator with merchant co-signatures),
+  `CAON…JZBE` auth contract and old unauthenticated `CDZ3…QUEE` contract are
+  kept only as clearly labelled legacy proofs; they are not the canonical
+  contract.
 - **Hosted demo caveats:** the live demo at
   https://settleflow-stellar.onrender.com runs on Render's free tier, spins
   down when idle (~15 min), and has an ephemeral disk (demo data is re-seeded
@@ -759,6 +784,7 @@ proofs/           wallet-setup.json, proof-cases.json, circle-faucet-attempt.jso
                   volume-run.json, volume2.json, path-convert.json, agent-pay.json,
                   crosschain.json, crosschain2.json,
                   soroban-deploy.json, onchain-registry.json,
+                  soroban-deploy-legacy-capq.json, onchain-registry-legacy-capq.json,
                   soroban-deploy-legacy-caon.json, onchain-registry-legacy-caon.json,
                   soroban-deploy-legacy-cdz3.json, onchain-registry-legacy-cdz3.json,
                   soroban-deploy-legacy-cadt.json (public keys + tx hashes only)
@@ -781,7 +807,7 @@ The repo ships a Render Blueprint (`render.yaml`). Two ways to deploy:
    - build `npm ci --omit=dev`, start `npm start`, health check `/api/health`
    - env: `NODE_VERSION=24.11.0`, `DEMO_SEED=1`, `NODE_ENV=production`,
      testnet Horizon/Soroban URLs, testnet USDC issuer,
-     `SETTLEMENT_CONTRACT_ID=CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7`,
+     `SETTLEMENT_CONTRACT_ID=CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B`,
      `MERCHANT_TOKENS=demo-merchant-token=default` (public demo bearer token)
 4. Auto-deploy is enabled on `master`; the live URL is
    `https://settleflow-stellar.onrender.com`.

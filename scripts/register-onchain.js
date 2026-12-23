@@ -69,7 +69,7 @@ async function main() {
   const merchant = keypair.publicKey();
   const operationIdentity = (p) => String(p.operationId || p.pagingToken || p.txId);
 
-  // 1. register invoice (operator + merchant auth)
+  // 1. register invoice (operator auth; merchant stored as data)
   const assetArg = invoice.asset.code === 'XLM' ? { tag: 'NativeXlm' } : { tag: 'Usdc' };
   let r = await invoke(client, 'register_invoice', {
     operator,
@@ -104,7 +104,7 @@ async function main() {
     console.log(`  record_payment   tx ${pr.txHash} (${p.amount} ${p.asset.code} from ${p.from.slice(0, 8)}…)`);
   }
 
-  // 3. commit invoice hash (operator + merchant auth)
+  // 3. commit invoice hash (operator auth)
   r = await invoke(client, 'record_invoice_hash', {
     operator,
     memo_code: invoice.memoCode,
@@ -113,7 +113,7 @@ async function main() {
   txs.recordInvoiceHash = r.txHash;
   console.log(`  record_invoice_hash  tx ${r.txHash}`);
 
-  // 4. commit settlement report hash (operator + merchant auth)
+  // 4. commit settlement report hash (operator auth)
   r = await invoke(client, 'record_report_hash', {
     operator,
     memo_code: invoice.memoCode,

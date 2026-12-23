@@ -1,0 +1,42 @@
+{
+  "legacy": true,
+  "label": "LEGACY - superseded contract CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7; kept for historical proofs only",
+  "runAt": "2026-12-23T15:04:07.557Z",
+  "network": "TESTNET",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "wasmSha256": "d82238a8fe27e63e7e0eff0e804ede956b1943bc8442efaf164455339efb8a42",
+  "deployer": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+  "uploadTxHash": "08e24e6ded98b4802cf1c601e1ff869a6e796134bd4cad689f58b69addbc1915",
+  "uploadNote": "uploaded new wasm",
+  "deployTxHash": "0efb9bbb321c19a59b4dba8980907fbe4a86133e5edb4449e90c9d176e4abd99",
+  "deployLedger": 6402831,
+  "contractId": "CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7",
+  "supersededInstance": {
+    "contractId": "CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE",
+    "deployTxHash": "328b7040289df1ef8fbc3a7ba8eda0cc4a6f498326185040867e5ea89e013af4",
+    "deployLedger": 6395242,
+    "uploadTxHash": "af257e342759809a5dc23b5c828ee954d0839d3888af75819bb812e36204c8cb",
+    "wasmSha256": "703f2f44fb63b7e3e7ec125f5a2ec4e319e96deef5be89ebefb8fadb6bf49c4c",
+    "legacyProof": "proofs/soroban-deploy-legacy-caon.json",
+    "note": "Previous deployed instance, superseded by this deploy; kept as legacy proof for historical transaction records only. The canonical instance is contractId above."
+  },
+  "legacyProofs": [
+    {
+      "contractId": "CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE",
+      "deployProof": "proofs/soroban-deploy-legacy-caon.json",
+      "onchainProof": "proofs/onchain-registry-legacy-caon.json",
+      "note": "LEGACY - earlier auth contract without constructor-trusted operator; kept for historical proofs only."
+    },
+    {
+      "contractId": "CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE",
+      "deployProof": "proofs/soroban-deploy-legacy-cdz3.json",
+      "onchainProof": "proofs/onchain-registry-legacy-cdz3.json",
+      "note": "LEGACY - old contract without operator/merchant require_auth and without operation-level payment identity; kept for historical proofs only."
+    },
+    {
+      "contractId": "CADTGIJHXBBVKR2ZES4223L7ZPMZXBRM2ORF2MMZQXA5LR5ETHGLLZXR",
+      "deployProof": "proofs/soroban-deploy-legacy-cadt.json",
+      "note": "LEGACY - earlier deploy of the auth contract whose proof run was aborted after a transient network failure; superseded by contractId above."
+    }
+  ]
+}

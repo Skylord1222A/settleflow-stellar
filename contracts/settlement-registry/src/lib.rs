@@ -4,10 +4,13 @@
 //! TESTNET only. No users, no revenue, no real value. Deterministic, not AI.
 //! Deployed to Soroban TESTNET (see README for the current contract ID and tx
 //! hashes; old deployments are kept as legacy proofs):
-//!   - A merchant registers an invoice on-chain keyed by its SF-XXXXXX memo.
-//!     Both the registry operator and the merchant must authorize this write.
-//!   - The off-chain watcher (operator) records payment attestations here.
-//!     Writes are authorized by the operator (and merchant for hash commits).
+//!   - The trusted registry operator registers invoices on-chain keyed by the
+//!     SF-XXXXXX memo. The merchant address is stored invoice metadata only;
+//!     merchant signatures are not required.
+//!   - The off-chain watcher (operator) records payment attestations and hash
+//!     commitments here. Every write rejects any address other than the
+//!     constructor-stored operator with Unauthorized, then requires that
+//!     operator's auth.
 //!     Duplicates are rejected at operation level: operation_id identifies a
 //!     Stellar operation, so two distinct operations inside one transaction
 //!     both count, while a replayed attestation is rejected. Legacy payments
@@ -51,7 +54,7 @@ pub enum Asset {
 pub struct Invoice {
     pub memo_code: String,
     pub customer: String,
-    /// Merchant that owns this invoice (authorized at registration).
+    /// Merchant that owns this invoice (stored metadata, not an auth signer).
     pub merchant: Address,
     /// Invoice total in stroops (7 decimals).
     pub amount_stroops: u128,
@@ -101,7 +104,8 @@ impl SettlementRegistry {
             .set(&Symbol::new(&env, "operator"), &operator);
     }
 
-    /// Register an invoice. Both operator and merchant must authorize.
+    /// Register an invoice. Requires the trusted operator's auth; the merchant
+    /// address is stored as metadata without requiring its signature.
     /// Fails if the memo code is taken.
     pub fn register_invoice(
         env: Env,
@@ -114,7 +118,6 @@ impl SettlementRegistry {
         due_date: u64,
     ) -> Result<Invoice, Error> {
         require_operator(&env, &operator)?;
-        merchant.require_auth();
         if amount_stroops == 0 {
             return Err(Error::InvalidAmount);
         }
@@ -212,9 +215,9 @@ impl SettlementRegistry {
     }
 
     /// Commit the sha256 (hex) of the canonical off-chain invoice record.
-    /// Requires the invoice to exist on-chain and both operator and the
-    /// invoice's merchant to authorize. Overwrites allowed so the commitment
-    /// can be updated if the off-chain record changes.
+    /// Requires the invoice to exist on-chain and the trusted operator's auth.
+    /// Overwrites allowed so the commitment can be updated if the off-chain
+    /// record changes.
     pub fn record_invoice_hash(
         env: Env,
         operator: Address,
@@ -222,8 +225,7 @@ impl SettlementRegistry {
         invoice_hash: String,
     ) -> Result<(), Error> {
         require_operator(&env, &operator)?;
-        let invoice = load_invoice(&env, &memo_code)?;
-        invoice.merchant.require_auth();
+        load_invoice(&env, &memo_code)?;
         env.storage()
             .persistent()
             .set(&invoice_hash_key(&env, &memo_code), &invoice_hash);
@@ -239,7 +241,7 @@ impl SettlementRegistry {
     }
 
     /// Commit the sha256 (hex) of the canonical off-chain settlement report
-    /// for this invoice. Requires operator and merchant authorization.
+    /// for this invoice. Requires the trusted operator's auth.
     pub fn record_report_hash(
         env: Env,
         operator: Address,
@@ -247,8 +249,7 @@ impl SettlementRegistry {
         report_hash: String,
     ) -> Result<(), Error> {
         require_operator(&env, &operator)?;
-        let invoice = load_invoice(&env, &memo_code)?;
-        invoice.merchant.require_auth();
+        load_invoice(&env, &memo_code)?;
         env.storage()
             .persistent()
             .set(&report_hash_key(&env, &memo_code), &report_hash);
@@ -373,7 +374,7 @@ mod tests {
     }
 
     #[test]
-    fn register_requires_operator_and_merchant_auth() {
+    fn register_requires_operator_auth_and_stores_merchant_without_signature() {
         let env = Env::default();
         let operator = Address::generate(&env);
         let contract_id = env.register(SettlementRegistry, (operator.clone(),));
@@ -408,7 +409,8 @@ mod tests {
             )
             .is_err());
 
-        // Only operator authorizes, merchant missing -> rejected.
+        // Only operator authorizes -> succeeds; merchant is stored metadata
+        // and does not need to sign.
         let operator_auth = MockAuth {
             address: &operator,
             invoke: &MockAuthInvoke {
@@ -419,45 +421,17 @@ mod tests {
             },
         };
         env.mock_auths(&[operator_auth]);
-        assert!(client
-            .try_register_invoice(
-                &operator, &merchant, &memo, &String::from_str(&env, "Auth Co"),
-                &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
-            )
-            .is_err());
-
-        // Both authorize -> succeeds.
-        let both = [
-            MockAuth {
-                address: &operator,
-                invoke: &MockAuthInvoke {
-                    contract: &contract_id,
-                    fn_name: "register_invoice",
-                    args: args.clone().into_val(&env),
-                    sub_invokes: &[],
-                },
-            },
-            MockAuth {
-                address: &merchant,
-                invoke: &MockAuthInvoke {
-                    contract: &contract_id,
-                    fn_name: "register_invoice",
-                    args: args.clone().into_val(&env),
-                    sub_invokes: &[],
-                },
-            },
-        ];
-        env.mock_auths(&both);
         let invoice = client.register_invoice(
             &operator, &merchant, &memo, &String::from_str(&env, "Auth Co"),
             &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
         );
         assert_eq!(invoice.memo_code, memo);
+        assert_eq!(invoice.merchant, merchant);
     }
 
     #[test]
     fn record_payment_and_hash_commits_require_auth() {
-        let (env, _cid, client, operator, merchant) = setup();
+        let (env, contract_id, client, operator, merchant) = setup();
         env.mock_all_auths();
         let memo = String::from_str(&env, "SF-AUTH03");
         client.register_invoice(
@@ -481,6 +455,38 @@ mod tests {
         assert_eq!(client.invoice_status(&memo), Status::Unpaid);
         assert_eq!(client.get_invoice_hash(&memo), String::from_str(&env, ""));
         assert_eq!(client.get_report_hash(&memo), String::from_str(&env, ""));
+
+        // Operator auth alone succeeds for hash commits; merchant signature
+        // is not required.
+        let invoice_hash = String::from_str(&env, "inv-hash");
+        let inv_args = (operator.clone(), memo.clone(), invoice_hash.clone()).into_val(&env);
+        let inv_auth = MockAuth {
+            address: &operator,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "record_invoice_hash",
+                args: inv_args,
+                sub_invokes: &[],
+            },
+        };
+        env.mock_auths(&[inv_auth]);
+        client.record_invoice_hash(&operator, &memo, &invoice_hash);
+        assert_eq!(client.get_invoice_hash(&memo), invoice_hash);
+
+        let report_hash = String::from_str(&env, "rep-hash");
+        let rep_args = (operator.clone(), memo.clone(), report_hash.clone()).into_val(&env);
+        let rep_auth = MockAuth {
+            address: &operator,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "record_report_hash",
+                args: rep_args,
+                sub_invokes: &[],
+            },
+        };
+        env.mock_auths(&[rep_auth]);
+        client.record_report_hash(&operator, &memo, &report_hash);
+        assert_eq!(client.get_report_hash(&memo), report_hash);
     }
 
     #[test]
@@ -565,7 +571,7 @@ mod tests {
     }
 
     #[test]
-    fn attacker_with_own_signature_cannot_record_payment() {
+    fn attacker_with_own_signature_cannot_call_any_write() {
         let (env, _cid, client, operator, merchant) = setup();
         env.mock_all_auths();
         let memo = String::from_str(&env, "SF-ATK001");
@@ -581,8 +587,31 @@ mod tests {
             .try_record_payment(&attacker, &memo, &pay(&env, "tx-atk", "op-atk", 500))
             .unwrap_err();
         assert_eq!(err.unwrap(), Error::Unauthorized);
+
+        let err = client
+            .try_record_invoice_hash(&attacker, &memo, &String::from_str(&env, "atk-hash"))
+            .unwrap_err();
+        assert_eq!(err.unwrap(), Error::Unauthorized);
+
+        let err = client
+            .try_record_report_hash(&attacker, &memo, &String::from_str(&env, "atk-report"))
+            .unwrap_err();
+        assert_eq!(err.unwrap(), Error::Unauthorized);
+
+        let new_memo = String::from_str(&env, "SF-ATK002");
+        let err = client
+            .try_register_invoice(
+                &attacker, &merchant, &new_memo, &String::from_str(&env, "Attack Co"),
+                &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
+            )
+            .unwrap_err();
+        assert_eq!(err.unwrap(), Error::Unauthorized);
+
         let inv = client.get_invoice(&memo);
         assert_eq!(inv.received_stroops, 0);
         assert_eq!(inv.payment_operation_ids.len(), 0);
+        assert_eq!(client.get_invoice_hash(&memo), String::from_str(&env, ""));
+        assert_eq!(client.get_report_hash(&memo), String::from_str(&env, ""));
+        assert!(client.try_get_invoice(&new_memo).is_err());
     }
 }

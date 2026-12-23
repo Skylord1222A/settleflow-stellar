@@ -79,6 +79,7 @@ async function main() {
     && existingProof.contractId
     && existingProof.contractId !== deployed.contractId;
   let supersededInstance = existingProof?.supersededInstance || null;
+  const legacyProofs = Array.isArray(existingProof?.legacyProofs) ? [...existingProof.legacyProofs] : [];
   if (isNewContract) {
     const legacyPrefix = existingProof.contractId.slice(0, 4).toLowerCase();
     const legacyPath = path.join(process.cwd(), 'proofs', `soroban-deploy-legacy-${legacyPrefix}.json`);
@@ -98,6 +99,12 @@ async function main() {
       legacyProof: `proofs/soroban-deploy-legacy-${legacyPrefix}.json`,
       note: 'Previous deployed instance, superseded by this deploy; kept as legacy proof for historical transaction records only. The canonical instance is contractId above.',
     };
+    legacyProofs.push({
+      contractId: existingProof.contractId,
+      deployProof: `proofs/soroban-deploy-legacy-${legacyPrefix}.json`,
+      onchainProof: `proofs/onchain-registry-legacy-${legacyPrefix}.json`,
+      note: `LEGACY - superseded contract ${existingProof.contractId}; kept for historical proofs only.`,
+    });
   }
 
   const uploadTxHash = deployed.uploadTxHash
@@ -117,6 +124,7 @@ async function main() {
     deployLedger,
     contractId: deployed.contractId,
     supersededInstance,
+    legacyProofs,
   };
   fs.writeFileSync(PROOF_PATH, JSON.stringify(record, null, 2));
   console.log(`\nWrote ${path.relative(process.cwd(), PROOF_PATH)} and SETTLEMENT_CONTRACT_ID to .env`);

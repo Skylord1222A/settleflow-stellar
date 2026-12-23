@@ -406,14 +406,14 @@ test('soroban source: auth, operation identity and duplicate attestation protect
   assert.match(src, /Unauthorized = 6/);
   assert.match(src, /require_operator\(&env, &operator\)\?/);
   assert.match(src, /operator\.require_auth\(\)/);
-  assert.match(src, /merchant\.require_auth\(\)/);
-  assert.match(src, /invoice\.merchant\.require_auth\(\)/);
+  assert.doesNotMatch(src, /merchant\.require_auth\(\)/);
+  assert.doesNotMatch(src, /invoice\.merchant\.require_auth\(\)/);
   assert.match(src, /operation_id/);
   assert.match(src, /payment_operation_ids/);
   assert.match(src, /DuplicatePayment/);
   for (const testName of [
-    'attacker_with_own_signature_cannot_record_payment',
-    'register_requires_operator_and_merchant_auth',
+    'attacker_with_own_signature_cannot_call_any_write',
+    'register_requires_operator_auth_and_stores_merchant_without_signature',
     'record_payment_and_hash_commits_require_auth',
     'duplicate_operation_attestation_rejected',
     'duplicate_legacy_txid_attestation_rejected',
