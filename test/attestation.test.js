@@ -13,7 +13,7 @@ const vm = require('node:vm');
 const sdk = require('@stellar/stellar-sdk');
 const { Store } = require('../server/store');
 const { scanWallets } = require('../server/horizon');
-const { dueDateToUnix } = require('../scripts/lib/attest');
+const { dueDateToUnix, customerHash } = require('../scripts/lib/attest');
 const {
   AttestationService,
   EXPLORER_BASE,
@@ -268,17 +268,22 @@ test('registerInvoice: exact contract args, persisted receipt, second call does 
     assert.equal(calls.length, 1);
     assert.equal(calls[0].method, 'register_invoice');
     assert.equal(calls[0].opts.keypair, service.keypair);
+    assert.match(invoice.customerSalt, /^[0-9a-f]{64}$/);
+    const expectedHash = customerHash('Attest Co', invoice.customerSalt);
+    assert.match(expectedHash, /^[0-9a-f]{64}$/);
     assert.deepEqual(calls[0].args, {
       operator: keypair.publicKey(),
       merchant: WALLET_A,
       memo_code: 'SF-ABC234',
-      customer: 'Attest Co',
+      customer: expectedHash,
       amount_stroops: 125000000n,
       asset: { tag: 'NativeXlm' },
       due_date: dueDateToUnix('2027-01-15'),
     });
     const record = store.getAttestation('SF-ABC234');
     assert.equal(record.status, 'REGISTERED');
+    assert.equal(calls[0].args.customer === 'Attest Co', false);
+    assert.equal(JSON.stringify(calls[0].args, (k, v) => (typeof v === 'bigint' ? v.toString() : v)).includes(invoice.customerSalt), false);
     assert.equal(record.registerTxHash, first.txHash);
     assert.equal(record.network, 'TESTNET');
 

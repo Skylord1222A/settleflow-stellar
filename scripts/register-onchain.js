@@ -21,7 +21,9 @@ const config = require('../server/config');
 const { Store } = require('../server/store');
 const { toStroops } = require('../server/money');
 const { parseEnvFile } = require('./lib/wallets');
-const { invoiceHash, reportHash, dueDateToUnix } = require('./lib/attest');
+const {
+  invoiceHash, reportHash, dueDateToUnix, ensureCustomerSalt, customerHash,
+} = require('./lib/attest');
 const { clientFromContractId, invoke, read, isTransientNetworkError } = require('./lib/soroban');
 
 const ENV_PATH = path.join(process.cwd(), '.env');
@@ -45,6 +47,8 @@ async function main() {
   const sdk = require('@stellar/stellar-sdk');
   const keypair = sdk.Keypair.fromSecret(secret);
 
+  const salt = ensureCustomerSalt(invoice, store);
+  const customerCommitment = customerHash(invoice.customer, salt);
   const invHash = invoiceHash(invoice);
   const repHash = reportHash(invoice);
   const amountStroops = toStroops(invoice.amount);
@@ -75,7 +79,7 @@ async function main() {
     operator,
     merchant,
     memo_code: invoice.memoCode,
-    customer: invoice.customer,
+    customer: customerCommitment,
     amount_stroops: amountStroops,
     asset: assetArg,
     due_date: dueDateToUnix(invoice.dueDate),
@@ -139,7 +143,7 @@ async function main() {
   const onchainInvoice = unwrapOk(await read(client, 'get_invoice', { memo_code: invoice.memoCode }));
   let allOk = true;
   allOk = check('memo_code', onchainInvoice.memo_code, invoice.memoCode) && allOk;
-  allOk = check('customer', onchainInvoice.customer, invoice.customer) && allOk;
+  allOk = check('customer_hash', onchainInvoice.customer, customerCommitment) && allOk;
   allOk = check('merchant', onchainInvoice.merchant, merchant) && allOk;
   allOk = check('amount_stroops', onchainInvoice.amount_stroops, amountStroops) && allOk;
   allOk = check('received_stroops', onchainInvoice.received_stroops, receivedStroops) && allOk;
@@ -211,7 +215,7 @@ async function main() {
     contractId,
     invoice: {
       memoCode: invoice.memoCode,
-      customer: invoice.customer,
+      customerHash: customerCommitment,
       amount: invoice.amount,
       asset: invoice.asset.code,
       status: invoice.status,

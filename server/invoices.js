@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { generateMemoCode, normalizeAsset } = require('./engine');
 const { toStroops, fromStroops } = require('./money');
 const { newId } = require('./store');
+const { generateCustomerSalt } = require('../scripts/lib/attest');
 
 function isValidDueDate(value) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -72,6 +73,7 @@ function createInvoice(store, input, { usdcIssuer, tenantId } = {}) {
     id: newId(),
     memoCode,
     customer,
+    customerSalt: generateCustomerSalt(),
     amount: amountStr,
     asset,
     dueDate,

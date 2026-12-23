@@ -17,7 +17,7 @@
 
 const sdk = require('@stellar/stellar-sdk');
 const { toStroops } = require('./money');
-const { dueDateToUnix } = require('../scripts/lib/attest');
+const { dueDateToUnix, ensureCustomerSalt, customerHash } = require('../scripts/lib/attest');
 const { clientFromContractId, invoke } = require('../scripts/lib/soroban');
 
 const EXPLORER_BASE = 'https://stellar.expert/explorer/testnet';
@@ -218,11 +218,12 @@ class AttestationService {
     record.attempts = Number(record.attempts || 0) + 1;
     record.lastAttemptAt = this.now();
     try {
+      const salt = ensureCustomerSalt(invoice, this.store);
       const args = {
         operator: this.publicKey,
         merchant: invoice.receivingWallet,
         memo_code: invoice.memoCode,
-        customer: invoice.customer,
+        customer: customerHash(invoice.customer, salt),
         amount_stroops: toStroops(invoice.amount),
         asset: assetArg(invoice.asset),
         due_date: dueDateToUnix(invoice.dueDate),

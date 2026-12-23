@@ -10,6 +10,35 @@ function sha256Hex(input) {
   return crypto.createHash('sha256').update(input).digest('hex');
 }
 
+// Customer privacy: only a salted hash is sent on-chain. The random salt is
+// generated off-chain and kept with the off-chain invoice record.
+function generateCustomerSalt() {
+  return crypto.randomBytes(32).toString('hex');
+}
+
+function customerHash(customer, salt) {
+  if (typeof salt !== 'string' || !salt) throw new Error('customer salt required');
+  return sha256Hex(`${salt}:${String(customer ?? '')}`);
+}
+
+function ensureCustomerSalt(invoice, store) {
+  if (!invoice || typeof invoice !== 'object') throw new Error('invoice required');
+  if (typeof invoice.customerSalt === 'string' && invoice.customerSalt) return invoice.customerSalt;
+  invoice.customerSalt = generateCustomerSalt();
+  if (store && typeof store.save === 'function') store.save();
+  return invoice.customerSalt;
+}
+
+// Legacy records created before salting fall back to their original value so
+// historical proof commitments still verify; every new on-chain write calls
+// ensureCustomerSalt() first.
+function customerCommitment(invoice) {
+  if (invoice && typeof invoice.customerSalt === 'string' && invoice.customerSalt) {
+    return customerHash(invoice.customer, invoice.customerSalt);
+  }
+  return invoice.customer;
+}
+
 // Stable stringify: object keys sorted recursively, no whitespace.
 function canonicalJson(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
@@ -23,7 +52,7 @@ function canonicalJson(value) {
 function canonicalInvoiceRecord(invoice) {
   return {
     memo_code: invoice.memoCode,
-    customer: invoice.customer,
+    customer: customerCommitment(invoice),
     amount_stroops: toStroops(invoice.amount).toString(),
     asset: invoice.asset.code === 'XLM' ? 'NativeXlm' : 'Usdc',
     due_date: dueDateToUnix(invoice.dueDate).toString(),
@@ -86,4 +115,5 @@ function wasmHash(wasmBuffer) {
 module.exports = {
   canonicalJson, canonicalInvoiceRecord, canonicalReportRecord,
   invoiceHash, reportHash, wasmHash, dueDateToUnix, sha256Hex,
+  generateCustomerSalt, customerHash, ensureCustomerSalt, customerCommitment,
 };
