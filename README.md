@@ -32,10 +32,11 @@ rules and an on-chain attestation log.
 | **Live USDC payment matching** through the real Horizon watcher — exact → `PAID`, partial → `PARTIAL`, wrong memo → `UNMATCHED` | **3/3 passed** (2026-12-23) — txs `41de525aa329d18aa405f99f4e77235c31e2d55d2eb0b34f53c6277fd506a3da`, `3750d40bab2de9d6ddbf3d36c9fb35ca55f2faf1f822c5d3bc9ea126e9357fe8`, `72c846be3084c0f8aac0b86b936c10a78c404281e43302537e59b4320f849dfa` | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `proofs/usdc-proof-cases.json` |
 | **Live volume run — 100 testnet USDC payments** (0.05–0.10 each; mix `PAID` 50 / `PARTIAL` 20 / `OVERPAID` 15 / `UNMATCHED` 15) | **100/100 passed** — spent **`7.6715741` USDC** total (PAYER1 `36.3000000 → 28.6284259`); all 100 tx hashes saved in proof file | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `proofs/volume-run.json` |
 | **Simulated volume — 1000 engine cases** (exact 150 / partial 150 / over 150 / under 150 / wrong-memo 150 / duplicate 150 / multi-wallet 100) | **1000/1000 passed, 0 failures** | **simulated** (offline engine, seeded, no network) | `proofs/volume-run.json` |
+| **Any-asset invoice payment (innovation) — 10 live path-convert cases** (buyer holds **XLM only**; live Horizon strict-receive quote; `pathPaymentStrictReceive` with the invoice memo converts XLM → exact USDC on testnet SDEX) | **10/10 passed** (2026-12-23) — `PAID` 6 / `PARTIAL` 2 / `UNMATCHED` 2; spent **`1.8650976` XLM** (incl. fees), delivered **`3.95` USDC**; e.g. tx `990481f0e36ac98ef3a7d0b96147736cb1413bec1675e251fb69cfe29fde188f`; all 10 tx hashes in proof file | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** delivered, paid from **XLM (native, testnet)** | `proofs/path-convert.json` |
 | Live XLM payment matching through the real Horizon watcher | **7/7 passed** | **Stellar TESTNET**, asset **XLM (native)** — labelled XLM, not USDC | `proofs/proof-cases.json` |
 | Soroban on-chain attestation read-back (`SF-KTBXNV`) | **11/11 MATCH** | **Soroban TESTNET** | `proofs/onchain-registry.json` |
 | Seeded demo invoices | **8 invoices** (10 payments, 2 unmatched) — seeded proof state, not live | TESTNET proof state | `seed/demo-store.json` |
-| Automated tests — full suite | **341/341 passed, exit 0** | offline, no network | `npm test` |
+| Automated tests — full suite | **357/357 passed, exit 0** | offline, no network | `npm test` |
 | Hard suite stress (309 hard tests: 9 + 100 + 200) | **x50 consecutive runs, all 50 exit 0, 0 failures** | offline | `test/hard*.test.js` |
 
 **Honest USDC line:** the Circle testnet faucet is gated by Google reCAPTCHA
@@ -68,6 +69,7 @@ Machine-readable records: `proofs/usdc-proof-cases.json`,
 | U1 | Exact payment, correct memo (2.0 of 2.0) | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `PAID` (2.0 USDC received, 1 payment) | `41de525aa329d18aa405f99f4e77235c31e2d55d2eb0b34f53c6277fd506a3da` |
 | U2 | Partial payment (1.2 of 3.0) | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `PARTIAL` | `3750d40bab2de9d6ddbf3d36c9fb35ca55f2faf1f822c5d3bc9ea126e9357fe8` |
 | U3 | Wrong memo (right wallet + asset) | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `UNMATCHED`, invoice stays `UNPAID` | `72c846be3084c0f8aac0b86b936c10a78c404281e43302537e59b4320f849dfa` |
+| PC-1 | **Any-asset path payment**: buyer holds XLM only; Horizon quote `0.1416441 XLM → 0.3 USDC`, `pathPaymentStrictReceive` (sendMax `0.1487277`, direct SDEX path) with the invoice memo — the watcher reconciles the USDC invoice to `PAID` | **XLM (native, testnet) → testnet USDC (test token via SDEX)** | `PAID` (0.3 USDC delivered) | `990481f0e36ac98ef3a7d0b96147736cb1413bec1675e251fb69cfe29fde188f` |
 | 1 | Exact payment, correct memo (`SF-KTBXNV`, 5.0) | **XLM (native, testnet)** | `PAID` (5.0 received, 1 payment) | `d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795` |
 | 2 | Partial ×2 from different payers, then completion (7/8 → 8/8) | **XLM (native, testnet)** | `PARTIAL` 7/8 → `PAID` 8/8, 3 payments, 2 payers | `1673d9bdd3165aacd9b0287247304cb514120c9db5f74b633514a07321873cd3`, `49466b8ebd380a2d0867eede937beef0f8da291129c494fe4de9fc4cb6c447fe`, `ddd377e5eec4383e11403c840c424cd75b5531facae9577bdb6400295645e840` |
 | 3 | Under-payment (9.9999999 of 10.0) | **XLM (native, testnet)** | `PARTIAL` | `8edb05ef49cd96c05e3fe802454d44e23c292b48b46ba822c4aaa543d0c71a1e` |
@@ -107,6 +109,18 @@ Rules and statuses:
 - Payments that match nothing are kept as **`UNMATCHED`** for triage.
 - Amounts are exact decimal strings handled as BigInt stroops (7 decimals) —
   no floats in the money path.
+
+**Any-asset invoice payment (innovation):** a buyer who holds **only XLM** can
+pay a **USDC** invoice. The buyer `/pay` page (or an agent via the JSON
+invoice link) chooses **XLM or USDC**; SettleFlow quotes the live Horizon
+strict-receive path (`/paths/strict-receive`, native XLM → destination USDC on
+testnet SDEX) and returns exact instructions: `pathPaymentStrictReceive` with
+`sendMax` = quote × 1.05 **rounded UP**, the exact destination USDC amount,
+and the invoice memo. No USDC trustline is needed on the buyer side. The
+Horizon watcher normalizes the delivered `path_payment_strict_receive` USDC
+payment and the deterministic matcher reconciles the invoice — exact → `PAID`,
+under → `PARTIAL`, wrong memo → `UNMATCHED` — exactly like a direct USDC
+payment (proven live, see the path-convert proof rows).
 
 Reports (deterministic snapshot of reconciliation state):
 
@@ -148,6 +162,9 @@ target (`cargo`). The built wasm is committed at
 - `POST /api/invoices` — `{customer, amount, asset: "USDC"|"XLM", dueDate, receivingWallet}`
 - `GET /api/invoices`, `GET /api/invoices/:memo`
 - `GET /api/pay/:memo` — limited buyer view
+- `GET /api/agent/:memo[?source=XLM|USDC]` — **agent invoice link**: JSON
+  invoice + exact payment instructions (direct payment, or a live-quoted
+  `pathPaymentStrictReceive` for paying a USDC invoice from XLM)
 - `GET/POST /api/wallets` — watched merchant wallets
 - `POST /api/scan` — poll Horizon for all watched wallets (also polled every 60s)
 - `GET /api/unmatched`, `GET /api/health`
@@ -158,7 +175,7 @@ target (`cargo`). The built wasm is committed at
 | Route | What it is |
 |---|---|
 | `/` | Merchant dashboard: create invoices, watch wallets, scan, unmatched view |
-| `/pay/SF-XXXXXX` | Buyer payment page (wallet, amount, asset, memo to include) |
+| `/pay/SF-XXXXXX` | Buyer payment page: choose XLM or USDC, live path quote, memo to include |
 | `/pricing` | Pricing hypothesis, clearly labelled unvalidated |
 | `/report.html` | Printable settlement report |
 
@@ -178,10 +195,11 @@ target (`cargo`). The built wasm is committed at
 ### Tests
 
 ```bash
-npm test                                                                  # full suite: 341/341, offline
+npm test                                                                  # full suite: 357/357, offline
 node --test test/matching.test.js test/hard.test.js test/hard100.test.js \
   test/step2.test.js test/step3.test.js test/step4.test.js                # existing suite: 141/141
 node --test test/hard200.test.js                                          # 200 new hard tests: 200/200
+node --test test/agent.test.js                                            # 16 any-asset payment tests: 16/16
 node --test test/hard.test.js test/hard100.test.js test/hard200.test.js   # hard suite: 309 tests
 ```
 
@@ -191,11 +209,19 @@ node --test test/hard.test.js test/hard100.test.js test/hard200.test.js   # hard
 |---|---|---|---|---|
 | Existing suite (original 32 + 9 + 100) | 141 | 141 | 0 | 0 |
 | New hard tests (`test/hard200.test.js`) | 200 | 200 | 0 | 0 |
-| Full suite (`npm test`) | 341 | 341 | 0 | 0 |
+| Any-asset payment tests (`test/agent.test.js`) | 16 | 16 | 0 | 0 |
+| Full suite (`npm test`) | 357 | 357 | 0 | 0 |
 | Hard suite (309 tests) × **50 consecutive runs** | 309 × 50 | 309 every run | 0 | 0 (all 50) |
 
 Coverage includes:
 
+- **16 any-asset payment tests (`test/agent.test.js`):** quote math
+  (×1.05 rounded UP at stroop precision), instruction builder (direct /
+  path / settled / unsupported-source errors), Horizon strict-receive quote
+  URL + cheapest-path selection (mocked fetch), the agent invoice link
+  `GET /api/agent/:memo` end-to-end on a live local server (404/400/409/502
+  paths, case-insensitive source, remainder quoting for partial invoices),
+  and the buyer pay-page chooser UI.
 - **200 new hard tests (`test/hard200.test.js`):** money/stroops edges,
   matching engine (partials, over/under, wrong memo/asset/wallet, duplicate
   txIds, case-sensitivity, collisions, 2000-payment stress), invoice validation
@@ -393,6 +419,7 @@ Screenshots from the running server (headless Chrome against
 
 ```
 server/           config, money (stroops/BigInt), store, engine, horizon watcher, reports,
+                  agent.js (any-asset payment instructions + path quotes),
                   seed.js (hosted demo seed), http server
 public/           dashboard, buyer payment page, pricing, styles
 scripts/          Step 2: setup-wallets.js, run-proofs.js (live testnet proofs)
@@ -402,11 +429,12 @@ contracts/settlement-registry/   Soroban Rust contract (deployed to testnet), Ca
 seed/demo-store.json             public proof state loaded on hosted boot (DEMO_SEED=1), 8 invoices
 docs/screenshots/                dashboard, buyer page, pricing, report (PNG)
 render.yaml                      Render Blueprint (free plan, no card)
-test/             node:test suite (offline; 341 tests: 32 original + 9 + 100 + 200 new hard)
+test/             node:test suite (offline; 357 tests: 32 original + 9 + 100 + 200 new hard
+                  + 16 any-asset payment/agent tests)
 proofs/           wallet-setup.json, proof-cases.json, circle-faucet-attempt.json,
                   usdc-sdex-quote.json, usdc-sdex-acquire.json, usdc-proof-cases.json,
-                  volume-run.json, soroban-deploy.json, onchain-registry.json
-                  (public keys + tx hashes only)
+                  volume-run.json, path-convert.json, soroban-deploy.json,
+                  onchain-registry.json (public keys + tx hashes only)
 LICENSE           MIT (Copyright Adeniyi Adebayo)
 data/store.json   runtime state (git-ignored)
 ```

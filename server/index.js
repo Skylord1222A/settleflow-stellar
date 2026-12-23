@@ -12,6 +12,8 @@ const { createInvoice } = require('./invoices');
 const { scanWallets, isValidPublicKey } = require('./horizon');
 const { reconcileAll } = require('./engine');
 const { buildReport, buildCsv, buildHtml } = require('./report');
+const { buildPaymentInstructions, quoteXlmPath } = require('./agent');
+const { toStroops, fromStroops } = require('./money');
 const { seedIfEmpty } = require('./seed');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -169,6 +171,44 @@ async function handleApi(req, res, url) {
       status: invoice.status,
       receivedAmount: invoice.receivedAmount,
       usdcIssuer: invoice.asset.issuer || config.USDC_ISSUER,
+    });
+  }
+
+  // Agent invoice link: fetch an invoice plus exact payment instructions.
+  // GET /api/agent/:memo            -> pay in the invoice's own asset
+  // GET /api/agent/:memo?source=XLM -> pay a USDC invoice from XLM via a
+  //                                    quoted strict-receive path (SDEX convert)
+  if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'agent' && parts[2] && parts.length === 3) {
+    const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));
+    if (!invoice) return sendJson(res, 404, { error: 'invoice not found' });
+    const source = (url.searchParams.get('source') || invoice.asset.code).trim().toUpperCase();
+    let payment;
+    try {
+      let quote = null;
+      if (source !== invoice.asset.code) {
+        const remaining = toStroops(invoice.amount) - toStroops(String(invoice.receivedAmount ?? '0'));
+        quote = await quoteXlmPath(config.HORIZON_URL, {
+          destinationAsset: invoice.asset,
+          destinationAmount: fromStroops(remaining),
+        });
+      }
+      payment = buildPaymentInstructions(invoice, source, quote);
+    } catch (err) {
+      return sendJson(res, err.statusCode || 500, { error: err.message });
+    }
+    return sendJson(res, 200, {
+      network: 'TESTNET',
+      invoice: {
+        memoCode: invoice.memoCode,
+        customer: invoice.customer,
+        amount: invoice.amount,
+        asset: invoice.asset,
+        dueDate: invoice.dueDate,
+        receivingWallet: invoice.receivingWallet,
+        status: invoice.status,
+        receivedAmount: invoice.receivedAmount,
+      },
+      payment,
     });
   }
 

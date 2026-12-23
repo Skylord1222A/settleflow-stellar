@@ -27,6 +27,28 @@
       <p>Payments without the exact memo, exact asset, and exact receiving wallet
          will not be auto-matched to this invoice.</p>
     </div>
+    <h3 style="margin-top:1.2rem;">Pay with</h3>
+    <label class="inline" for="source-select">
+      <select id="source-select" aria-label="Choose the asset you pay with">
+        <option value="">Invoice asset (direct payment)</option>
+        <option value="XLM">XLM (auto-convert to USDC via testnet SDEX)</option>
+      </select>
+    </label>
+    <div class="callout" id="convert-card" hidden>
+      <p><strong>Path payment instructions</strong> (op <span class="mono" id="instr-op"></span>):</p>
+      <dl class="pay-details">
+        <dt>Send (your XLM, max)</dt><dd id="instr-sendmax" class="num mono"></dd>
+        <dt>Network converts to (delivered)</dt><dd id="instr-dest" class="num mono"></dd>
+        <dt>Path</dt><dd id="instr-path" class="mono"></dd>
+        <dt>Receive wallet</dt><dd id="instr-dest-wallet" class="mono"></dd>
+      </dl>
+      <p id="instr-note"></p>
+      <p class="msg">Quote from Horizon testnet <span class="mono">/paths/strict-receive</span>.
+         Use <span class="mono">pathPaymentStrictReceive</span> with <strong>sendMax</strong> as
+         shown and the exact memo — the watcher reconciles the invoice to
+         <strong>PAID</strong> automatically. No USDC trustline needed on your side.</p>
+    </div>
+    <p class="msg" id="quote-error" hidden></p>
     <p class="msg" id="status-line"></p>
   </section>
   <section class="card" id="not-found" hidden>
@@ -62,8 +84,40 @@ async function load() {
     document.getElementById('memo-box').textContent = inv.memoCode;
     document.getElementById('status-line').textContent =
       `Status: ${inv.status} — received ${inv.receivedAmount} ${inv.asset.code} of ${inv.amount}`;
+    wireSourceChooser(inv.asset.code === 'XLM');
   } catch {
     document.getElementById('not-found').hidden = false;
+  }
+}
+// Any-asset payment: choose XLM or the invoice asset; XLM fetches a live
+// Horizon strict-receive quote (testnet SDEX) and shows pathPaymentStrictReceive
+// instructions via the agent invoice link (/api/agent/:memo?source=XLM).
+function wireSourceChooser(isXlmInvoice) {
+  const select = document.getElementById('source-select');
+  const xlmOption = select.querySelector('option[value="XLM"]');
+  if (isXlmInvoice) { xlmOption.disabled = true; xlmOption.textContent = 'XLM (this is an XLM invoice - pay directly)'; }
+  select.addEventListener('change', () => loadInstructions(select.value));
+}
+async function loadInstructions(source) {
+  const card = document.getElementById('convert-card');
+  const err = document.getElementById('quote-error');
+  card.hidden = true; err.hidden = true;
+  if (!source) return;
+  try {
+    const res = await fetch(`/api/agent/${encodeURIComponent(memoCode)}?source=${encodeURIComponent(source)}`);
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || 'quote failed');
+    const p = body.payment;
+    document.getElementById('instr-op').textContent = p.op;
+    document.getElementById('instr-sendmax').textContent = p.sendMax ? `${p.sendMax} XLM (max)` : `${p.amount} ${p.asset.code}`;
+    document.getElementById('instr-dest').textContent = `${p.destAmount ? p.destAmount : p.amount} ${p.destAsset ? p.destAsset.code : p.asset.code}`;
+    document.getElementById('instr-path').textContent = p.path ? (p.path.length ? p.path.map((a) => a.code).join(' -> ') : 'direct (no intermediaries)') : 'n/a';
+    document.getElementById('instr-dest-wallet').textContent = p.destination;
+    document.getElementById('instr-note').textContent = p.note || '';
+    card.hidden = false;
+  } catch (e) {
+    err.textContent = `Could not get payment instructions: ${e.message}`;
+    err.hidden = false;
   }
 }
 load();
