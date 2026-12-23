@@ -79,6 +79,37 @@ async function fetchWalletPayments(horizonUrl, wallet, cursor) {
   return res.json();
 }
 
+// Latest payment paging token for a wallet, or null when the wallet has no
+// payment history. Used to turn the non-functional Horizon cursor "now" into
+// a concrete baseline without replaying old payments.
+async function fetchLatestPagingToken(horizonUrl, wallet) {
+  const url = new URL(`${horizonUrl.replace(/\/$/, '')}/accounts/${wallet}/payments`);
+  url.searchParams.set('order', 'desc');
+  url.searchParams.set('limit', '1');
+  url.searchParams.set('join', 'transactions');
+
+  const res = await fetch(url, { headers: { Accept: 'application/hal+json' } });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`Horizon ${res.status} for ${wallet}: ${body.slice(0, 200)}`);
+  }
+  const page = await res.json();
+  const token = page._embedded?.records?.[0]?.paging_token;
+  return token === undefined || token === null || String(token) === '' ? null : String(token);
+}
+
+// Establish a concrete starting cursor for a wallet before a known payment is
+// submitted. Existing history is skipped; with no history, cursor "0" makes
+// the first payment visible to the next ascending scan.
+async function ensureWalletBaseline(store, { horizonUrl, wallet }) {
+  const current = store.getCursor(wallet);
+  if (current && current !== 'now') return current;
+  const latest = await fetchLatestPagingToken(horizonUrl, wallet);
+  const baseline = latest || '0';
+  store.setCursor(wallet, baseline);
+  return baseline;
+}
+
 // Scan every watched wallet once, reconcile everything new, persist.
 // Returns a summary { checked, applied, unmatched, duplicates, errors }.
 // When an `attestation` service is supplied, invoices with newly matched
@@ -89,7 +120,10 @@ async function scanWallets(store, { horizonUrl, logger = console, wallets, attes
 
   for (const wallet of wallets || store.listWallets()) {
     try {
-      const cursor = store.getCursor(wallet);
+      let cursor = store.getCursor(wallet);
+      if (cursor === 'now') {
+        cursor = await ensureWalletBaseline(store, { horizonUrl, wallet });
+      }
       const page = await fetchWalletPayments(horizonUrl, wallet, cursor);
       const records = page._embedded?.records || [];
       const payments = records
@@ -171,4 +205,11 @@ function isValidPublicKey(key) {
   return typeof key === 'string' && StrKey.isValidEd25519PublicKey(key);
 }
 
-module.exports = { normalizeHorizonPayment, fetchWalletPayments, scanWallets, isValidPublicKey };
+module.exports = {
+  normalizeHorizonPayment,
+  fetchWalletPayments,
+  fetchLatestPagingToken,
+  ensureWalletBaseline,
+  scanWallets,
+  isValidPublicKey,
+};

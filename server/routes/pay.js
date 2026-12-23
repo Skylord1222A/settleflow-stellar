@@ -2,7 +2,7 @@
 // Buyer payment routes: private pay view, Freighter prepare/submit, and
 // Base Sepolia CCTP V2 prepare/process.
 
-const { scanWallets } = require('../horizon');
+const { scanWallets, ensureWalletBaseline } = require('../horizon');
 const { preparePayment, submitSignedPayment } = require('../freighter');
 const { tokensMatch } = require('../intent');
 const { normalizeBurnTxHash } = require('../crosschain');
@@ -82,6 +82,10 @@ async function handle(req, res, url, parts, ctx) {
         invoice,
         xdr: body.xdr,
         horizonUrl: config.HORIZON_URL,
+        beforeSubmit: () => ensureWalletBaseline(store, {
+          horizonUrl: config.HORIZON_URL,
+          wallet: invoice.receivingWallet,
+        }),
       });
       await scanWallets(store, {
         horizonUrl: config.HORIZON_URL,

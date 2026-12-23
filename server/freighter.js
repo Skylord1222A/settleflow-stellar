@@ -353,8 +353,9 @@ async function waitForHorizonTx(horizonUrl, hash, { timeoutMs = 30000, intervalM
   }
 }
 
-async function submitSignedPayment({ invoice, xdr, horizonUrl }) {
+async function submitSignedPayment({ invoice, xdr, horizonUrl, beforeSubmit }) {
   const tx = validateSignedTx(xdr, invoice);
+  if (beforeSubmit) await beforeSubmit();
   const submitted = await submitHorizonTx(horizonUrl, tx.toXDR());
   const hash = submitted.hash || Buffer.from(tx.hash()).toString('hex');
   const record = await waitForHorizonTx(horizonUrl, hash);

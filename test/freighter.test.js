@@ -549,6 +549,68 @@ test('api freighter: submit reconciles the invoice to PAID immediately after tes
   assert.equal(serverStore.getInvoiceByMemo(memoCode).status, 'PAID');
 });
 
+test('api freighter: submit detects the first payment after confirm when the wallet cursor was "now"', async () => {
+  const previousCursor = serverStore.data.cursors[WALLET_B];
+  try {
+    serverStore.setCursor(WALLET_B, 'now');
+    const created = await postJson('/api/invoices', {
+      customer: 'Freighter Baseline Co', amount: '10.00', asset: 'USDC',
+      dueDate: '2027-01-15', receivingWallet: WALLET_B,
+    });
+    assert.equal(created.status, 201);
+    const { memoCode, privateToken } = created.json.invoice;
+    const hash = 'cafebabe1234567890';
+    const signedXdr = makeSignedTx({
+      invoice: fixtureInvoice({ memoCode, receivingWallet: WALLET_B }),
+    });
+    const oldRecord = {
+      type: 'payment', id: 'op-old', paging_token: '50', transaction_hash: 'old-hash',
+      from: PAYER, to: WALLET_B, amount: '10.0',
+      asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: USDC_ISSUER,
+      created_at: '2026-12-22T00:00:00Z', transaction: { memo: 'SF-OLDOLD' },
+    };
+    const newRecord = {
+      type: 'payment', id: 'op-new', paging_token: '60', transaction_hash: hash,
+      from: PAYER, to: WALLET_B, amount: '10.0',
+      asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: USDC_ISSUER,
+      created_at: '2026-12-23T00:00:00Z', transaction: { memo: memoCode },
+    };
+    const { result, calls } = await withOutboundMock(({ url, opts }) => {
+      if (url.endsWith('/transactions') && opts.method === 'POST') return jsonResponse({ hash });
+      if (url.endsWith(`/transactions/${hash}`)) return jsonResponse({ hash, successful: true, ledger: 78 });
+      if (url.includes(`/accounts/${WALLET_B}/payments`)) {
+        const u = new URL(url);
+        if (u.searchParams.get('order') === 'desc') {
+          return jsonResponse({ _embedded: { records: [oldRecord] } });
+        }
+        if (u.searchParams.get('cursor') === '50') {
+          return jsonResponse({ _embedded: { records: [newRecord] } });
+        }
+        throw new Error(`unexpected payments cursor ${u.searchParams.get('cursor')}`);
+      }
+      throw new Error(`unexpected Horizon call ${url}`);
+    }, () => postJson(`/api/pay/${memoCode}/submit?token=${privateToken}`,
+      { xdr: signedXdr }, { merchant: false }));
+    assert.equal(result.status, 200, JSON.stringify(result.json));
+    assert.equal(result.json.invoice.status, 'PAID');
+    assert.equal(result.json.invoice.receivedAmount, '10.0');
+    assert.equal(serverStore.getCursor(WALLET_B), '60');
+    assert.equal(serverStore.getInvoiceByMemo(memoCode).status, 'PAID');
+    assert.ok(calls.some((c) => {
+      if (!c.url.includes(`/accounts/${WALLET_B}/payments`)) return false;
+      const u = new URL(c.url);
+      return u.searchParams.get('order') === 'asc' && u.searchParams.get('cursor') === '50';
+    }));
+  } finally {
+    if (previousCursor === undefined) {
+      delete serverStore.data.cursors[WALLET_B];
+      serverStore.save();
+    } else {
+      serverStore.setCursor(WALLET_B, previousCursor);
+    }
+  }
+});
+
 test('api freighter: submit rejects a transaction that does not match the invoice without calling Horizon', async () => {
   const created = await postJson('/api/invoices', {
     customer: 'Freighter Mismatch Co', amount: '3.00', asset: 'XLM',
