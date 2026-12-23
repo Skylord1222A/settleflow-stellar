@@ -5,11 +5,12 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { paymentKeys, paymentsConflict } = require('./payment-identity');
 
 const EMPTY = {
   invoices: [], // see engine.js for shape
-  payments: [], // raw normalized payment records (dedup by txId)
-  unmatched: [], // payment txIds that matched no invoice
+  payments: [], // raw normalized payment records (dedup by operation id / paging token)
+  unmatched: [], // unmatched payment operation keys (legacy entries may be txIds)
   wallets: [], // merchant wallet public keys being watched
   cursors: {}, // wallet -> last Horizon paging cursor
 };
@@ -63,9 +64,9 @@ class Store {
 
   // --- payments ---
 
-  // Returns true if the txId was new (inserted), false if duplicate.
+  // Returns true if the payment operation was new (inserted), false if duplicate.
   addPayment(payment) {
-    if (this.data.payments.some((p) => p.txId === payment.txId)) return false;
+    if (this.data.payments.some((p) => paymentsConflict(p, payment))) return false;
     this.data.payments.push({ ...payment });
     return true;
   }
@@ -76,16 +77,33 @@ class Store {
 
   // --- unmatched ---
 
-  markUnmatched(txId) {
-    if (!this.data.unmatched.includes(txId)) this.data.unmatched.push(txId);
+  markUnmatched(entry) {
+    if (!this.data.unmatched.includes(entry)) this.data.unmatched.push(entry);
   }
 
-  clearUnmatched(txId) {
-    this.data.unmatched = this.data.unmatched.filter((t) => t !== txId);
+  clearUnmatched(entry) {
+    this.data.unmatched = this.data.unmatched.filter((t) => t !== entry);
+  }
+
+  listUnmatchedMarkers() {
+    return this.data.unmatched;
   }
 
   listUnmatchedTxIds() {
-    return this.data.unmatched;
+    const out = [];
+    const seen = new Set();
+    for (const entry of this.data.unmatched) {
+      let txId = entry;
+      if (String(entry).startsWith('op:')) {
+        const payment = this.data.payments.find((p) => paymentKeys(p).includes(entry));
+        if (payment) txId = payment.txId;
+      }
+      if (!seen.has(txId)) {
+        seen.add(txId);
+        out.push(txId);
+      }
+    }
+    return out;
   }
 
   // --- wallets ---

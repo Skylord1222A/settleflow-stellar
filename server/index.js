@@ -17,9 +17,20 @@ const { toStroops, fromStroops } = require('./money');
 const { loadOrCreateSecret, buildIntent, signIntent, tokensMatch } = require('./intent');
 const { processCrosschainBurn, normalizeBurnTxHash } = require('./crosschain');
 const { seedIfEmpty } = require('./seed');
+const { paymentKeys, hasOperationIdentity } = require('./payment-identity');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const STORE_PATH = path.resolve(__dirname, '..', config.DATA_DIR, config.STORE_FILE);
+function isUnmatchedPayment(payment, markers) {
+  if (paymentKeys(payment).some((k) => markers.has(k))) return true;
+  return !hasOperationIdentity(payment) && markers.has(payment.txId);
+}
+
+function unmatchedPaymentsFor(all, unmatched) {
+  const keys = new Set(unmatched.flatMap((p) => paymentKeys(p)));
+  return all.filter((p) => paymentKeys(p).some((k) => keys.has(k)));
+}
+
 const MAX_BODY_BYTES = 1e6;
 
 const store = new Store(STORE_PATH);
@@ -271,8 +282,8 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/unmatched') {
-    const ids = new Set(store.listUnmatchedTxIds());
-    return sendJson(res, 200, { unmatched: store.listPayments().filter((p) => ids.has(p.txId)) });
+    const markers = new Set(store.listUnmatchedMarkers());
+    return sendJson(res, 200, { unmatched: store.listPayments().filter((p) => isUnmatchedPayment(p, markers)) });
   }
 
   // CCTP V2 cross-chain settlement: fetch the Circle sandbox attestation for
@@ -308,9 +319,7 @@ async function handleApi(req, res, url) {
     // Full deterministic recompute from all known payments.
     const all = store.listPayments();
     const { invoices, unmatched } = reconcileAll(store.listInvoices(), all);
-    const unmatchedIds = new Set(unmatched.map((p) => p.txId));
-    const unmatchedPayments = all.filter((p) => unmatchedIds.has(p.txId));
-    return sendJson(res, 200, buildReport(invoices, unmatchedPayments));
+    return sendJson(res, 200, buildReport(invoices, unmatchedPaymentsFor(all, unmatched)));
   }
 
   if (req.method === 'GET' && url.pathname === '/api/report.csv') {
@@ -346,8 +355,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/report.html') {
       const all = store.listPayments();
       const { invoices, unmatched } = reconcileAll(store.listInvoices(), all);
-      const unmatchedIds = new Set(unmatched.map((p) => p.txId));
-      const report = buildReport(invoices, all.filter((p) => unmatchedIds.has(p.txId)));
+      const report = buildReport(invoices, unmatchedPaymentsFor(all, unmatched));
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end(buildHtml(report));
     }

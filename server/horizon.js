@@ -1,12 +1,17 @@
 'use strict';
 // Horizon watcher. Polls the Stellar TESTNET Horizon server for payments
 // into each watched merchant wallet, normalizes them, and feeds them to the
-// matching engine. Idempotent: cursors + txId dedup mean re-polls are safe.
+// matching engine. Idempotent: cursors + operation id / paging token dedup
+// mean re-polls are safe, while distinct payment operations in one
+// transaction are counted separately.
 //
 // NOTE: read-only. We never build or submit transactions in this scaffold.
 
 const { StrKey } = require('@stellar/stellar-sdk');
 const { reconcile, applyReconciliation } = require('./engine');
+const {
+  operationKeys, hasOperationIdentity, paymentKeys,
+} = require('./payment-identity');
 
 // Horizon payment record -> normalized internal payment.
 // Pure function; tested with fixtures (no network).
@@ -40,7 +45,7 @@ function normalizeHorizonPayment(record) {
     else if (tx.memo && typeof tx.memo === 'object') memo = String(tx.memo.value ?? '');
   }
 
-  return {
+  const payment = {
     txId: record.transaction_hash,
     from,
     to,
@@ -50,6 +55,11 @@ function normalizeHorizonPayment(record) {
     ledgerCreatedAt: record.created_at || null,
     pagingToken: record.paging_token,
   };
+  const operationId = record.id ?? record.operation_id;
+  if (operationId !== undefined && operationId !== null && String(operationId) !== '') {
+    payment.operationId = String(operationId);
+  }
+  return payment;
 }
 
 // Fetch one page of payments for a wallet from Horizon.
@@ -85,15 +95,34 @@ async function scanWallets(store, { horizonUrl, logger = console } = {}) {
       summary.checked += payments.length;
 
       // Skip anything already persisted (matched or unmatched), so re-polls
-      // and duplicate records in one page are counted once.
-      const knownTxIds = new Set(store.listPayments().map((p) => p.txId));
+      // and duplicate operations in one page are counted once. Identity is
+      // operation id / paging token; txId is only a legacy fallback.
+      const knownKeys = new Set();
+      const seenTxIds = new Set();
+      const legacyTxIds = new Set();
+      for (const p of store.listPayments()) {
+        for (const k of paymentKeys(p)) knownKeys.add(k);
+        if (p.txId !== undefined && p.txId !== null) seenTxIds.add(String(p.txId));
+        if (!hasOperationIdentity(p) && p.txId !== undefined && p.txId !== null) {
+          legacyTxIds.add(String(p.txId));
+        }
+      }
       const fresh = [];
       for (const p of payments) {
-        if (knownTxIds.has(p.txId)) {
+        const opKeys = operationKeys(p);
+        const txId = p.txId === undefined || p.txId === null ? '' : String(p.txId);
+        const duplicate = opKeys.length > 0
+          ? opKeys.some((k) => knownKeys.has(k)) || legacyTxIds.has(txId)
+          : seenTxIds.has(txId);
+        if (duplicate) {
           summary.duplicates++;
           continue;
         }
-        knownTxIds.add(p.txId);
+        for (const k of paymentKeys(p)) knownKeys.add(k);
+        if (txId) {
+          seenTxIds.add(txId);
+          if (!hasOperationIdentity(p)) legacyTxIds.add(txId);
+        }
         fresh.push(p);
       }
 

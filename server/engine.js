@@ -10,8 +10,11 @@
 //   2. payment.memo === invoice.memoCode          (the SF-XXXXXX code)
 //   3. payment.asset matches the invoice asset    (USDC with exact issuer, or native XLM)
 //
-// Duplicate transactions (same txId) are counted exactly once, regardless
-// of how many times the watcher re-observes them (idempotent ingestion).
+// Duplicate payment operations (same operation id / paging token) are counted
+// exactly once, regardless of how many times the watcher re-observes them
+// (idempotent ingestion). Distinct operations inside one transaction are
+// separate payments; legacy records without operation identity fall back to
+// txId dedup.
 //
 // Partial payments from different payers accumulate toward the invoice total.
 //
@@ -19,6 +22,9 @@
 // UNMATCHED for payments that match no invoice.
 
 const { toStroops, fromStroops, compareAmounts } = require('./money');
+const {
+  operationKeys, hasOperationIdentity, paymentKeys, paymentKey,
+} = require('./payment-identity');
 
 const STATUSES = ['UNPAID', 'PARTIAL', 'PAID', 'OVERPAID'];
 
@@ -81,7 +87,8 @@ function generateMemoCode(existingCodes) {
 // Core reconciliation. Takes:
 //   invoices: array of invoice records (may carry previously matched payments)
 //   newPayments: array of normalized payment records:
-//     { txId, from, to, amount (decimal string), asset, memo, ledgerCreatedAt }
+//     { txId, operationId?, pagingToken?, from, to, amount (decimal string),
+//       asset, memo, ledgerCreatedAt }
 // Returns:
 //   { invoices: updated invoice list with recomputed status/received,
 //     applied: payments newly attached to an invoice,
@@ -89,11 +96,21 @@ function generateMemoCode(existingCodes) {
 // Pure: does not mutate the inputs; returns fresh objects.
 // ---------------------------------------------------------------------------
 function reconcile(invoices, newPayments) {
-  // Index existing matched txIds per invoice and globally, so duplicates
-  // (re-observed transactions) are never counted twice.
+  // Index operation identity and txIds per invoice and globally, so
+  // duplicate observations are never counted twice while distinct operations
+  // sharing a transaction hash are still all counted.
+  const seenKeys = new Set();
   const seenTxIds = new Set();
+  const legacyTxIds = new Set();
   const working = invoices.map((inv) => {
-    for (const p of inv.payments || []) seenTxIds.add(p.txId);
+    for (const p of inv.payments || []) {
+      for (const k of paymentKeys(p)) seenKeys.add(k);
+      if (p.txId !== undefined && p.txId !== null) {
+        const txId = String(p.txId);
+        seenTxIds.add(txId);
+        if (!hasOperationIdentity(p)) legacyTxIds.add(txId);
+      }
+    }
     return { ...inv, payments: [...(inv.payments || [])] };
   });
 
@@ -102,9 +119,19 @@ function reconcile(invoices, newPayments) {
   const duplicates = [];
 
   for (const payment of newPayments) {
-    if (seenTxIds.has(payment.txId)) {
+    const opKeys = operationKeys(payment);
+    const txId = payment.txId === undefined || payment.txId === null ? '' : String(payment.txId);
+    const duplicate = opKeys.length > 0
+      ? opKeys.some((k) => seenKeys.has(k)) || legacyTxIds.has(txId)
+      : seenTxIds.has(txId);
+    if (duplicate) {
       duplicates.push(payment);
-      continue; // duplicate tx - counted once, skipped forever after
+      continue; // duplicate operation - counted once, skipped forever after
+    }
+    for (const k of paymentKeys(payment)) seenKeys.add(k);
+    if (txId) {
+      seenTxIds.add(txId);
+      if (!hasOperationIdentity(payment)) legacyTxIds.add(txId);
     }
 
     // Find the invoice this payment belongs to.
@@ -117,18 +144,25 @@ function reconcile(invoices, newPayments) {
     }
 
     if (target) {
-      seenTxIds.add(payment.txId);
-      target.payments.push({
+      const recorded = {
         txId: payment.txId,
         from: payment.from,
         amount: payment.amount,
         asset: payment.asset,
         memo: payment.memo,
         ledgerCreatedAt: payment.ledgerCreatedAt || null,
-      });
+      };
+      const operationId = payment.operationId ?? payment.operation_id;
+      if (operationId !== undefined && operationId !== null && String(operationId) !== '') {
+        recorded.operationId = String(operationId);
+      }
+      const pagingToken = payment.pagingToken ?? payment.paging_token;
+      if (pagingToken !== undefined && pagingToken !== null && String(pagingToken) !== '') {
+        recorded.pagingToken = String(pagingToken);
+      }
+      target.payments.push(recorded);
       applied.push(payment);
     } else {
-      seenTxIds.add(payment.txId);
       unmatched.push(payment);
     }
   }
@@ -156,7 +190,7 @@ function applyReconciliation(store, outcome) {
   for (const p of outcome.applied) store.addPayment(p);
   for (const p of outcome.unmatched) {
     store.addPayment(p);
-    store.markUnmatched(p.txId);
+    store.markUnmatched(paymentKey(p));
   }
   store.save();
   return outcome;

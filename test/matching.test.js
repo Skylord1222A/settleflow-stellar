@@ -54,7 +54,6 @@ function payment(overrides = {}) {
     asset: USDC,
     memo: 'SF-ABC234',
     ledgerCreatedAt: '2026-12-02T00:00:00Z',
-    pagingToken: '1',
     ...overrides,
   };
 }

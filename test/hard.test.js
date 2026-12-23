@@ -63,7 +63,6 @@ function makePayment(overrides = {}) {
     asset: USDC,
     memo: 'SF-ABC234',
     ledgerCreatedAt: '2026-12-02T00:00:00Z',
-    pagingToken: '1',
     ...overrides,
   };
 }
@@ -279,28 +278,28 @@ test('reports x10: totals/CSV consistent; escaping; mobile viewport', () => {
 // ---------------------------------------------------------------------------
 // 4. Horizon scan idempotency (mocked fetch, no network).
 
-test('horizon scan: duplicate unmatched/match records, non-payment cursor advance', async () => {
+test('horizon scan: two payment operations in one tx both count, replay ignored', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'settleflow-hard-scan-'));
   const originalFetch = global.fetch;
   try {
     const store = new Store(path.join(tmp, 'store.json'));
     const inv = createInvoice(store, {
-      customer: 'Scan Co', amount: '100', asset: 'USDC',
+      customer: 'Scan Co', amount: '200', asset: 'USDC',
       dueDate: '2026-12-31', receivingWallet: WALLET_A,
     }, { usdcIssuer: USDC_ISSUER });
 
-    const rec = (txId, memo, paging) => ({
-      type: 'payment', from: 'GPAYER', to: WALLET_A, amount: '100.0000000',
+    const rec = (txId, memo, paging, amount = '100') => ({
+      id: `op-${paging}`,
+      type: 'payment', from: 'GPAYER', to: WALLET_A, amount: `${amount}.0000000`,
       asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: USDC_ISSUER,
       transaction_hash: txId, created_at: '2026-12-05T12:00:00Z', paging_token: String(paging),
       transaction: { memo },
     });
     const records = [
-      rec('tx-scan-match', inv.memoCode, 1),
-      rec('tx-scan-match', inv.memoCode, 2),
-      rec('tx-scan-bad', 'SF-WRONG9', 3),
-      rec('tx-scan-bad', 'SF-WRONG9', 4),
-      { type: 'create_account', paging_token: '5' },
+      rec('tx-scan-multi', inv.memoCode, 1),
+      rec('tx-scan-multi', inv.memoCode, 2),
+      rec('tx-scan-multi', 'SF-WRONG9', 3, '5'),
+      { type: 'create_account', paging_token: '4' },
     ];
     let fetchCalls = 0;
     global.fetch = async () => {
@@ -310,22 +309,26 @@ test('horizon scan: duplicate unmatched/match records, non-payment cursor advanc
 
     const s1 = await scanWallets(store, { horizonUrl: 'https://example.invalid', logger: null });
     assert.equal(fetchCalls, 1);
-    assert.equal(s1.applied, 1);
+    assert.equal(s1.applied, 2);
     assert.equal(s1.unmatched, 1);
-    assert.equal(s1.duplicates, 2);
-    assert.equal(store.getCursor(WALLET_A), '5');
-    assert.equal(store.listPayments().length, 2);
-    assert.equal(store.listUnmatchedTxIds().length, 1);
-    assert.equal(store.getInvoiceByMemo(inv.memoCode).status, 'PAID');
+    assert.equal(s1.duplicates, 0);
+    assert.equal(store.getCursor(WALLET_A), '4');
+    assert.equal(store.listPayments().length, 3);
+    assert.deepEqual(store.listUnmatchedTxIds(), ['tx-scan-multi']);
+    const paid = store.getInvoiceByMemo(inv.memoCode);
+    assert.equal(paid.status, 'PAID');
+    assert.equal(paid.receivedAmount, '200.0');
+    assert.equal(paid.payments.length, 2);
 
     const s2 = await scanWallets(store, { horizonUrl: 'https://example.invalid', logger: null });
     assert.equal(fetchCalls, 2);
     assert.equal(s2.applied, 0);
     assert.equal(s2.unmatched, 0);
-    assert.equal(s2.duplicates, 4);
-    assert.equal(store.listPayments().length, 2);
-    assert.equal(store.listUnmatchedTxIds().length, 1);
-    assert.equal(store.getCursor(WALLET_A), '5');
+    assert.equal(s2.duplicates, 3);
+    assert.equal(store.listPayments().length, 3);
+    assert.deepEqual(store.listUnmatchedTxIds(), ['tx-scan-multi']);
+    assert.equal(store.getCursor(WALLET_A), '4');
+    assert.equal(store.getInvoiceByMemo(inv.memoCode).receivedAmount, '200.0');
   } finally {
     global.fetch = originalFetch;
     fs.rmSync(tmp, { recursive: true, force: true });
