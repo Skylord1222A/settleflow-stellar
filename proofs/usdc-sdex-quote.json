@@ -1,0 +1,49 @@
+{
+  "runAt": "2026-12-23T00:37:05.809Z",
+  "network": "TESTNET",
+  "horizon": "https://horizon-testnet.stellar.org",
+  "usdcIssuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "trustlines": {
+    "MERCHANT1": {
+      "wallet": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "httpStatus": 200,
+      "xlmBalance": "10025.8228571",
+      "usdcTrustline": true,
+      "usdcBalance": "0.0000000"
+    },
+    "MERCHANT2": {
+      "wallet": "GB2PEOPZIZZTFATI3ZVRGFN43ENHHTQ7ABJFEIR2EHMYKWOYR4FZBCDR",
+      "httpStatus": 200,
+      "xlmBalance": "10009.9999901",
+      "usdcTrustline": true,
+      "usdcBalance": "0.0000000"
+    },
+    "PAYER1": {
+      "wallet": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+      "httpStatus": 200,
+      "xlmBalance": "9970.9999301",
+      "usdcTrustline": true,
+      "usdcBalance": "0.0000000"
+    },
+    "PAYER2": {
+      "wallet": "GAJ3QIHBR23SYETPNAKZYU5J7DOT6J5FTRMUNEFFBI4NT5NDBF7QPIKW",
+      "httpStatus": 200,
+      "xlmBalance": "9985.9999499",
+      "usdcTrustline": true,
+      "usdcBalance": "0.0000000"
+    }
+  },
+  "quote": {
+    "httpStatus": 200,
+    "url": "https://horizon-testnet.stellar.org/paths/strict-receive?source_account=PAYER1_PUBLIC&destination_asset_type=credit_alphanum4&destination_asset_code=USDC&destination_asset_issuer=GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5&destination_amount=20",
+    "recordCount": 1,
+    "records": [
+      {
+        "source_asset_type": "native",
+        "source_amount": "9.4416590",
+        "destination_amount": "20.0000000",
+        "path": []
+      }
+    ]
+  }
+}

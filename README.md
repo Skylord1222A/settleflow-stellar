@@ -28,39 +28,52 @@ rules and an on-chain attestation log.
 
 | Proof | Result | Label | Evidence |
 |---|---|---|---|
-| Live payment matching through the real Horizon watcher | **7/7 passed** | **Stellar TESTNET**, asset **XLM (native)** — labelled XLM, not USDC | `proofs/proof-cases.json` |
-| Live USDC payments (exact `PAID`, partial `PARTIAL`, wrong memo `UNMATCHED`) | **0 run — faucet blocked**: Circle faucet returned `RECAPTCHA_ERROR` ("ReCaptcha verification failed"); **no USDC tx hashes exist** | Stellar TESTNET; USDC trustlines to issuer `GBBD47…FLA5` are live, USDC balance `0.0000000` | `proofs/circle-faucet-attempt.json`, `proofs/wallet-setup.json` |
+| **Live USDC acquisition** (testnet SDEX self-swap, XLM → 20 USDC, `pathPaymentStrictReceive`, path `[]`) | **SUCCESS** — quote `9.4416590 XLM → 20 USDC`, sendMax `9.9137420`, spent **`9.4420166` XLM** (incl. fee), USDC **`0.0000000 → 20.0000000`** — tx `d2f673a355e514c08cfdba0586327c14540d80ffdf37609d7e67423c11840828` | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `proofs/usdc-sdex-acquire.json`, `proofs/usdc-sdex-quote.json` |
+| **Live USDC payment matching** through the real Horizon watcher — exact → `PAID`, partial → `PARTIAL`, wrong memo → `UNMATCHED` | **3/3 passed** (2026-12-23) — txs `41de525aa329d18aa405f99f4e77235c31e2d55d2eb0b34f53c6277fd506a3da`, `3750d40bab2de9d6ddbf3d36c9fb35ca55f2faf1f822c5d3bc9ea126e9357fe8`, `72c846be3084c0f8aac0b86b936c10a78c404281e43302537e59b4320f849dfa` | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `proofs/usdc-proof-cases.json` |
+| Live XLM payment matching through the real Horizon watcher | **7/7 passed** | **Stellar TESTNET**, asset **XLM (native)** — labelled XLM, not USDC | `proofs/proof-cases.json` |
 | Soroban on-chain attestation read-back (`SF-KTBXNV`) | **11/11 MATCH** | **Soroban TESTNET** | `proofs/onchain-registry.json` |
-| Seeded demo invoices | **8 invoices** (10 payments, 2 unmatched) | TESTNET proof state | `seed/demo-store.json` |
+| Seeded demo invoices | **8 invoices** (10 payments, 2 unmatched) — seeded proof state, not live | TESTNET proof state | `seed/demo-store.json` |
 | Automated tests — full suite | **341/341 passed, exit 0** | offline, no network | `npm test` |
 | Hard suite stress (309 hard tests: 9 + 100 + 200) | **x50 consecutive runs, all 50 exit 0, 0 failures** | offline | `test/hard*.test.js` |
 
-**Honest USDC line:** no live USDC transaction was ever submitted, so there
-are **no live USDC hashes to report**. The live hashes below are **XLM
-(testnet)** and are labelled as such — never relabelled as USDC. USDC +
-exact-issuer matching is proven by **offline unit tests only**. The 2026-12-23
-Circle faucet attempt discovered the real GraphQL API
-(`https://faucet.circle.com/api/graphql`, `RequestToken` with `blockchain=XLM`,
-`token=USDC`; Stellar Testnet is supported and USDC is listed), but it was
-rejected server-side by Google reCAPTCHA (`RECAPTCHA_ERROR`). Exact response
-is recorded verbatim in `proofs/circle-faucet-attempt.json`.
+**Honest USDC line:** the Circle testnet faucet is gated by Google reCAPTCHA
+(`RECAPTCHA_ERROR` — exact response in `proofs/circle-faucet-attempt.json`),
+so the 20 testnet USDC used for the live proofs were acquired on the
+**testnet SDEX** (XLM/USDC orderbook, issuer `GBBD47…FLA5`) with a
+`pathPaymentStrictReceive` self-swap on 2026-12-23: quote `9.4416590 XLM →
+20 USDC` (direct path, no intermediaries), sendMax `9.9137420` (quote × 1.05
+rounded up), actual spend **`9.4420166 XLM`** including the fee, USDC balance
+**`0.0000000 → 20.0000000`** — tx
+`d2f673a355e514c08cfdba0586327c14540d80ffdf37609d7e67423c11840828`. The USDC
+used is a **test token on Stellar testnet only** — no mainnet, no real funds,
+no value. The three live USDC cases (exact `PAID`, partial `PARTIAL`, wrong
+memo `UNMATCHED`) each spent a small amount (3.7 USDC total, well under the 20
+acquired) and were ingested through the real Horizon watcher and asserted
+against the matching engine. The XLM proofs below remain labelled XLM.
 
-## Real examples — live Stellar testnet transactions (asset: XLM)
+## Real examples — live Stellar testnet transactions
 
 Every row is a real submitted Stellar **testnet** transaction, ingested by the
 real Horizon watcher (`scanWallets`) and asserted against the matching engine.
-Full machine-readable record: `proofs/proof-cases.json`.
+USDC rows are labelled **testnet USDC (test token, acquired via testnet SDEX
+after Circle faucet reCAPTCHA failure)**; XLM rows are labelled XLM.
+Machine-readable records: `proofs/usdc-proof-cases.json`,
+`proofs/usdc-sdex-acquire.json` (USDC), `proofs/proof-cases.json` (XLM).
 
-| # | Real example (testnet, XLM) | Engine result | Tx hash(es) |
-|---|---|---|---|
-| 1 | Exact payment, correct memo (`SF-KTBXNV`, 5.0 XLM) | `PAID` (5.0 received, 1 payment) | `d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795` |
-| 2 | Partial ×2 from different payers, then completion (7/8 → 8/8) | `PARTIAL` 7/8 → `PAID` 8/8, 3 payments, 2 payers | `1673d9bdd3165aacd9b0287247304cb514120c9db5f74b633514a07321873cd3`, `49466b8ebd380a2d0867eede937beef0f8da291129c494fe4de9fc4cb6c447fe`, `ddd377e5eec4383e11403c840c424cd75b5531facae9577bdb6400295645e840` |
-| 3 | Under-payment (9.9999999 of 10.0) | `PARTIAL` | `8edb05ef49cd96c05e3fe802454d44e23c292b48b46ba822c4aaa543d0c71a1e` |
-| 4 | Over-payment (2.0000001 of 2.0) | `OVERPAID` | `a757cf4bc80f68672e87dc65cf40ba4f8ddeb1a7b5fc9a86939a662ce1eff209` |
-| 5 | Duplicate tx re-observed from Horizon (cursor rewind + re-scan) | counted once — state unchanged, 1 duplicate skipped | `26db38ef26c4c6be771baeddbac8838670a95a04268dd9e7597f80ea51a2237a` |
-| 6 | Wrong memo (right wallet + asset) | `UNMATCHED`, invoice stays `UNPAID` | `b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe` |
-| 7 | Multi-wallet: invoice-A memo paid to wallet B, then correct memo to B | A stays `UNPAID`, first tx `UNMATCHED`; B `PAID` | `76c5069dcb5f60c673fd3352c5cbf38bcd4d947fd263baa491df1a93d140939f`, `f6041ff8fc9c27737b13292a1dbd0bff5ee068ef8f924394fa7218c6bcb7bd58` |
-| 8 | Soroban attestation of `SF-KTBXNV` (register invoice, record payment, commit invoice + report hashes) | read back **11/11 MATCH** (invoice hash `e1ebad15…ffb3`, report hash `c5d761a2…7851`) | `264c1ef2c8dd67cdf9b3b84f6a44837ef858c2d59cfb5b2f36cbac3128e2dc66`, `c2fbbae0c3513f8aef1da3730cac963caadd52f3baf8f6cd618a57faaaa6807e`, `810ca33a4fd81deaccd72fea3c6b9b0363e763fab97532beef79791e5b3b7a42`, `9ca17a4e81566ea120cc07cf4f89b2b88d76d7ee6439a802d4916972fdda3f1b` |
+| # | Real example (testnet) | Asset | Engine result | Tx hash(es) |
+|---|---|---|---|---|
+| U-S | SDEX self-swap: PAYER1 XLM → 20 USDC (`pathPaymentStrictReceive`, path `[]`) | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | acquired 20 USDC for `9.4420166` XLM | `d2f673a355e514c08cfdba0586327c14540d80ffdf37609d7e67423c11840828` |
+| U1 | Exact payment, correct memo (2.0 of 2.0) | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `PAID` (2.0 USDC received, 1 payment) | `41de525aa329d18aa405f99f4e77235c31e2d55d2eb0b34f53c6277fd506a3da` |
+| U2 | Partial payment (1.2 of 3.0) | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `PARTIAL` | `3750d40bab2de9d6ddbf3d36c9fb35ca55f2faf1f822c5d3bc9ea126e9357fe8` |
+| U3 | Wrong memo (right wallet + asset) | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `UNMATCHED`, invoice stays `UNPAID` | `72c846be3084c0f8aac0b86b936c10a78c404281e43302537e59b4320f849dfa` |
+| 1 | Exact payment, correct memo (`SF-KTBXNV`, 5.0) | **XLM (native, testnet)** | `PAID` (5.0 received, 1 payment) | `d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795` |
+| 2 | Partial ×2 from different payers, then completion (7/8 → 8/8) | **XLM (native, testnet)** | `PARTIAL` 7/8 → `PAID` 8/8, 3 payments, 2 payers | `1673d9bdd3165aacd9b0287247304cb514120c9db5f74b633514a07321873cd3`, `49466b8ebd380a2d0867eede937beef0f8da291129c494fe4de9fc4cb6c447fe`, `ddd377e5eec4383e11403c840c424cd75b5531facae9577bdb6400295645e840` |
+| 3 | Under-payment (9.9999999 of 10.0) | **XLM (native, testnet)** | `PARTIAL` | `8edb05ef49cd96c05e3fe802454d44e23c292b48b46ba822c4aaa543d0c71a1e` |
+| 4 | Over-payment (2.0000001 of 2.0) | **XLM (native, testnet)** | `OVERPAID` | `a757cf4bc80f68672e87dc65cf40ba4f8ddeb1a7b5fc9a86939a662ce1eff209` |
+| 5 | Duplicate tx re-observed from Horizon (cursor rewind + re-scan) | **XLM (native, testnet)** | counted once — state unchanged, 1 duplicate skipped | `26db38ef26c4c6be771baeddbac8838670a95a04268dd9e7597f80ea51a2237a` |
+| 6 | Wrong memo (right wallet + asset) | **XLM (native, testnet)** | `UNMATCHED`, invoice stays `UNPAID` | `b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe` |
+| 7 | Multi-wallet: invoice-A memo paid to wallet B, then correct memo to B | **XLM (native, testnet)** | A stays `UNPAID`, first tx `UNMATCHED`; B `PAID` | `76c5069dcb5f60c673fd3352c5cbf38bcd4d947fd263baa491df1a93d140939f`, `f6041ff8fc9c27737b13292a1dbd0bff5ee068ef8f924394fa7218c6bcb7bd58` |
+| 8 | Soroban attestation of `SF-KTBXNV` (register invoice, record payment, commit invoice + report hashes) | **XLM (native, testnet) + Soroban testnet** | read back **11/11 MATCH** (invoice hash `e1ebad15…ffb3`, report hash `c5d761a2…7851`) | `264c1ef2c8dd67cdf9b3b84f6a44837ef858c2d59cfb5b2f36cbac3128e2dc66`, `c2fbbae0c3513f8aef1da3730cac963caadd52f3baf8f6cd618a57faaaa6807e`, `810ca33a4fd81deaccd72fea3c6b9b0363e763fab97532beef79791e5b3b7a42`, `9ca17a4e81566ea120cc07cf4f89b2b88d76d7ee6439a802d4916972fdda3f1b` |
 
 ## Who pays — pricing hypothesis ($19 / $49), zero users, zero revenue
 
@@ -149,8 +162,9 @@ target (`cargo`). The built wasm is committed at
 
 ### Stack
 
-- Node 24.11.0 on Render (`engines: >=20` for local development); zero web
-  framework (`http` + `@stellar/stellar-sdk` 17.5.0)
+- Node 24.11.0 on Render; `engines: >=22.12` for local development
+  (**Node 24 recommended**) — zero web framework
+  (`http` + `@stellar/stellar-sdk` 17.5.0)
 - Static dashboard served by the same Node server (`npm start`)
 - JSON file store at `data/store.json` (runtime state, git-ignored)
 - Soroban Rust contract in `contracts/settlement-registry` → deployed to
@@ -249,10 +263,28 @@ faucet attempts are on record:
   trustline to the exact issuer `GBBD47…FLA5` and **USDC balance
   `0.0000000`**.
 
-**No testnet USDC was obtained, so no live USDC payment was ever made and no
-USDC tx hash exists.** The live payment proofs above are **XLM** and are
-labelled XLM — never relabelled as USDC. USDC + exact-issuer matching is
-proven only by the offline unit tests, not by live transactions.
+**No testnet USDC was obtained from the faucet, so no faucet-sourced USDC
+payment was possible on 2026-12-19** — the live payment proofs above are
+**XLM** and are labelled XLM — never relabelled as USDC.
+
+**Follow-up, 2026-12-23 — live USDC proofs via testnet SDEX (separate from
+the XLM run above).** Because the faucet stayed reCAPTCHA-gated, 20 testnet
+USDC were acquired with a `pathPaymentStrictReceive` self-swap on the testnet
+SDEX XLM/USDC orderbook (quote `9.4416590 XLM → 20 USDC`, direct path,
+sendMax `9.9137420`, spent `9.4420166` XLM, tx
+`d2f673a355e514c08cfdba0586327c14540d80ffdf37609d7e67423c11840828`), then
+three small live USDC cases ran through the same Horizon watcher + matching
+engine (3.7 USDC total):
+
+| # | Case (testnet USDC, test token) | Result | Tx hash |
+|---|---|---|---|
+| U1 | Exact USDC payment, correct memo (2.0 of 2.0) | `PAID` (2.0 USDC received, 1 payment) | `41de525aa329d18aa405f99f4e77235c31e2d55d2eb0b34f53c6277fd506a3da` |
+| U2 | Partial USDC payment (1.2 of 3.0) | `PARTIAL` | `3750d40bab2de9d6ddbf3d36c9fb35ca55f2faf1f822c5d3bc9ea126e9357fe8` |
+| U3 | Wrong memo (right wallet + USDC) | `UNMATCHED`, invoice `UNPAID` | `72c846be3084c0f8aac0b86b936c10a78c404281e43302537e59b4320f849dfa` |
+
+Machine-readable: `proofs/usdc-sdex-quote.json`,
+`proofs/usdc-sdex-acquire.json`, `proofs/usdc-proof-cases.json`. The USDC is
+a test token on Stellar testnet only — no mainnet, no real funds, no value.
 
 ## Step 3 detail — Soroban `settlement-registry` on testnet (2026-12-19)
 
@@ -317,11 +349,14 @@ deploy run skipped re-uploading. Testnet only, zero users, zero revenue.
   Business $49/month — unvalidated.
 - **Deterministic, not AI.** "Intelligence" = exact rules: memo + asset +
   wallet. No model, no training data, no machine learning anywhere.
-- **USDC proofs are offline-only.** The Circle testnet faucet was unavailable
-  (2026-12-19: 404 endpoints) and later gated by reCAPTCHA (2026-12-23:
-  `RECAPTCHA_ERROR`), so no testnet USDC was obtained. The live payment proofs
-  and the on-chain attested invoice are in **XLM**. USDC trustlines exist on
-  all four wallets; USDC matching (exact issuer) is covered by unit tests only.
+- **USDC is a testnet test token, acquired on testnet SDEX.** The Circle
+  testnet faucet is reCAPTCHA-gated (`RECAPTCHA_ERROR`, recorded verbatim in
+  `proofs/circle-faucet-attempt.json`), so the 20 testnet USDC used for live
+  proofs were acquired via a `pathPaymentStrictReceive` self-swap on the
+  testnet SDEX XLM/USDC orderbook (issuer `GBBD47…FLA5`, spent `9.4420166`
+  XLM). Live USDC proofs now exist: exact `PAID`, partial `PARTIAL`, wrong
+  memo `UNMATCHED` (2026-12-23, `proofs/usdc-proof-cases.json`). Test token
+  only — no mainnet, no real funds, no value.
 - **On-chain registry is an attestation log, not custody.** The contract
   stores invoice records, payment attestations, and hash commitments; it never
   holds or moves funds. Attestations are submitted manually via
@@ -360,7 +395,9 @@ docs/screenshots/                dashboard, buyer page, pricing, report (PNG)
 render.yaml                      Render Blueprint (free plan, no card)
 test/             node:test suite (offline; 341 tests: 32 original + 9 + 100 + 200 new hard)
 proofs/           wallet-setup.json, proof-cases.json, circle-faucet-attempt.json,
+                  usdc-sdex-quote.json, usdc-sdex-acquire.json, usdc-proof-cases.json,
                   soroban-deploy.json, onchain-registry.json (public keys + tx hashes only)
+LICENSE           MIT (Copyright Adeniyi Adebayo)
 data/store.json   runtime state (git-ignored)
 ```
 
@@ -402,3 +439,7 @@ Free-tier honest notes:
    (today `npm run register` does it for one proof invoice).
 2. Stream (SSE) instead of 60s polling.
 3. Mainnet readiness review (real USDC issuer, fees, key management) — not started.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE). Copyright (c) 2026 **Adeniyi Adebayo**.

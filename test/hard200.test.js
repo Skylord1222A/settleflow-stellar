@@ -1961,7 +1961,10 @@ test('artifacts: every 64-hex hash mentioned in README exists in a proof file', 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   const hashes = new Set(readme.match(/\b[0-9a-f]{64}\b/g) || []);
   assert.ok(hashes.size >= 10, `expected several hashes, got ${hashes.size}`);
-  const proofText = ['onchain-registry.json', 'proof-cases.json', 'soroban-deploy.json', 'wallet-setup.json']
+  // Every committed public proof record counts (XLM cases, wallet setup,
+  // Soroban deploy/registry, Circle faucet attempt, SDEX quote/acquire, USDC cases).
+  const proofText = fs.readdirSync(path.join(ROOT, 'proofs'))
+    .filter((f) => f.endsWith('.json'))
     .map((f) => fs.readFileSync(path.join(ROOT, 'proofs', f), 'utf8'))
     .join('\n');
   for (const h of hashes) {

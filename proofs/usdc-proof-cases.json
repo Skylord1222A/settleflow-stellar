@@ -1,0 +1,51 @@
+{
+  "runAt": "2026-12-23T00:38:57.534Z",
+  "network": "TESTNET",
+  "horizon": "https://horizon-testnet.stellar.org",
+  "assetUsed": "USDC (test token, issuer GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5)",
+  "label": "testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)",
+  "acquisition": {
+    "method": "pathPaymentStrictReceive self-swap on testnet SDEX (XLM -> USDC)",
+    "txHash": "d2f673a355e514c08cfdba0586327c14540d80ffdf37609d7e67423c11840828",
+    "sendMax": "9.9137420",
+    "xlmSpent": "9.4420166",
+    "usdcBefore": "0.0000000",
+    "usdcAfter": "20.0000000"
+  },
+  "note": "Circle testnet faucet is gated by reCAPTCHA (RECAPTCHA_ERROR, see proofs/circle-faucet-attempt.json), so 20 testnet USDC were acquired via the testnet SDEX XLM/USDC orderbook. Test token on Stellar testnet only - no mainnet, no real funds, no value.",
+  "totalUsdcSpentByCases": "3.7",
+  "cases": [
+    {
+      "id": "U1",
+      "title": "exact USDC payment, correct memo -> PAID",
+      "expected": "PAID",
+      "ok": true,
+      "txHashes": [
+        "41de525aa329d18aa405f99f4e77235c31e2d55d2eb0b34f53c6277fd506a3da"
+      ],
+      "detail": "status=PAID received=2.0 USDC payments=1 asset=USDC:GBBD47…"
+    },
+    {
+      "id": "U2",
+      "title": "partial USDC payment (1.2 of 3.0) -> PARTIAL",
+      "expected": "PARTIAL (1.2 of 3.0)",
+      "ok": true,
+      "txHashes": [
+        "3750d40bab2de9d6ddbf3d36c9fb35ca55f2faf1f822c5d3bc9ea126e9357fe8"
+      ],
+      "detail": "status=PARTIAL received=1.2 of 3.0 USDC payments=1"
+    },
+    {
+      "id": "U3",
+      "title": "wrong memo (right wallet + USDC) -> UNMATCHED, invoice UNPAID",
+      "expected": "UNMATCHED / UNPAID",
+      "ok": true,
+      "txHashes": [
+        "72c846be3084c0f8aac0b86b936c10a78c404281e43302537e59b4320f849dfa"
+      ],
+      "detail": "status=UNPAID unmatchedTx=72c846be…"
+    }
+  ],
+  "passed": 3,
+  "failed": 0
+}

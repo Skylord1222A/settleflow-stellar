@@ -1437,7 +1437,7 @@ test('package: scripts, engines, main/type and stellar-sdk dependency match lock
   assert.equal(pkg.scripts.start, 'node server/index.js');
   assert.equal(pkg.scripts.test, 'node --test test/');
   for (const s of ['setup', 'proof', 'build:contract', 'deploy', 'register']) assert.ok(pkg.scripts[s], s);
-  assert.match(pkg.engines.node, />=20/);
+  assert.match(pkg.engines.node, />=22\.12/);
   assert.match(pkg.dependencies['@stellar/stellar-sdk'], /17\.5\.0/);
   assert.equal(lock.name, pkg.name);
   assert.equal(lock.packages[''].dependencies['@stellar/stellar-sdk'], pkg.dependencies['@stellar/stellar-sdk']);

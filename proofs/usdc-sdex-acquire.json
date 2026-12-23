@@ -1,0 +1,26 @@
+{
+  "runAt": "2026-12-23T00:37:43.264Z",
+  "network": "TESTNET",
+  "horizon": "https://horizon-testnet.stellar.org",
+  "usdcIssuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "label": "testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)",
+  "payer": "PAYER1",
+  "wallet": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+  "operation": "pathPaymentStrictReceive (self), sendAsset native XLM, destAsset USDC issuer GBBD47...FLA5, destAmount 20, path []",
+  "quote": {
+    "sourceAmount": "9.4416590",
+    "sourceAsset": "native XLM",
+    "destinationAmount": "20.0000000",
+    "destinationAsset": "USDC GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    "path": []
+  },
+  "sendMax": "9.9137420",
+  "txHash": "d2f673a355e514c08cfdba0586327c14540d80ffdf37609d7e67423c11840828",
+  "ledger": 6392434,
+  "xlmBefore": "9970.9999301",
+  "xlmAfter": "9961.5579135",
+  "xlmSpent": "9.4420166",
+  "usdcBefore": "0.0000000",
+  "usdcAfter": "20.0000000",
+  "usdcGained": "20.0000000"
+}

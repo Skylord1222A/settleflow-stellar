@@ -15,7 +15,7 @@
     "register": "node scripts/register-onchain.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.5.0"
