@@ -15,7 +15,7 @@ const { buildReport, buildCsv, buildHtml } = require('./report');
 const { buildPaymentInstructions, quoteXlmPath } = require('./agent');
 const { toStroops, fromStroops } = require('./money');
 const { loadOrCreateSecret, buildIntent, signIntent, tokensMatch } = require('./intent');
-const { processCrosschainBurn } = require('./crosschain');
+const { processCrosschainBurn, normalizeBurnTxHash } = require('./crosschain');
 const { seedIfEmpty } = require('./seed');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -213,12 +213,16 @@ async function handleApi(req, res, url) {
     let payment;
     try {
       let quote = null;
-      if (source !== invoice.asset.code) {
+      // Only quote when the conversion is supported and there is a remainder
+      // to pay; avoids a Horizon call for unsupported/settled invoices.
+      if (source === 'XLM' && invoice.asset.code === 'USDC') {
         const remaining = toStroops(invoice.amount) - toStroops(String(invoice.receivedAmount ?? '0'));
-        quote = await quoteXlmPath(config.HORIZON_URL, {
-          destinationAsset: invoice.asset,
-          destinationAmount: fromStroops(remaining),
-        });
+        if (remaining > 0n) {
+          quote = await quoteXlmPath(config.HORIZON_URL, {
+            destinationAsset: invoice.asset,
+            destinationAmount: fromStroops(remaining),
+          });
+        }
       }
       payment = buildPaymentInstructions(invoice, source, quote);
     } catch (err) {
@@ -278,6 +282,9 @@ async function handleApi(req, res, url) {
     const body = await readBody(req);
     if (!isPlainObject(body)) {
       return sendJson(res, 400, { error: 'request body must be a JSON object' });
+    }
+    if (!normalizeBurnTxHash(body.burnTxHash)) {
+      return sendJson(res, 400, { error: 'burnTxHash must be a 32-byte 0x-prefixed transaction hash' });
     }
     if (!config.CROSSCHAIN_RELAYER_SECRET) {
       return sendJson(res, 503, { error: 'cross-chain relayer not configured (CROSSCHAIN_RELAYER_SECRET)' });

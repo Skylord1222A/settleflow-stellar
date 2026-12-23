@@ -31,10 +31,12 @@ rules and an on-chain attestation log.
 | **Live USDC acquisition** (testnet SDEX self-swap, XLM → 20 USDC, `pathPaymentStrictReceive`, path `[]`) | **SUCCESS** — quote `9.4416590 XLM → 20 USDC`, sendMax `9.9137420`, spent **`9.4420166` XLM** (incl. fee), USDC **`0.0000000 → 20.0000000`** — tx `d2f673a355e514c08cfdba0586327c14540d80ffdf37609d7e67423c11840828` | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `proofs/usdc-sdex-acquire.json`, `proofs/usdc-sdex-quote.json` |
 | **Live USDC payment matching** — exact → `PAID`, partial → `PARTIAL`, wrong memo → `UNMATCHED` | **3/3 passed** (2026-12-23) — txs `41de525aa329d18aa405f99f4e77235c31e2d55d2eb0b34f53c6277fd506a3da`, `3750d40bab2de9d6ddbf3d36c9fb35ca55f2faf1f822c5d3bc9ea126e9357fe8`, `72c846be3084c0f8aac0b86b936c10a78c404281e43302537e59b4320f849dfa` | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `proofs/usdc-proof-cases.json` |
 | **Live volume run — 100 testnet USDC payments** (0.05–0.10 each; `PAID` 50 / `PARTIAL` 20 / `OVERPAID` 15 / `UNMATCHED` 15) | **100/100 passed** — spent **`7.6715741` USDC** (PAYER1 `36.3000000 → 28.6284259`); all 100 tx hashes in proof file | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `proofs/volume-run.json` |
+| **Live volume run 2 — 200 testnet USDC payments** (0.05–0.09 each; exact 80 / multi-wallet 20 / partial 40 / over 30 / wrong-memo 30) | **200/200 passed** (2026-12-23) — `PAID` 100 / `PARTIAL` 40 / `OVERPAID` 30 / `UNMATCHED` 30; **200 distinct txs**; spent **`14.1487061` USDC** (PAYER1 `28.5443243 → 14.3956182`); re-scan added 0 duplicate payments; e.g. exact tx `ca83d3d34d9891b0f7f38873fed63da50ef72a1ddbcdc8c078016302b3718db5`, wrong-memo tx `3c2c9558c93017ad25760a35235fab4834f0c92ec69fc30f2e31bc18036858ee`; all 200 tx hashes in proof file | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `proofs/volume2.json` |
 | **Simulated volume — 1000 engine cases** (exact 150 / partial 150 / over 150 / under 150 / wrong-memo 150 / duplicate 150 / multi-wallet 100) | **1000/1000 passed, 0 failures** | **simulated** (offline engine, seeded, no network) | `proofs/volume-run.json` |
 | **Any-asset path-convert — 10 live cases** (buyer holds **XLM only**; live Horizon strict-receive quote; `pathPaymentStrictReceive` with memo converts XLM → exact USDC on testnet SDEX) | **10/10 passed** — `PAID` 6 / `PARTIAL` 2 / `UNMATCHED` 2; spent `1.8650976` XLM, delivered `3.95` USDC; e.g. tx `990481f0e36ac98ef3a7d0b96147736cb1413bec1675e251fb69cfe29fde188f`; all 10 tx hashes in proof file | **testnet USDC (test token via SDEX)** delivered, paid from **XLM (native, testnet)** | `proofs/path-convert.json` |
 | **Agent auto-pay + private link — 10 live end-to-end cases** (private token → signed HMAC intent → demo agent verifies + pays → watcher reconciles) | **10/10 passed** — `PAID` 6 (5 USDC via XLM path, 1 XLM direct) / `PARTIAL` 2 / `UNMATCHED` 2; all 10 intent signatures verified; privacy enforced; spent `3.1637874` XLM; e.g. tx `860895ecf7778cfd974e7fe7340ba6316110632d74ffc9129e6631c0b47e3116`; all 10 tx hashes in proof file | **testnet USDC (test token via SDEX)** + **XLM (native, testnet)** | `proofs/agent-pay.json` |
 | **CCTP V2 cross-chain invoices — 3 live cases** (Base Sepolia USDC `depositForBurnWithHook` domain 27 → Circle `iris-api-sandbox` attestation → Stellar testnet `CctpForwarder.mint_and_forward`) | **3/3 passed** (2026-12-23) — exact → `PAID` (burn `0x81545612ad8112247573260ce65ed526992e58233986607d42c7239cc0779ac2`, mint `a3d6b73ebbd7dc49a054beee716fd0fa733c2bcd205fda8a951c63c7d8e53ea3`, 0.99987 USDC net after 130-unit fee); partial → `PARTIAL` (burn `0xd8ec4716c598a2a30da0aef09293fab48382b9817e4721fa0a67b1f90e06093b`, mint `c00efbe6cea86d63182f87dbcf785d8f05f258cb238ce4f1e86790fadcbcc4ea`, 0.499935 of 0.7); wrong memo → `UNMATCHED` (invoice `SF-SXJU25`, sent `SF-WRNG99`; burn `0x4966963adfe4b9589cbdd31e036b5a78c81885651016b793f4fa5531cafb34bf`, mint `5997e59acad7777ce505afd30008e83fa196a41b3acae248a460b1d70c7a3f83`); duplicate burn-hash processing was a no-op in all 3 cases | **Base Sepolia testnet USDC burned → Stellar testnet USDC minted (testnet only)** | `proofs/crosschain.json` |
+| **CCTP V2 cross-chain volume 2 — 20 live cases** (Base Sepolia USDC `depositForBurnWithHook` domain 27 → Circle `iris-api-sandbox` attestation → Stellar `CctpForwarder.mint_and_forward`; exact 8 / partial 4 / over 4 / wrong-memo 4) | **20/20 passed** (2026-12-23) — **`PAID` 8 / `PARTIAL` 4 / `OVERPAID` 4 / `UNMATCHED` 4**; **20 distinct Base burns + 20 distinct Stellar mints**; burned **`1,450,000` units = `1.450000` USDC** (fast fee 1.3 bps = 180 units total, net minted `1,449,820` units = `1.449820` USDC); wrong memos `SF-WRONGQ/R/S/T` stayed `UNMATCHED` (invoices `UNPAID`); duplicate re-processing no-op in all 20; e.g. exact case 0 burn `0xf595b181fd6d82facac113a773dd8c6cbe1e043373acedf02514300ea7442708` → mint `a795d3eedf865820d0caff11d307e616300990796b25b237e7517e65d59b7258`, wrong-memo case 16 burn `0x2a1982816b9b763e0ed58ac6accfd348e4e66c4e0cab8404842cca19d9a8579d` → mint `428ff32c2d5a95504e07e2d4fa8b5c4eafcc772f384e1905b21d9302c79e780f`; all 20 burn+mint hashes in proof file | **Base Sepolia testnet USDC burned → Stellar testnet USDC minted (testnet only)** | `proofs/crosschain2.json` |
 | **Live XLM payment matching** through the real Horizon watcher | **7/7 passed** | **Stellar TESTNET**, asset **XLM (native)** — labelled XLM, not USDC | `proofs/proof-cases.json` |
 | **Soroban on-chain attestation** read-back (`SF-KTBXNV`) | **11/11 MATCH** | **Soroban TESTNET** | `proofs/onchain-registry.json` |
 | **Seeded demo invoices** | **8 invoices** (10 payments, 2 unmatched) — seeded proof state, not live | TESTNET proof state | `seed/demo-store.json` |
@@ -44,7 +46,9 @@ rules and an on-chain attestation log.
 | `test/agent.test.js` — any-asset payment / agent link | **16/16 passed, exit 0** | offline, no network | `test/agent.test.js` |
 | `test/agentpay.test.js` — agent auto-pay / private link | **16/16 passed, exit 0** | offline, no network | `test/agentpay.test.js` |
 | `test/crosschain.test.js` — CCTP V2 cross-chain settlement | **17/17 passed, exit 0** | offline, no network | `test/crosschain.test.js` |
-| **Full suite — total** (`npm test`: original 32 + hard 9 + hard100 100 + hard200 200 + agent 16 + agentpay 16 + crosschain 17) | **390/390 passed, 0 failed, exit 0** | offline, no network | `npm test` |
+| `test/endpoints.test.js` — endpoint audit + regressions | **17/17 passed, exit 0** | offline, no network | `test/endpoints.test.js` |
+| `test/volume2.test.js` — Volume 2 planners + simulations | **4/4 passed, exit 0** | offline, no network | `test/volume2.test.js` |
+| **Full suite — total** (`npm test`: original 32 + hard 9 + hard100 100 + hard200 200 + agent 16 + agentpay 16 + crosschain 17 + endpoints 17 + volume2 4) | **411/411 passed, 0 failed, exit 0** | offline, no network | `npm test` |
 
 **Honest USDC line:** the Circle testnet faucet is gated by Google reCAPTCHA
 (`RECAPTCHA_ERROR` — exact response in `proofs/circle-faucet-attempt.json`),
@@ -74,6 +78,20 @@ bps (130/65/26 units) so the exact invoice was sized to the **net** minted
 amount (`0.99987`); the partial credited `0.499935` of `0.7`; the wrong memo
 (`SF-WRNG99` vs invoice `SF-SXJU25`) stayed `UNMATCHED`. Re-processing each
 burn hash was a no-op (exactly-once). Testnet only — no mainnet, no real funds.
+
+**CCTP V2 cross-chain volume 2 line:** 20 more live cases ran on 2026-12-23,
+burning `1.450000` Base Sepolia testnet USDC (balance `18.300000 → 16.850000`;
+ETH before `9997511764741087` wei, after `9983228189218328` wei, all 20 burn
+receipts `status=success`) and minting `1.449820` Stellar testnet USDC after
+fast fees (`180` units total). The reconciled mix was `PAID` 8, `PARTIAL` 4,
+`OVERPAID` 4, `UNMATCHED` 4; the 4 wrong-memo cases sent
+`SF-WRONGQ/R/S/T` and left their invoices `UNPAID`. Every burn hash was
+reprocessed as a duplicate no-op. Honest recovery note: the first runner hit
+its own assertion-field bug (`creditedAmount` vs `amount`) after mints for
+cases 0–3 had already landed; the runner was fixed and those four on-chain
+mints were recovered from Stellar (verified by exact message equality), while
+cases 4–19 were processed normally — **no burn was re-sent and no mint was
+re-executed**. Details in `proofs/crosschain2.json`.
 
 ## Real examples — live Stellar testnet transactions
 
@@ -262,13 +280,15 @@ target (`cargo`). The built wasm is committed at
 ### Tests
 
 ```bash
-npm test                                                                  # full suite: 390/390, offline
+npm test                                                                  # full suite: 411/411, offline
 node --test test/matching.test.js test/hard.test.js test/hard100.test.js \
   test/step2.test.js test/step3.test.js test/step4.test.js                # existing suite: 141/141
 node --test test/hard200.test.js                                          # 200 new hard tests: 200/200
 node --test test/agent.test.js                                            # 16 any-asset payment tests: 16/16
 node --test test/agentpay.test.js                                         # 16 agent auto-pay/private link tests: 16/16
 node --test test/crosschain.test.js                                       # 17 CCTP cross-chain tests: 17/17
+node --test test/endpoints.test.js                                        # 17 endpoint audit/regression tests: 17/17
+node --test test/volume2.test.js                                          # 4 Volume 2 planner/simulation tests: 4/4
 node --test test/hard.test.js test/hard100.test.js test/hard200.test.js   # hard suite: 309 tests
 ```
 
@@ -281,11 +301,31 @@ node --test test/hard.test.js test/hard100.test.js test/hard200.test.js   # hard
 | Any-asset payment tests (`test/agent.test.js`) | 16 | 16 | 0 | 0 |
 | Agent auto-pay / private link tests (`test/agentpay.test.js`) | 16 | 16 | 0 | 0 |
 | CCTP cross-chain tests (`test/crosschain.test.js`) | 17 | 17 | 0 | 0 |
-| Full suite (`npm test`) | 390 | 390 | 0 | 0 |
+| Endpoint audit/regression tests (`test/endpoints.test.js`) | 17 | 17 | 0 | 0 |
+| Volume 2 planner/simulation tests (`test/volume2.test.js`) | 4 | 4 | 0 | 0 |
+| Full suite (`npm test`) | 411 | 411 | 0 | 0 |
 | Hard suite (309 tests) × **50 consecutive runs** | 309 × 50 | 309 every run | 0 | 0 (all 50) |
 
 Coverage includes:
 
+- **17 endpoint audit/regression tests (`test/endpoints.test.js`):** every
+  static page and route (dashboard, pricing, assets, report, pay page and
+  pay-URL validation), health, unknown API paths/wrong methods, invoice
+  validation (malformed JSON, body too large 413, required fields, dates,
+  assets, wallets), invoice list/detail lookup, private buyer view gating,
+  agent-link regressions (unsupported and settled conversions never call
+  Horizon; partial XLM quote remainder; Horizon failure 502; missing token
+  403), wallets, scan summaries/errors, unmatched filtering, report
+  JSON/CSV/HTML shapes + escaping + privacy, crosschain input validation
+  before relayer config, and a VM-driven buyer pay-page regression proving
+  the private token is forwarded to `/api/agent`.
+- **4 Volume 2 planner/simulation tests (`test/volume2.test.js`):**
+  deterministic 200-payment plan (0.05–0.09 USDC each; `PAID` 100 /
+  `PARTIAL` 40 / `OVERPAID` 30 / `UNMATCHED` 30, total `14.1487061` USDC)
+  reconciled offline to the exact mix plus duplicate re-scan no-op;
+  deterministic 20-case CCTP plan (`1.450000` USDC burn, `PAID` 8 /
+  `PARTIAL` 4 / `OVERPAID` 4 / `UNMATCHED` 4), fast-fee bounds, unique wrong
+  memos and simulated net-minted reconciliation.
 - **17 CCTP cross-chain tests (`test/crosschain.test.js`):** CctpForwarder
   hook codec (24 zero magic, version 0, length, G strkey, trailing memo,
   corruption rejection), raw CCTP V2 message + BurnMessageV2 parser (header
@@ -525,17 +565,21 @@ public/           dashboard, buyer payment page, pricing, styles
 scripts/          Step 2: setup-wallets.js, run-proofs.js (live testnet proofs)
                   Step 3: deploy-contract.js, register-onchain.js, copy-wasm.js, lib/
                   agent-autopay.js (demo agent: fetch + verify signed intents, pay testnet)
-                  run-crosschain-proofs.js + lib/cctp-evm.js (CCTP Base Sepolia -> Stellar)
+                  run-volume2.js (200 live Stellar testnet USDC payments, mixed statuses)
+                  run-crosschain-proofs.js + run-crosschain-volume2.js + lib/cctp-evm.js
+                  (CCTP Base Sepolia -> Stellar testnet)
 contracts/settlement-registry/   Soroban Rust contract (deployed to testnet), Cargo.lock,
                                  settlement_registry.wasm (exact deployed artifact)
 seed/demo-store.json             public proof state loaded on hosted boot (DEMO_SEED=1), 8 invoices
 docs/screenshots/                dashboard, buyer page, pricing, report (PNG)
 render.yaml                      Render Blueprint (free plan, no card)
-test/             node:test suite (offline; 390 tests: 32 original + 9 + 100 + 200 new hard
-                  + 16 any-asset + 16 agent auto-pay/private link + 17 CCTP cross-chain)
+test/             node:test suite (offline; 411 tests: 32 original + 9 + 100 + 200 new hard
+                  + 16 any-asset + 16 agent auto-pay/private link + 17 CCTP cross-chain
+                  + 17 endpoint audit/regression + 4 Volume 2 planner/simulation)
 proofs/           wallet-setup.json, proof-cases.json, circle-faucet-attempt.json,
                   usdc-sdex-quote.json, usdc-sdex-acquire.json, usdc-proof-cases.json,
-                  volume-run.json, path-convert.json, agent-pay.json, crosschain.json,
+                  volume-run.json, volume2.json, path-convert.json, agent-pay.json,
+                  crosschain.json, crosschain2.json,
                   soroban-deploy.json, onchain-registry.json (public keys + tx hashes only)
 LICENSE           MIT (Copyright Adeniyi Adebayo)
 data/store.json   runtime state (git-ignored)

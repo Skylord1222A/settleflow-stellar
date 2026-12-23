@@ -101,7 +101,7 @@ async function load() {
     document.getElementById('memo-box').textContent = inv.memoCode;
     document.getElementById('status-line').textContent =
       `Status: ${inv.status} — received ${inv.receivedAmount} ${inv.asset.code} of ${inv.amount}`;
-    wireSourceChooser(inv.asset.code === 'XLM');
+    wireSourceChooser(inv.asset.code === 'XLM', token);
   } catch {
     document.getElementById('not-found').hidden = false;
   }
@@ -109,19 +109,20 @@ async function load() {
 // Any-asset payment: choose XLM or the invoice asset; XLM fetches a live
 // Horizon strict-receive quote (testnet SDEX) and shows pathPaymentStrictReceive
 // instructions via the agent invoice link (/api/agent/:memo?source=XLM).
-function wireSourceChooser(isXlmInvoice) {
+function wireSourceChooser(isXlmInvoice, token) {
   const select = document.getElementById('source-select');
   const xlmOption = select.querySelector('option[value="XLM"]');
   if (isXlmInvoice) { xlmOption.disabled = true; xlmOption.textContent = 'XLM (this is an XLM invoice - pay directly)'; }
-  select.addEventListener('change', () => loadInstructions(select.value));
+  select.addEventListener('change', () => loadInstructions(select.value, token));
 }
-async function loadInstructions(source) {
+async function loadInstructions(source, token) {
   const card = document.getElementById('convert-card');
   const err = document.getElementById('quote-error');
   card.hidden = true; err.hidden = true;
   if (!source) return;
   try {
-    const res = await fetch(`/api/agent/${encodeURIComponent(memoCode)}?source=${encodeURIComponent(source)}`);
+    const tokenParam = token ? `&token=${encodeURIComponent(token)}` : '';
+    const res = await fetch(`/api/agent/${encodeURIComponent(memoCode)}?source=${encodeURIComponent(source)}${tokenParam}`);
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || 'quote failed');
     const p = body.payment;
