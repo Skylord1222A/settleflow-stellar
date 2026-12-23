@@ -25,6 +25,15 @@
 
 use soroban_sdk::{contract, contracterror, contractimpl, contracttype, vec, Address, Env, String, Symbol, Vec};
 
+// Storage TTL policy: bump instance and persistent entries only when they fall
+// below 30 days, extending them to 90 days (~5s ledgers, well below the
+// network's max entry TTL).
+const DAY_IN_LEDGERS: u32 = 17_280;
+const INSTANCE_TTL_THRESHOLD: u32 = 30 * DAY_IN_LEDGERS;
+const INSTANCE_TTL_EXTEND_TO: u32 = 90 * DAY_IN_LEDGERS;
+const PERSISTENT_TTL_THRESHOLD: u32 = 30 * DAY_IN_LEDGERS;
+const PERSISTENT_TTL_EXTEND_TO: u32 = 90 * DAY_IN_LEDGERS;
+
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -53,6 +62,7 @@ pub enum Asset {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Invoice {
     pub memo_code: String,
+    /// Salted customer hash (plaintext customer names are never stored on-chain).
     pub customer: String,
     /// Merchant that owns this invoice (stored metadata, not an auth signer).
     pub merchant: Address,
@@ -102,6 +112,7 @@ impl SettlementRegistry {
         env.storage()
             .instance()
             .set(&Symbol::new(&env, "operator"), &operator);
+        extend_instance_ttl(&env);
     }
 
     /// Register an invoice. Requires the trusted operator's auth; the merchant
@@ -137,6 +148,19 @@ impl SettlementRegistry {
             received_stroops: 0,
         };
         env.storage().persistent().set(&key, &invoice);
+        extend_persistent_ttl(&env, &key);
+        extend_instance_ttl(&env);
+        env.events().publish(
+            (
+                Symbol::new(&env, "register_invoice"),
+                Symbol::new(&env, "invoice"),
+            ),
+            (
+                invoice.memo_code.clone(),
+                invoice.merchant.clone(),
+                invoice.amount_stroops,
+            ),
+        );
         Ok(invoice)
     }
 
@@ -186,12 +210,26 @@ impl SettlementRegistry {
         };
 
         invoice.payment_tx_ids.push_back(payment.tx_id);
-        invoice.payment_operation_ids.push_back(identity);
+        invoice.payment_operation_ids.push_back(identity.clone());
         invoice.received_stroops = invoice
             .received_stroops
             .checked_add(payment.amount_stroops)
             .ok_or(Error::InvalidAmount)?;
         env.storage().persistent().set(&key, &invoice);
+        extend_persistent_ttl(&env, &key);
+        extend_instance_ttl(&env);
+        env.events().publish(
+            (
+                Symbol::new(&env, "record_payment"),
+                Symbol::new(&env, "payment"),
+            ),
+            (
+                invoice.memo_code.clone(),
+                identity,
+                payment.amount_stroops,
+                invoice.received_stroops,
+            ),
+        );
         Ok(invoice)
     }
 
@@ -226,9 +264,17 @@ impl SettlementRegistry {
     ) -> Result<(), Error> {
         require_operator(&env, &operator)?;
         load_invoice(&env, &memo_code)?;
-        env.storage()
-            .persistent()
-            .set(&invoice_hash_key(&env, &memo_code), &invoice_hash);
+        let key = invoice_hash_key(&env, &memo_code);
+        env.storage().persistent().set(&key, &invoice_hash);
+        extend_persistent_ttl(&env, &key);
+        extend_instance_ttl(&env);
+        env.events().publish(
+            (
+                Symbol::new(&env, "record_invoice_hash"),
+                Symbol::new(&env, "hash_commit"),
+            ),
+            (memo_code.clone(), invoice_hash.clone()),
+        );
         Ok(())
     }
 
@@ -250,9 +296,17 @@ impl SettlementRegistry {
     ) -> Result<(), Error> {
         require_operator(&env, &operator)?;
         load_invoice(&env, &memo_code)?;
-        env.storage()
-            .persistent()
-            .set(&report_hash_key(&env, &memo_code), &report_hash);
+        let key = report_hash_key(&env, &memo_code);
+        env.storage().persistent().set(&key, &report_hash);
+        extend_persistent_ttl(&env, &key);
+        extend_instance_ttl(&env);
+        env.events().publish(
+            (
+                Symbol::new(&env, "record_report_hash"),
+                Symbol::new(&env, "hash_commit"),
+            ),
+            (memo_code.clone(), report_hash.clone()),
+        );
         Ok(())
     }
 
@@ -263,6 +317,18 @@ impl SettlementRegistry {
             .get(&report_hash_key(&env, &memo_code))
             .unwrap_or_else(|| String::from_str(&env, ""))
     }
+}
+
+fn extend_instance_ttl(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(INSTANCE_TTL_THRESHOLD, INSTANCE_TTL_EXTEND_TO);
+}
+
+fn extend_persistent_ttl(env: &Env, key: &(Symbol, String)) {
+    env.storage()
+        .persistent()
+        .extend_ttl(key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_EXTEND_TO);
 }
 
 fn require_operator(env: &Env, operator: &Address) -> Result<(), Error> {
@@ -314,8 +380,9 @@ fn status_of(invoice: &Invoice) -> Status {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use soroban_sdk::testutils::{Address as _, MockAuth, MockAuthInvoke};
-    use soroban_sdk::IntoVal;
+    use soroban_sdk::testutils::storage::{Instance, Persistent};
+    use soroban_sdk::testutils::{Address as _, Events, MockAuth, MockAuthInvoke};
+    use soroban_sdk::{IntoVal, TryIntoVal};
 
     fn setup() -> (Env, Address, SettlementRegistryClient<'static>, Address, Address) {
         let env = Env::default();
@@ -613,5 +680,155 @@ mod tests {
         assert_eq!(client.get_invoice_hash(&memo), String::from_str(&env, ""));
         assert_eq!(client.get_report_hash(&memo), String::from_str(&env, ""));
         assert!(client.try_get_invoice(&new_memo).is_err());
+    }
+
+    fn event_symbols(env: &Env, topics: &Vec<soroban_sdk::Val>) -> (Symbol, Symbol) {
+        (
+            topics.get(0).unwrap().try_into_val(env).unwrap(),
+            topics.get(1).unwrap().try_into_val(env).unwrap(),
+        )
+    }
+
+    #[test]
+    fn register_emits_event_and_extends_storage_ttls() {
+        let (env, contract_id, client, operator, merchant) = setup();
+        env.mock_all_auths();
+        let memo = String::from_str(&env, "SF-EVTREG");
+        let customer_hash = String::from_str(&env, "salted-hash");
+        client.register_invoice(
+            &operator, &merchant, &memo, &customer_hash,
+            &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
+        );
+
+        let events = env.events().all();
+        assert_eq!(events.len(), 1);
+        let (emitter, topics, data) = events.get(0).unwrap();
+        assert_eq!(emitter, contract_id);
+        assert_eq!(topics.len(), 2);
+        assert_eq!(
+            event_symbols(&env, &topics),
+            (
+                Symbol::new(&env, "register_invoice"),
+                Symbol::new(&env, "invoice"),
+            )
+        );
+        let payload: (String, Address, u128) = data.try_into_val(&env).unwrap();
+        assert_eq!(payload.0, memo);
+        assert_eq!(payload.1, merchant);
+        assert_eq!(payload.2, 1000);
+
+        let invoice_key = (Symbol::new(&env, "invoice"), memo.clone());
+        let (instance_ttl, invoice_ttl) = env.as_contract(&contract_id, || {
+            (
+                env.storage().instance().get_ttl(),
+                env.storage().persistent().get_ttl(&invoice_key),
+            )
+        });
+        assert!(instance_ttl >= INSTANCE_TTL_THRESHOLD);
+        assert!(instance_ttl >= INSTANCE_TTL_EXTEND_TO - 1);
+        assert!(invoice_ttl >= PERSISTENT_TTL_THRESHOLD);
+        assert!(invoice_ttl >= PERSISTENT_TTL_EXTEND_TO - 1);
+    }
+
+    #[test]
+    fn payment_and_hash_commits_emit_events_and_extend_ttls() {
+        let (env, contract_id, client, operator, merchant) = setup();
+        env.mock_all_auths();
+        let memo = String::from_str(&env, "SF-EVTPAY");
+        client.register_invoice(
+            &operator, &merchant, &memo, &String::from_str(&env, "salted-hash"),
+            &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
+        );
+        assert_eq!(env.events().all().len(), 1);
+        client.record_payment(&operator, &memo, &pay(&env, "tx-evt", "op-evt", 400));
+
+        let events = env.events().all();
+        assert_eq!(events.len(), 1);
+        let (_, payment_topics, payment_data) = events.get(0).unwrap();
+        assert_eq!(
+            event_symbols(&env, &payment_topics),
+            (
+                Symbol::new(&env, "record_payment"),
+                Symbol::new(&env, "payment"),
+            )
+        );
+        let payment_payload: (String, String, u128, u128) =
+            payment_data.try_into_val(&env).unwrap();
+        assert_eq!(payment_payload.0, memo);
+        assert_eq!(payment_payload.1, String::from_str(&env, "op-evt"));
+        assert_eq!(payment_payload.2, 400);
+        assert_eq!(payment_payload.3, 400);
+
+        let invoice_hash = String::from_str(&env, "invoice-hash-evt");
+        client.record_invoice_hash(&operator, &memo, &invoice_hash);
+        let events = env.events().all();
+        assert_eq!(events.len(), 1);
+        let (_, inv_hash_topics, inv_hash_data) = events.get(0).unwrap();
+        assert_eq!(
+            event_symbols(&env, &inv_hash_topics),
+            (
+                Symbol::new(&env, "record_invoice_hash"),
+                Symbol::new(&env, "hash_commit"),
+            )
+        );
+        let inv_hash_payload: (String, String) = inv_hash_data.try_into_val(&env).unwrap();
+        assert_eq!(inv_hash_payload.0, memo);
+        assert_eq!(inv_hash_payload.1, invoice_hash);
+
+        let report_hash = String::from_str(&env, "report-hash-evt");
+        client.record_report_hash(&operator, &memo, &report_hash);
+        let events = env.events().all();
+        assert_eq!(events.len(), 1);
+        let (_, rep_hash_topics, rep_hash_data) = events.get(0).unwrap();
+        assert_eq!(
+            event_symbols(&env, &rep_hash_topics),
+            (
+                Symbol::new(&env, "record_report_hash"),
+                Symbol::new(&env, "hash_commit"),
+            )
+        );
+        let rep_hash_payload: (String, String) = rep_hash_data.try_into_val(&env).unwrap();
+        assert_eq!(rep_hash_payload.0, memo);
+        assert_eq!(rep_hash_payload.1, report_hash);
+
+        let invoice_key = (Symbol::new(&env, "invoice"), memo.clone());
+        let invoice_hash_key = (Symbol::new(&env, "invoice_hash"), memo.clone());
+        let report_hash_key = (Symbol::new(&env, "report_hash"), memo.clone());
+        let (instance_ttl, invoice_ttl, inv_hash_ttl, rep_hash_ttl) =
+            env.as_contract(&contract_id, || {
+                (
+                    env.storage().instance().get_ttl(),
+                    env.storage().persistent().get_ttl(&invoice_key),
+                    env.storage().persistent().get_ttl(&invoice_hash_key),
+                    env.storage().persistent().get_ttl(&report_hash_key),
+                )
+            });
+        assert!(instance_ttl >= INSTANCE_TTL_EXTEND_TO - 1);
+        assert!(invoice_ttl >= PERSISTENT_TTL_EXTEND_TO - 1);
+        assert!(inv_hash_ttl >= PERSISTENT_TTL_EXTEND_TO - 1);
+        assert!(rep_hash_ttl >= PERSISTENT_TTL_EXTEND_TO - 1);
+    }
+
+    #[test]
+    fn rejected_writes_emit_no_events() {
+        let (env, _cid, client, operator, merchant) = setup();
+        env.mock_all_auths();
+        let memo = String::from_str(&env, "SF-EVTNO");
+        client.register_invoice(
+            &operator, &merchant, &memo, &String::from_str(&env, "salted-hash"),
+            &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
+        );
+        assert_eq!(env.events().all().len(), 1);
+        client.record_payment(&operator, &memo, &pay(&env, "tx-1", "op-1", 250));
+        assert_eq!(env.events().all().len(), 1);
+        assert!(client
+            .try_record_payment(&operator, &memo, &pay(&env, "tx-1", "op-1", 250))
+            .is_err());
+        assert_eq!(env.events().all().len(), 0);
+        let attacker = Address::generate(&env);
+        assert!(client
+            .try_record_invoice_hash(&attacker, &memo, &String::from_str(&env, "bad"))
+            .is_err());
+        assert_eq!(env.events().all().len(), 0);
     }
 }
