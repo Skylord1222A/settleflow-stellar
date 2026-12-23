@@ -30,6 +30,8 @@ rules and an on-chain attestation log.
 |---|---|---|---|
 | **Live USDC acquisition** (testnet SDEX self-swap, XLM → 20 USDC, `pathPaymentStrictReceive`, path `[]`) | **SUCCESS** — quote `9.4416590 XLM → 20 USDC`, sendMax `9.9137420`, spent **`9.4420166` XLM** (incl. fee), USDC **`0.0000000 → 20.0000000`** — tx `d2f673a355e514c08cfdba0586327c14540d80ffdf37609d7e67423c11840828` | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `proofs/usdc-sdex-acquire.json`, `proofs/usdc-sdex-quote.json` |
 | **Live USDC payment matching** through the real Horizon watcher — exact → `PAID`, partial → `PARTIAL`, wrong memo → `UNMATCHED` | **3/3 passed** (2026-12-23) — txs `41de525aa329d18aa405f99f4e77235c31e2d55d2eb0b34f53c6277fd506a3da`, `3750d40bab2de9d6ddbf3d36c9fb35ca55f2faf1f822c5d3bc9ea126e9357fe8`, `72c846be3084c0f8aac0b86b936c10a78c404281e43302537e59b4320f849dfa` | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `proofs/usdc-proof-cases.json` |
+| **Live volume run — 100 testnet USDC payments** (0.05–0.10 each; mix `PAID` 50 / `PARTIAL` 20 / `OVERPAID` 15 / `UNMATCHED` 15) | **100/100 passed** — spent **`7.6715741` USDC** total (PAYER1 `36.3000000 → 28.6284259`); all 100 tx hashes saved in proof file | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `proofs/volume-run.json` |
+| **Simulated volume — 1000 engine cases** (exact 150 / partial 150 / over 150 / under 150 / wrong-memo 150 / duplicate 150 / multi-wallet 100) | **1000/1000 passed, 0 failures** | **simulated** (offline engine, seeded, no network) | `proofs/volume-run.json` |
 | Live XLM payment matching through the real Horizon watcher | **7/7 passed** | **Stellar TESTNET**, asset **XLM (native)** — labelled XLM, not USDC | `proofs/proof-cases.json` |
 | Soroban on-chain attestation read-back (`SF-KTBXNV`) | **11/11 MATCH** | **Soroban TESTNET** | `proofs/onchain-registry.json` |
 | Seeded demo invoices | **8 invoices** (10 payments, 2 unmatched) — seeded proof state, not live | TESTNET proof state | `seed/demo-store.json` |
@@ -286,6 +288,13 @@ Machine-readable: `proofs/usdc-sdex-quote.json`,
 `proofs/usdc-sdex-acquire.json`, `proofs/usdc-proof-cases.json`. The USDC is
 a test token on Stellar testnet only — no mainnet, no real funds, no value.
 
+**Volume run (2026-12-23):** 1000 **simulated** engine cases (exact / partial /
+over / under / wrong-memo / duplicate / multi-wallet) passed 1000/1000 offline,
+and 100 **live** testnet USDC payments (0.05–0.10 each, spent `7.6715741` USDC
+total; outcomes `PAID` 50 / `PARTIAL` 20 / `OVERPAID` 15 / `UNMATCHED` 15)
+passed 100/100 through the Horizon watcher. All 100 live tx hashes and outcome
+counts are in `proofs/volume-run.json`.
+
 ## Step 3 detail — Soroban `settlement-registry` on testnet (2026-12-19)
 
 Contract built to wasm with `cargo build --target wasm32-unknown-unknown
@@ -396,7 +405,8 @@ render.yaml                      Render Blueprint (free plan, no card)
 test/             node:test suite (offline; 341 tests: 32 original + 9 + 100 + 200 new hard)
 proofs/           wallet-setup.json, proof-cases.json, circle-faucet-attempt.json,
                   usdc-sdex-quote.json, usdc-sdex-acquire.json, usdc-proof-cases.json,
-                  soroban-deploy.json, onchain-registry.json (public keys + tx hashes only)
+                  volume-run.json, soroban-deploy.json, onchain-registry.json
+                  (public keys + tx hashes only)
 LICENSE           MIT (Copyright Adeniyi Adebayo)
 data/store.json   runtime state (git-ignored)
 ```
