@@ -67,6 +67,22 @@
       <button type="button" id="freighter-pay-btn">Pay with Freighter</button>
       <p class="msg" id="freighter-status" role="status" hidden></p>
     </div>
+    <div class="callout" id="base-card" hidden>
+      <h3>Pay from Base Sepolia (USDC)</h3>
+      <p>Use an EVM browser wallet (e.g. MetaMask) on <strong>Base Sepolia</strong>.
+         Circle CCTP V2 burns USDC on Base Sepolia and mints it on Stellar testnet
+         for this invoice. The fast-transfer fee is added on top so the invoice
+         receives its full remaining amount and ends <strong>PAID</strong>.</p>
+      <button type="button" id="base-pay-btn">Pay from Base Sepolia</button>
+      <button type="button" id="base-resume-btn" hidden>Resume interrupted payment</button>
+      <ol class="base-steps" id="base-steps" hidden>
+        <li id="base-step-wallet">Connect EVM wallet on Base Sepolia</li>
+        <li id="base-step-approve">Approve Base Sepolia USDC</li>
+        <li id="base-step-burn">Burn USDC with invoice hook</li>
+        <li id="base-step-attest">Circle attestation + Stellar mint</li>
+      </ol>
+      <p class="msg" id="base-status" role="status" hidden></p>
+    </div>
   </section>
   <section class="card" id="not-found" hidden>
     <h2>Invoice not found</h2>
@@ -84,6 +100,10 @@
 <script>
 'use strict';
 const TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015';
+const BASE_SEPOLIA_CHAIN_ID = 84532;
+const BASE_SEPOLIA_CHAIN_ID_HEX = '0x14a34';
+const BASE_SEPOLIA_RPC = 'https://sepolia.base.org';
+const BASE_SEPOLIA_EXPLORER = 'https://sepolia.basescan.org';
 let memoCode = location.pathname.split('/').pop();
 try { memoCode = decodeURIComponent(memoCode); } catch { /* keep raw segment */ }
 let currentInvoice = null;
@@ -91,6 +111,7 @@ let currentToken = '';
 let chooserWired = false;
 let statusPollTimer = null;
 let payBusy = false;
+let baseBusy = false;
 
 async function fetchInvoice(token) {
   const res = await fetch(`/api/pay/${encodeURIComponent(memoCode)}${token ? `?token=${encodeURIComponent(token)}` : ''}`);
@@ -123,6 +144,10 @@ function renderInvoice(inv) {
     document.getElementById('source-select').hidden = true;
     const freighterCard = document.getElementById('freighter-card');
     if (freighterCard) freighterCard.hidden = true;
+    const baseCard = document.getElementById('base-card');
+    if (baseCard) baseCard.hidden = true;
+    const baseResume = document.getElementById('base-resume-btn');
+    if (baseResume) baseResume.hidden = true;
     document.getElementById('status-line').textContent = `Status: ${inv.status} — details hidden (private invoice)`;
     renderVerifyLink(null);
     stopStatusPolling();
@@ -143,7 +168,11 @@ function renderInvoice(inv) {
   if (freighterCard) freighterCard.hidden = false;
   const freighterMemo = document.getElementById('freighter-memo');
   if (freighterMemo) freighterMemo.textContent = inv.memoCode;
+  const baseCard = document.getElementById('base-card');
+  if (baseCard) baseCard.hidden = inv.asset.code !== 'USDC';
   updatePayButton();
+  updateBaseButtons();
+  renderBasePending();
   wireSourceChooser(inv.asset.code === 'XLM', currentToken);
   if (inv.status === 'PAID' || inv.status === 'OVERPAID') stopStatusPolling();
 }
@@ -382,8 +411,441 @@ async function handleFreighterPay() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Base Sepolia USDC -> Stellar USDC via Circle CCTP V2 (browser wallet)
+
+function basePendingKey() {
+  return `settleflow:base-pending:${memoCode}`;
+}
+
+function readBasePending() {
+  if (typeof localStorage === 'undefined' || !localStorage || typeof localStorage.getItem !== 'function') return null;
+  try {
+    const raw = localStorage.getItem(basePendingKey());
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || Number(parsed.chainId) !== BASE_SEPOLIA_CHAIN_ID) return null;
+    const hash = typeof parsed.burnTxHash === 'string' ? parsed.burnTxHash.toLowerCase() : '';
+    if (!/^0x[0-9a-f]{64}$/.test(hash)) return null;
+    return { ...parsed, burnTxHash: hash };
+  } catch {
+    return null;
+  }
+}
+
+function saveBasePending(burnTxHash) {
+  if (typeof localStorage === 'undefined' || !localStorage || typeof localStorage.setItem !== 'function') return;
+  try {
+    localStorage.setItem(basePendingKey(), JSON.stringify({
+      burnTxHash: String(burnTxHash).toLowerCase(),
+      chainId: BASE_SEPOLIA_CHAIN_ID,
+      memo: memoCode,
+      createdAt: new Date().toISOString(),
+    }));
+  } catch { /* storage full or blocked: the current tab can still finish */ }
+}
+
+function clearBasePending() {
+  if (typeof localStorage === 'undefined' || !localStorage || typeof localStorage.removeItem !== 'function') return;
+  try { localStorage.removeItem(basePendingKey()); } catch { /* ignore */ }
+}
+
+function setBaseMessage(text, kind) {
+  const el = document.getElementById('base-status');
+  if (!el) return;
+  el.textContent = text;
+  el.hidden = !text;
+  el.className = kind === 'err' ? 'msg err' : kind === 'ok' ? 'msg ok' : 'msg';
+}
+
+function resetBaseSteps() {
+  const list = document.getElementById('base-steps');
+  if (list) list.hidden = false;
+  for (const name of ['wallet', 'approve', 'burn', 'attest']) {
+    const el = document.getElementById(`base-step-${name}`);
+    if (el) el.className = '';
+  }
+}
+
+function setBaseStep(name, state) {
+  const list = document.getElementById('base-steps');
+  if (list) list.hidden = false;
+  const el = document.getElementById(`base-step-${name}`);
+  if (el) el.className = state || '';
+}
+
+function updateBaseButtons() {
+  const btn = document.getElementById('base-pay-btn');
+  const resume = document.getElementById('base-resume-btn');
+  if (!btn && !resume) return;
+  const settled = Boolean(currentInvoice && (currentInvoice.status === 'PAID' || currentInvoice.status === 'OVERPAID'));
+  const usdc = Boolean(currentInvoice && !currentInvoice.private && currentInvoice.asset && currentInvoice.asset.code === 'USDC');
+  if (btn) {
+    btn.disabled = Boolean(baseBusy || settled || !usdc);
+    if (baseBusy) btn.textContent = 'Processing Base payment…';
+    else if (settled) btn.textContent = 'Paid';
+    else if (usdc && currentInvoice.status === 'PARTIAL') btn.textContent = 'Pay remaining from Base Sepolia';
+    else btn.textContent = 'Pay from Base Sepolia';
+  }
+  if (resume) {
+    const pending = usdc ? readBasePending() : null;
+    resume.hidden = Boolean(!usdc || settled || baseBusy || !pending);
+    if (pending) resume.textContent = `Resume interrupted payment (${pending.burnTxHash.slice(0, 10)}…)`;
+  }
+}
+
+function renderBasePending() {
+  const settled = Boolean(currentInvoice && (currentInvoice.status === 'PAID' || currentInvoice.status === 'OVERPAID'));
+  if (settled && readBasePending()) clearBasePending();
+  updateBaseButtons();
+}
+
+function getEvmProvider() {
+  const provider = typeof window !== 'undefined' ? window.ethereum : undefined;
+  if (!provider || typeof provider.request !== 'function') {
+    throw new Error('EVM wallet not found. Install MetaMask (or another EIP-1193 browser wallet), switch it to Base Sepolia, and reload this page.');
+  }
+  return provider;
+}
+
+function baseWalletMessage(err, context) {
+  const code = err && (err.code !== undefined ? err.code : (err.data && err.data.code));
+  const raw = err && (err.message || (typeof err === 'string' ? err : '')) || '';
+  if (code === 4001 || /reject|cancel|declin|denied/i.test(raw)) {
+    if (context === 'connect') return 'Wallet connection was rejected. Click "Pay from Base Sepolia" to try again.';
+    if (context === 'switch') return 'Network switch was rejected. Switch your wallet to Base Sepolia (chain id 84532) and try again.';
+    if (context === 'approve') return 'USDC approval was rejected in your wallet. Nothing was burned.';
+    return 'The transaction was rejected in your wallet. Nothing was burned.';
+  }
+  if (raw) return raw;
+  return context === 'connect'
+    ? 'Could not connect to the EVM wallet. Unlock it and try again.'
+    : 'The EVM wallet request failed. Nothing was burned.';
+}
+
+function parseChainId(value) {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string' && value) {
+    return value.startsWith('0x') || value.startsWith('0X') ? parseInt(value, 16) : Number(value);
+  }
+  return NaN;
+}
+
+async function ensureBaseSepolia(provider) {
+  let chainId = parseChainId(await provider.request({ method: 'eth_chainId' }));
+  if (chainId === BASE_SEPOLIA_CHAIN_ID) return;
+  try {
+    await provider.request({
+      method: 'wallet_switchEthereumChain',
+      params: [{ chainId: BASE_SEPOLIA_CHAIN_ID_HEX }],
+    });
+  } catch (err) {
+    const raw = err && (err.message || (typeof err === 'string' ? err : '')) || '';
+    if (!(err && err.code === 4902) && !/unrecognized|not found|unknown chain|add.*chain/i.test(raw)) {
+      throw new Error(baseWalletMessage(err, 'switch'));
+    }
+    try {
+      await provider.request({
+        method: 'wallet_addEthereumChain',
+        params: [{
+          chainId: BASE_SEPOLIA_CHAIN_ID_HEX,
+          chainName: 'Base Sepolia',
+          nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+          rpcUrls: [BASE_SEPOLIA_RPC],
+          blockExplorerUrls: [BASE_SEPOLIA_EXPLORER],
+        }],
+      });
+    } catch (addErr) {
+      throw new Error(baseWalletMessage(addErr, 'switch'));
+    }
+  }
+  chainId = parseChainId(await provider.request({ method: 'eth_chainId' }));
+  if (chainId !== BASE_SEPOLIA_CHAIN_ID) {
+    throw new Error('Wallet is still not on Base Sepolia (chain id 84532). Switch networks and try again.');
+  }
+}
+
+function padEvmAddress(address) {
+  const raw = String(address || '').toLowerCase().replace(/^0x/, '');
+  if (!/^[0-9a-f]{40}$/.test(raw)) throw new Error(`Invalid EVM address: ${address}`);
+  return raw.padStart(64, '0');
+}
+
+function hexToBigInt(value) {
+  if (typeof value === 'bigint') return value;
+  if (typeof value === 'number') return BigInt(value);
+  if (typeof value === 'string' && value) {
+    if (/^0x0*$/i.test(value)) return BigInt(0);
+    try { return BigInt(value); } catch { return BigInt(0); }
+  }
+  return BigInt(0);
+}
+
+function formatBaseUsdc(canonical) {
+  const value = BigInt(canonical);
+  const whole = value / BigInt(1000000);
+  const frac = (value % BigInt(1000000)).toString().padStart(6, '0').replace(/0+$/, '') || '0';
+  return `${whole}.${frac}`;
+}
+
+async function baseErc20Call(provider, token, data) {
+  const result = await provider.request({ method: 'eth_call', params: [{ to: token, data }, 'latest'] });
+  return hexToBigInt(result);
+}
+
+async function baseRpc(method, params) {
+  const res = await fetch(BASE_SEPOLIA_RPC, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+  if (!res.ok) throw new Error(`Base Sepolia RPC HTTP ${res.status}`);
+  const body = await res.json();
+  if (body && body.error) throw new Error(body.error.message || 'Base Sepolia RPC error');
+  return body ? body.result : null;
+}
+
+function baseSleep(ms) {
+  return new Promise((resolve) => {
+    if (typeof setTimeout === 'function') setTimeout(resolve, ms);
+    else resolve();
+  });
+}
+
+function receiptSucceeded(receipt) {
+  return Boolean(receipt && (receipt.status === '0x1' || receipt.status === 1 || receipt.status === true));
+}
+
+async function waitForBaseReceipt(txHash, { attempts = 60, delayMs = 3000 } = {}) {
+  const hash = String(txHash || '').toLowerCase();
+  for (let i = 0; i < attempts; i++) {
+    let receipt = null;
+    try {
+      receipt = await baseRpc('eth_getTransactionReceipt', [hash]);
+    } catch (err) {
+      if (i === attempts - 1) throw err;
+    }
+    if (receipt) return receipt;
+    if (i < attempts - 1) await baseSleep(delayMs);
+  }
+  throw new Error(`Timed out waiting for Base Sepolia confirmation of ${hash.slice(0, 12)}…. The burn hash is saved — reload this page and click "Resume interrupted payment".`);
+}
+
+async function finishBasePayment(burnTxHash) {
+  setBaseStep('attest', 'active');
+  setBaseMessage('Base burn confirmed. Waiting for Circle attestation and Stellar mint…', 'info');
+  let res;
+  try {
+    res = await fetch(
+      `/api/pay/${encodeURIComponent(memoCode)}/base/process?token=${encodeURIComponent(currentToken)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ burnTxHash }),
+      }
+    );
+  } catch (err) {
+    throw new Error(`Base burn confirmed, but the server could not be reached: ${err.message || err}`);
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body.error || `Could not process Base payment (HTTP ${res.status})`);
+  }
+  if (body.invoice) renderInvoice(body.invoice);
+  else await refreshInvoice();
+  clearBasePending();
+  setBaseStep('attest', 'done');
+  const status = body.status || (body.invoice && body.invoice.status) || (currentInvoice && currentInvoice.status);
+  const mintShort = body.mintTxHash ? ` Stellar mint tx: ${String(body.mintTxHash).slice(0, 12)}….` : '';
+  if (status === 'PAID' || status === 'PARTIAL' || status === 'OVERPAID') {
+    setBaseMessage(`Payment confirmed. Invoice status: ${status}.${mintShort}`, status === 'PAID' ? 'ok' : 'info');
+  } else {
+    setBaseMessage(`Base payment processed. Invoice status: ${status}.${mintShort}`, 'info');
+  }
+  return body;
+}
+
+function baseErrorSuffix(message) {
+  const pending = readBasePending();
+  if (!pending || /Resume interrupted/i.test(message)) return '';
+  return ` Your burn ${pending.burnTxHash.slice(0, 12)}… is saved — click "Resume interrupted payment" to finish.`;
+}
+
+async function handleBasePay() {
+  if (!currentInvoice || baseBusy || currentInvoice.private) return;
+  if (!currentInvoice.asset || currentInvoice.asset.code !== 'USDC') {
+    setBaseMessage('Base Sepolia USDC payments are only supported for USDC invoices.', 'err');
+    return;
+  }
+  baseBusy = true;
+  updateBaseButtons();
+  resetBaseSteps();
+  setBaseMessage('', 'info');
+  try {
+    const provider = getEvmProvider();
+    setBaseStep('wallet', 'active');
+    setBaseMessage('Connecting EVM wallet…', 'info');
+    let accounts;
+    try {
+      accounts = await provider.request({ method: 'eth_requestAccounts' });
+    } catch (err) {
+      throw new Error(baseWalletMessage(err, 'connect'));
+    }
+    const account = Array.isArray(accounts) ? accounts[0] : null;
+    if (!account) throw new Error('EVM wallet did not return an account. Unlock it and try again.');
+
+    setBaseMessage('Checking wallet network (Base Sepolia)…', 'info');
+    await ensureBaseSepolia(provider);
+    setBaseStep('wallet', 'done');
+
+    setBaseMessage('Preparing fee-aware CCTP payment…', 'info');
+    const prepRes = await fetch(
+      `/api/pay/${encodeURIComponent(memoCode)}/base/prepare?token=${encodeURIComponent(currentToken)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      }
+    );
+    const plan = await prepRes.json().catch(() => ({}));
+    if (!prepRes.ok) throw new Error(plan.error || `Could not prepare Base payment (HTTP ${prepRes.status})`);
+    if (!plan.calls || !plan.calls.approve || !plan.calls.burn || !plan.burnAmountCanonical || !plan.targetCanonical) {
+      throw new Error('Server returned an incomplete Base payment plan.');
+    }
+    const burnCanonical = BigInt(plan.burnAmountCanonical);
+    const targetCanonical = BigInt(plan.targetCanonical);
+    if (burnCanonical <= BigInt(0) || targetCanonical <= BigInt(0)) {
+      throw new Error('Server returned a zero Base payment plan.');
+    }
+    setBaseMessage(
+      `Invoice needs ${plan.remaining} USDC. You will burn ${plan.burnAmount} USDC on Base Sepolia ` +
+      `(fast-transfer fee up to ${plan.fee.maxFee} USDC is included; net ${plan.net} USDC reaches the invoice).`,
+      'info'
+    );
+
+    const balance = await baseErc20Call(provider, plan.usdcToken, `0x70a08231${padEvmAddress(account)}`);
+    if (balance < burnCanonical) {
+      throw new Error(
+        `Insufficient Base Sepolia USDC: this payment needs ${plan.burnAmount} USDC ` +
+        `(including the fast-transfer fee), but the wallet holds ${formatBaseUsdc(balance)} USDC.`
+      );
+    }
+
+    const allowance = await baseErc20Call(
+      provider,
+      plan.usdcToken,
+      `0xdd62ed3e${padEvmAddress(account)}${padEvmAddress(plan.tokenMessengerV2)}`
+    );
+    if (allowance < burnCanonical) {
+      setBaseStep('approve', 'active');
+      setBaseMessage(`Approve ${plan.burnAmount} USDC for CCTP TokenMessenger in your wallet…`, 'info');
+      let approveHash;
+      try {
+        approveHash = await provider.request({
+          method: 'eth_sendTransaction',
+          params: [{
+            from: account,
+            to: plan.calls.approve.to,
+            data: plan.calls.approve.data,
+            value: plan.calls.approve.value || '0x0',
+          }],
+        });
+      } catch (err) {
+        throw new Error(baseWalletMessage(err, 'approve'));
+      }
+      if (typeof approveHash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(approveHash)) {
+        throw new Error('Wallet did not return an approval transaction hash.');
+      }
+      setBaseMessage(`Approval submitted (${approveHash.slice(0, 12)}…). Waiting for Base Sepolia confirmation…`, 'info');
+      const approveReceipt = await waitForBaseReceipt(approveHash);
+      if (!receiptSucceeded(approveReceipt)) {
+        throw new Error('USDC approval transaction failed on Base Sepolia. Nothing was burned.');
+      }
+    }
+    setBaseStep('approve', 'done');
+
+    setBaseStep('burn', 'active');
+    setBaseMessage(`Confirm the CCTP burn of ${plan.burnAmount} USDC in your wallet…`, 'info');
+    let burnHash;
+    try {
+      burnHash = await provider.request({
+        method: 'eth_sendTransaction',
+        params: [{
+          from: account,
+          to: plan.calls.burn.to,
+          data: plan.calls.burn.data,
+          value: plan.calls.burn.value || '0x0',
+        }],
+      });
+    } catch (err) {
+      throw new Error(baseWalletMessage(err, 'burn'));
+    }
+    if (typeof burnHash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(burnHash)) {
+      throw new Error('Wallet did not return a burn transaction hash.');
+    }
+    burnHash = burnHash.toLowerCase();
+    saveBasePending(burnHash);
+    setBaseMessage(`Burn submitted (${burnHash.slice(0, 12)}…). Waiting for Base Sepolia confirmation…`, 'info');
+    const burnReceipt = await waitForBaseReceipt(burnHash);
+    if (!receiptSucceeded(burnReceipt)) {
+      clearBasePending();
+      throw new Error('Burn transaction reverted on Base Sepolia. Nothing was sent to Stellar and the pending entry was cleared.');
+    }
+    setBaseStep('burn', 'done');
+    await finishBasePayment(burnHash);
+  } catch (err) {
+    const message = err && err.message ? err.message : 'Base payment failed. Please try again.';
+    setBaseMessage(message + baseErrorSuffix(message), 'err');
+  } finally {
+    baseBusy = false;
+    updateBaseButtons();
+  }
+}
+
+async function handleBaseResume() {
+  if (!currentInvoice || baseBusy || currentInvoice.private) return;
+  const pending = readBasePending();
+  if (!pending) {
+    setBaseMessage('No interrupted Base Sepolia payment was found for this invoice in this browser.', 'info');
+    updateBaseButtons();
+    return;
+  }
+  baseBusy = true;
+  updateBaseButtons();
+  resetBaseSteps();
+  setBaseStep('wallet', 'done');
+  setBaseStep('approve', 'done');
+  setBaseStep('burn', 'active');
+  setBaseMessage(`Resuming saved burn ${pending.burnTxHash.slice(0, 12)}…`, 'info');
+  try {
+    let receipt;
+    try {
+      receipt = await waitForBaseReceipt(pending.burnTxHash);
+    } catch (err) {
+      throw new Error(err.message || 'Could not read the saved burn receipt from Base Sepolia.');
+    }
+    if (!receiptSucceeded(receipt)) {
+      clearBasePending();
+      setBaseStep('burn', '');
+      throw new Error('Saved burn transaction reverted on Base Sepolia. Nothing was sent to Stellar and the pending entry was cleared.');
+    }
+    setBaseStep('burn', 'done');
+    await finishBasePayment(pending.burnTxHash);
+  } catch (err) {
+    const message = err && err.message ? err.message : 'Could not resume the Base payment.';
+    setBaseMessage(message + baseErrorSuffix(message), 'err');
+  } finally {
+    baseBusy = false;
+    updateBaseButtons();
+  }
+}
+
 const freighterPayBtn = document.getElementById('freighter-pay-btn');
 if (freighterPayBtn) freighterPayBtn.addEventListener('click', handleFreighterPay);
+const basePayBtn = document.getElementById('base-pay-btn');
+if (basePayBtn) basePayBtn.addEventListener('click', handleBasePay);
+const baseResumeBtn = document.getElementById('base-resume-btn');
+if (baseResumeBtn) baseResumeBtn.addEventListener('click', handleBaseResume);
 
 load();
 </script>

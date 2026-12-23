@@ -17,6 +17,7 @@ const { preparePayment, submitSignedPayment } = require('./freighter');
 const { toStroops, fromStroops } = require('./money');
 const { loadOrCreateSecret, buildIntent, signIntent, tokensMatch } = require('./intent');
 const { processCrosschainBurn, normalizeBurnTxHash } = require('./crosschain');
+const { prepareBasePayment, processBasePayment } = require('./base-pay');
 const { AttestationService } = require('./attestation');
 const { seedIfEmpty } = require('./seed');
 const { paymentKeys, hasOperationIdentity } = require('./payment-identity');
@@ -79,6 +80,21 @@ const MAX_BODY_BYTES = 1e6;
 
 const store = new Store(STORE_PATH);
 const MERCHANT_TOKENS = parseMerchantTokens(config.MERCHANT_TOKENS);
+
+// Concurrent requests for the same burn in the same scope (tenant or buyer
+// invoice) share one in-flight pipeline, so a retried/resumed request cannot
+// invoke mint_and_forward a second time while the first is still working.
+const crosschainInFlight = new Map();
+function processCrosschainBurnOnce(scope, storeArg, opts, runner = processCrosschainBurn) {
+  const txId = normalizeBurnTxHash(opts.burnTxHash) || String(opts.burnTxHash);
+  const key = `${scope}:${txId}`;
+  if (crosschainInFlight.has(key)) return crosschainInFlight.get(key);
+  const pending = Promise.resolve()
+    .then(() => runner(storeArg, opts))
+    .finally(() => crosschainInFlight.delete(key));
+  crosschainInFlight.set(key, pending);
+  return pending;
+}
 
 // Automatic on-chain attestation. In tests, only an explicitly injected
 // process.env.SOROBAN_OPERATOR_SECRET enables it (a local .env key cannot
@@ -247,7 +263,14 @@ async function handleApi(req, res, url) {
     && parts[2]
     && (parts[3] === 'prepare' || parts[3] === 'submit')
     && parts.length === 4;
-  const isBuyerApi = isBuyerView || isBuyerPayAction;
+  const isBuyerBaseAction = req.method === 'POST'
+    && parts[0] === 'api'
+    && parts[1] === 'pay'
+    && parts[2]
+    && parts[3] === 'base'
+    && (parts[4] === 'prepare' || parts[4] === 'process')
+    && parts.length === 5;
+  const isBuyerApi = isBuyerView || isBuyerPayAction || isBuyerBaseAction;
   let tenantId = null;
   if (url.pathname !== '/api/health' && !isBuyerApi) {
     const auth = authenticateRequest(req, url, MERCHANT_TOKENS);
@@ -361,6 +384,74 @@ async function handleApi(req, res, url) {
     }
   }
 
+  // Phase 4: pay a USDC invoice from a Base Sepolia browser wallet through
+  // CCTP V2. Both routes require the invoice's private token. `prepare`
+  // returns the fee-grossed burn plan + wallet calldata; `process` is
+  // idempotent by Base burn hash and resumes an interrupted payment.
+  if (req.method === 'POST' && parts[0] === 'api' && parts[1] === 'pay'
+    && parts[2] && parts[3] === 'base'
+    && (parts[4] === 'prepare' || parts[4] === 'process') && parts.length === 5) {
+    const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));
+    if (!invoice) return sendJson(res, 404, { error: 'invoice not found' });
+    if (!invoice.privateToken) {
+      return sendJson(res, 403, { error: 'invoice has no private token (legacy or seeded invoice) - create a new invoice to get one' });
+    }
+    const token = url.searchParams.get('token') || '';
+    if (!tokensMatch(token, invoice.privateToken)) {
+      return sendJson(res, 403, { error: 'invalid or missing private token' });
+    }
+    const body = await readBody(req);
+    if (!isPlainObject(body)) {
+      return sendJson(res, 400, { error: 'request body must be a JSON object', details: ['request body must be a JSON object'] });
+    }
+
+    if (parts[4] === 'prepare') {
+      try {
+        const plan = await prepareBasePayment({
+          invoice,
+          irisUrl: config.CROSSCHAIN_IRIS_URL,
+          forwarderContractId: config.CCTP_FORWARDER_CONTRACT_ID,
+        });
+        return sendJson(res, 200, plan);
+      } catch (err) {
+        return sendJson(res, err.statusCode || 500, { error: err.message, code: err.code });
+      }
+    }
+
+    if (!normalizeBurnTxHash(body.burnTxHash)) {
+      return sendJson(res, 400, { error: 'burnTxHash must be a 32-byte 0x-prefixed transaction hash' });
+    }
+    if (!config.CROSSCHAIN_RELAYER_SECRET) {
+      return sendJson(res, 503, { error: 'cross-chain relayer not configured (CROSSCHAIN_RELAYER_SECRET)' });
+    }
+    try {
+      const result = await processCrosschainBurnOnce(`invoice:${invoice.memoCode}`, store, {
+        invoice,
+        burnTxHash: body.burnTxHash,
+        irisUrl: config.CROSSCHAIN_IRIS_URL,
+        forwarderContractId: config.CCTP_FORWARDER_CONTRACT_ID,
+        usdcIssuer: config.USDC_ISSUER,
+        rpcUrl: config.SOROBAN_RPC_URL,
+        relayerSecret: config.CROSSCHAIN_RELAYER_SECRET,
+      }, processBasePayment);
+      let updated = store.getInvoiceByMemo(invoice.memoCode) || invoice;
+      if (result.status !== 'UNMATCHED') {
+        try {
+          await attestation.syncInvoice(updated);
+          updated = store.getInvoiceByMemo(invoice.memoCode) || updated;
+        } catch (err) {
+          console.error(`[attest] crosschain ${invoice.memoCode}: ${err.message}`);
+        }
+      }
+      return sendJson(res, result.duplicate ? 200 : 201, {
+        ...result,
+        invoice: buyerPayView(updated),
+      });
+    } catch (err) {
+      return sendJson(res, err.statusCode || 502, { error: err.message, code: err.code });
+    }
+  }
+
   // Agent invoice link (PRIVATE): fetch an invoice plus exact payment
   // instructions AND a signed payment intent. Requires the invoice's private
   // token. GET /api/agent/:memo?token=..&source=XLM|USDC
@@ -464,7 +555,7 @@ async function handleApi(req, res, url) {
       return sendJson(res, 503, { error: 'cross-chain relayer not configured (CROSSCHAIN_RELAYER_SECRET)' });
     }
     try {
-      const result = await processCrosschainBurn(store, {
+      const result = await processCrosschainBurnOnce(`tenant:${tenantId}`, store, {
         burnTxHash: body.burnTxHash,
         irisUrl: config.CROSSCHAIN_IRIS_URL,
         forwarderContractId: config.CCTP_FORWARDER_CONTRACT_ID,

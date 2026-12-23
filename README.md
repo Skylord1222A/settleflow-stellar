@@ -19,7 +19,8 @@ rules and an on-chain attestation log.
 | Machine-readable report | https://settleflow-stellar.onrender.com/api/report.json?token=demo-merchant-token · https://settleflow-stellar.onrender.com/api/report.csv?token=demo-merchant-token |
 | Pricing hypothesis (labelled unvalidated) | https://settleflow-stellar.onrender.com/pricing |
 | **CCTP V2 proofs** (3 live cases + 20 live cases) | `proofs/crosschain.json` · `proofs/crosschain2.json` |
-| **CCTP V2 API** | `POST /api/crosschain/process` — see [CCTP V2 hook, judge, API](#cctp-v2-cross-chain-hook-judge-api) |
+| **CCTP V2 API** | `POST /api/crosschain/process` and buyer-token routes `POST /api/pay/:memo/base/prepare` · `POST /api/pay/:memo/base/process` — see [CCTP V2 hook, judge, API](#cctp-v2-cross-chain-hook-judge-api) |
+| **Pay from Base (Phase 4)** | `pay.html` browser-wallet flow on Base Sepolia USDC via CCTP V2 with fee-aware burn plan, step progress and localStorage resume; offline mocked tests only — no live browser-wallet Base burn claimed yet |
 | **Soroban contract** (single-operator constructor-auth contract, testnet) | `CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B` — [Stellar Expert testnet](https://stellar.expert/explorer/testnet/contract/CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B) |
 | Soroban deploy tx (testnet) | [`2edf4c02ddacd3ffbdb3abac95dc6558478153ed43b1cfd55e80dbed6e062f9a`](https://stellar.expert/explorer/testnet/tx/2edf4c02ddacd3ffbdb3abac95dc6558478153ed43b1cfd55e80dbed6e062f9a) |
 | **Auto-attestation (Phase 3)** | new invoices registered and matched payments attested by the watcher when `SOROBAN_OPERATOR_SECRET` is set; idempotent receipts, retries, "Verify on Stellar" links on dashboard + buyer page (hosted demo has no operator key, so writes stay disabled there) |
@@ -54,13 +55,14 @@ rules and an on-chain attestation log.
 | `test/agent.test.js` — any-asset payment / agent link | **16/16 passed, exit 0** | offline, no network | `test/agent.test.js` |
 | `test/agentpay.test.js` — agent auto-pay / private link | **16/16 passed, exit 0** | offline, no network | `test/agentpay.test.js` |
 | `test/crosschain.test.js` — CCTP V2 cross-chain settlement | **17/17 passed, exit 0** | offline, no network | `test/crosschain.test.js` |
+| `test/base-pay.test.js` — Pay from Base (Phase 4): fee gross-up, plan/calldata, token-gated buyer endpoints, burn ownership, pay.html wallet/progress/resume | **28/28 passed, exit 0** | offline, mocked EIP-1193 wallet/Base RPC/server endpoints — no live browser-wallet burn claimed | `test/base-pay.test.js` |
 | `test/endpoints.test.js` — endpoint audit + regressions | **17/17 passed, exit 0** | offline, no network | `test/endpoints.test.js` |
 | `test/volume2.test.js` — Volume 2 planners + simulations | **4/4 passed, exit 0** | offline, no network | `test/volume2.test.js` |
 | `test/dedup-identity.test.js` — operation-id/paging-token dedup | **6/6 passed, exit 0** | offline, no network | `test/dedup-identity.test.js` |
 | `test/auth-persistence.test.js` — merchant token auth + tenant isolation + atomic persistence/recovery | **25/25 passed, exit 0** | offline, no network | `test/auth-persistence.test.js` |
 | `test/freighter.test.js` — Freighter pay-button flow (Prepare/Submit API + pay-page UI) | **19/19 passed, exit 0** | offline, mocked wallet/Horizon | `test/freighter.test.js` |
 | `test/attestation.test.js` — auto-attestation, watcher sync, retries, verify links | **23/23 passed, exit 0** | offline, mocked Soroban invoke | `test/attestation.test.js` |
-| **Full suite — total** (`npm test`: 442 baseline + 19 Freighter + 23 auto-attestation) | **484/484 passed, 0 failed, exit 0** | offline, no network | `npm test` |
+| **Full suite — total** (`npm test`: 442 baseline + 19 Freighter + 23 auto-attestation + 28 Base pay) | **512/512 passed, 0 failed, exit 0** | offline, no network | `npm test` |
 
 **Honest USDC line:** the Circle testnet faucet is gated by Google reCAPTCHA
 (`RECAPTCHA_ERROR` — exact response in `proofs/circle-faucet-attempt.json`),
@@ -155,6 +157,48 @@ sandbox), `CCTP_FORWARDER_CONTRACT_ID` (default forwarder above), and
 live minting). The route requires a valid merchant token like the other
 merchant API routes and is scoped to the token's tenant — see
 [Merchant auth, tenant isolation & persistence](#merchant-auth-tenant-isolation--persistence).
+
+**Pay from Base (Phase 4 — `pay.html` browser wallet).** A buyer with an
+injected EIP-1193 EVM wallet (e.g. MetaMask) on **Base Sepolia** sees a "Pay
+from Base Sepolia (USDC)" card on `pay.html` for full USDC invoices. The flow
+reuses `server/crosschain.js`:
+
+1. `POST /api/pay/:memo/base/prepare?token=<invoice private token>` (no
+   merchant token; private token required) validates the invoice remainder,
+   fetches Circle's sandbox **fast** fee quote
+   (`/v2/burn/USDC/fees/6/27`, 1.3 bps), **grosses up** the burn amount so the
+   net minted amount after the protocol fee equals the invoice's exact
+   remaining amount, and returns the `approve` + `depositForBurnWithHook`
+   calldata, fee fields and hook. Because Base USDC has 6 decimals, a
+   remainder with a non-zero 7th decimal is rejected with `400
+   UNSUPPORTED_PRECISION` instead of leaving the invoice `PARTIAL`; already
+   settled invoices return `409 ALREADY_SETTLED` and XLM invoices return `400
+   UNSUPPORTED_ASSET`.
+2. The page connects the wallet, switches/adds Base Sepolia (`0x14a34`),
+   checks Base USDC `balanceOf`/`allowance`, sends `approve` only when
+   needed, waits for the Base receipt via `https://sepolia.base.org`, then
+   sends the burn with the exact invoice hook. Progress is shown as four
+   steps (wallet → approve → burn → attestation/Stellar mint).
+3. Immediately after the burn hash is returned, the page stores it in
+   `localStorage` keyed by invoice memo. It polls the burn receipt and calls
+   `POST /api/pay/:memo/base/process?token=…` with `{burnTxHash}`. The server
+   reuses `processCrosschainBurn` (same Iris attestation + Stellar
+   `mint_and_forward`), but enforces the invoice's own memo + receiving wallet
+   on the burn (including duplicates), so a private-token holder cannot claim
+   another invoice's burn. Processing is idempotent by burn hash and
+   concurrent retries for the same scope share one in-flight promise.
+4. If the page is closed, the process endpoint fails, or the burn receipt is
+   not yet confirmed, the saved burn hash remains; "Resume interrupted
+   payment" appears and finishes receipt polling + processing without
+   sending a second burn (or needing the wallet to be connected). A reverted
+   burn clears the saved entry and never calls process.
+
+`process` still requires the server's `CROSSCHAIN_RELAYER_SECRET` (returns
+`503` when unset) and the private invoice token; missing/wrong tokens return
+`403`. The Phase 4 flow is **offline tested only** (`test/base-pay.test.js`,
+28/28, mocked wallet/Base RPC/Iris): **no live browser-wallet Base Sepolia
+burn has been executed or claimed here** — the live CCTP proof files above
+come from the script-driven runs, not this browser flow.
 
 ## Real examples — live Stellar testnet transactions
 
@@ -325,6 +369,15 @@ target (`cargo`). The built wasm is committed at
 - `POST /api/crosschain/process` — `{burnTxHash}` CCTP V2 Base Sepolia →
   Stellar testnet settlement (merchant token auth + tenant-scoped; server-side
   `CROSSCHAIN_RELAYER_SECRET` required for live minting)
+- `POST /api/pay/:memo/base/prepare?token=…` — **buyer Base Sepolia flow**
+  (invoice private token required, no merchant token): fee-aware CCTP V2 plan
+  + `approve`/`depositForBurnWithHook` calldata so the net minted amount equals
+  the invoice remainder exactly (`400` UNSUPPORTED_ASSET/UNSUPPORTED_PRECISION,
+  `409` ALREADY_SETTLED, `403` missing/wrong token)
+- `POST /api/pay/:memo/base/process?token=…` — buyer burn processing
+  `{burnTxHash}` (invoice private token required; burn memo + recipient must
+  match the invoice; idempotent by burn hash; `503` without
+  `CROSSCHAIN_RELAYER_SECRET`)
 - `GET /api/report.json`, `GET /api/report.csv`, `GET /report.html`
 
 ### Pages
@@ -332,7 +385,7 @@ target (`cargo`). The built wasm is committed at
 | Route | What it is |
 |---|---|
 | `/` | Merchant dashboard: create invoices, watch wallets, scan, unmatched view, per-invoice "Verify on Stellar" link |
-| `/pay/SF-XXXXXX[?token=…]` | Buyer payment page: **private link** (memo/status only until the token); with token: choose XLM or USDC, live path quote, memo to include, "Verify on Stellar" link |
+| `/pay/SF-XXXXXX[?token=…]` | Buyer payment page: **private link** (memo/status only until the token); with token: choose XLM or USDC, live path quote, memo to include, "Verify on Stellar" link, Freighter pay, and **Pay from Base Sepolia** (EVM browser wallet, fee-aware CCTP V2 plan, step progress, resumable after interruption) |
 | `/pricing` | Pricing hypothesis, clearly labelled unvalidated |
 | `/report.html` | Printable settlement report |
 
@@ -341,7 +394,7 @@ target (`cargo`). The built wasm is committed at
 - Node 24.11.0 on Render; `engines: >=22.12` for local development
   (**Node 24 recommended**) — zero web framework
   (`http` + `@stellar/stellar-sdk` 17.5.0 + `viem` 2.58.15 for Base Sepolia
-  proof burns)
+  proof burns and fee-aware CCTP payment plans)
 - Static dashboard served by the same Node server (`npm start`)
 - JSON file store at `data/store.json` (runtime state, git-ignored)
 - Soroban Rust contract in `contracts/settlement-registry` → deployed to
@@ -353,7 +406,7 @@ target (`cargo`). The built wasm is committed at
 ### Tests
 
 ```bash
-npm test                                                                  # full suite: 484/484, offline
+npm test                                                                  # full suite: 512/512, offline
 node --test test/matching.test.js test/hard.test.js test/hard100.test.js \
   test/step2.test.js test/step3.test.js test/step4.test.js                # existing suite: 141/141
 node --test test/hard200.test.js                                          # 200 new hard tests: 200/200
@@ -366,6 +419,7 @@ node --test test/dedup-identity.test.js                                   # 6 op
 node --test test/auth-persistence.test.js                                 # 25 merchant auth/tenant/persistence tests: 25/25
 node --test test/freighter.test.js                                        # 19 Freighter pay-button tests: 19/19
 node --test test/attestation.test.js                                      # 23 auto-attestation tests: 23/23
+node --test test/base-pay.test.js                                         # 28 Base Sepolia browser-wallet tests: 28/28
 node --test test/hard.test.js test/hard100.test.js test/hard200.test.js   # hard suite: 309 tests
 cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 8 Soroban contract tests: 8/8
 ```
@@ -385,13 +439,25 @@ cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 8 So
 | Merchant auth / tenant isolation / persistence (`test/auth-persistence.test.js`) | 25 | 25 | 0 | 0 |
 | Freighter pay-button tests (`test/freighter.test.js`) | 19 | 19 | 0 | 0 |
 | Auto-attestation tests (`test/attestation.test.js`) | 23 | 23 | 0 | 0 |
+| Base Sepolia browser-wallet tests (`test/base-pay.test.js`) | 28 | 28 | 0 | 0 |
 | Soroban contract tests (`cargo test`) | 8 | 8 | 0 | 0 |
-| Earlier full-suite baseline (before Phase 2/3 additions) | 442 | 442 | 0 | 0 — **442/442 passed** |
-| Full suite (`npm test`) | 484 | 484 | 0 | 0 |
+| Earlier full-suite baseline (before Phase 2/3/4 additions) | 442 | 442 | 0 | 0 — **442/442 passed** |
+| Full suite (`npm test`) | 512 | 512 | 0 | 0 |
 | Hard suite (309 tests) × **50 consecutive runs** (historical baseline, not rerun after auth edits) | 309 × 50 | 309 every run | 0 | 0 (all 50, earlier commit) |
 
 Coverage includes:
 
+- **28 Base Sepolia browser-wallet tests (`test/base-pay.test.js`):** minimal
+  fee gross-up across targets and fee rates, 6-decimal formatting, invoice
+  remainder/settled/XLM/precision rejection, decoded `approve` +
+  `depositForBurnWithHook` calldata and hook, fast-fee quote fetch/errors,
+  token-gated buyer `prepare`/`process` routes, burn memo/recipient ownership
+  (including a burn already credited to another invoice), exactly-once PAID
+  netting, and the `pay.html` flow with a mocked EIP-1193 wallet + Base RPC:
+  network switch rejection, insufficient balance, approve skip, rejected
+  wallet popups, reverted burn, process failure + Resume, reload resume with
+  receipt polling, stale pending cleanup on settled invoices. No live
+  browser-wallet Base Sepolia burn is claimed.
 - **23 auto-attestation tests (`test/attestation.test.js`):** registration and
   payment-attestation args (amount stroops, asset enum, due date, operator),
   persisted receipts, no double-write on re-sync/concurrent calls, retry of
@@ -791,6 +857,22 @@ logged, returned, or committed), the server attests automatically:
   `CAON…JZBE` auth contract and old unauthenticated `CDZ3…QUEE` contract are
   kept only as clearly labelled legacy proofs; they are not the canonical
   contract.
+- **Pay from Base (Phase 4) limits (offline-tested scaffold).** The browser
+  flow is verified offline with a mocked EIP-1193 wallet, mocked Base Sepolia
+  RPC receipts and mocked fee quote; **no live browser-wallet Base Sepolia
+  burn has been run or claimed**. A real payment needs an injected EVM wallet
+  with Base Sepolia ETH + USDC, the Circle sandbox fast-fee quote to respond,
+  a server `CROSSCHAIN_RELAYER_SECRET` with a funded Stellar testnet relayer
+  for `mint_and_forward`, and a USDC invoice remainder exactly representable
+  in Base's 6 decimals (a non-zero 7th decimal is rejected with
+  `UNSUPPORTED_PRECISION`). Pending burn hashes are saved only in the current
+  browser's `localStorage` per invoice memo (no server-side job queue or
+  cross-device resume); clearing browser storage loses the automatic Resume
+  entry, though the burn is still idempotent on re-process if the hash is
+  known. The page polls Base receipts through the public
+  `https://sepolia.base.org` RPC; real wallet/provider availability,
+  fee volatility, and MetaMask-style UX are not exercised by the offline
+  tests. Testnet only.
 - **Hosted demo caveats:** the live demo at
   https://settleflow-stellar.onrender.com runs on Render's free tier, spins
   down when idle (~15 min), and has an ephemeral disk (demo data is re-seeded
@@ -821,7 +903,8 @@ server/           config, money (stroops/BigInt), store (atomic JSON + .bak reco
                   payment-identity (operation id / paging token dedup), horizon
                   watcher, attestation.js (auto Soroban registration/payment attestation +
                   verify URLs), reports, crosschain.js (CCTP V2 attestation + hook +
-                  mint_and_forward), agent.js (any-asset payment instructions +
+                  mint_and_forward), base-pay.js (buyer Base Sepolia fee-aware
+                  plan + CCTP processing), agent.js (any-asset payment instructions +
                   path quotes), intent.js (signed payment intents, HMAC), seed.js,
                   http server
 public/           dashboard, buyer payment page, pricing, styles
@@ -836,11 +919,11 @@ contracts/settlement-registry/   Soroban Rust contract (deployed to testnet), Ca
 seed/demo-store.json             public proof state loaded on hosted boot (DEMO_SEED=1), 8 invoices
 docs/screenshots/                dashboard, buyer page, pricing, report (PNG)
 render.yaml                      Render Blueprint (free plan, no card)
-test/             node:test suite (offline; 484 tests: 32 original + 9 + 100 + 200 new hard
+test/             node:test suite (offline; 512 tests: 32 original + 9 + 100 + 200 new hard
                   + 16 any-asset + 16 agent auto-pay/private link + 17 CCTP cross-chain
                   + 17 endpoint audit/regression + 4 Volume 2 planner/simulation
                   + 6 operation-identity dedup + 25 merchant auth/tenant/persistence
-                  + 19 Freighter pay-button + 23 auto-attestation)
+                  + 19 Freighter pay-button + 23 auto-attestation + 28 Base pay)
 proofs/           wallet-setup.json, proof-cases.json, circle-faucet-attempt.json,
                   usdc-sdex-quote.json, usdc-sdex-acquire.json, usdc-proof-cases.json,
                   volume-run.json, volume2.json, path-convert.json, agent-pay.json,
@@ -896,7 +979,7 @@ Free-tier honest notes:
 
 1. Stream (SSE) instead of 60s polling.
 2. Mainnet readiness review (real USDC issuer, fees, key management) — not started.
-3. Phase 4–6 roadmap items (pay from Base, real merchants, quality) — not started.
+3. Phase 4 is implemented as an offline-tested browser-wallet flow (no live browser-wallet Base proof claimed yet); Phase 5–6 roadmap items (real merchants, quality) — not started.
 
 ## Licence
 

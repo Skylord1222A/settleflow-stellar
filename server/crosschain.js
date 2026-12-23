@@ -19,12 +19,15 @@ const { fromStroops } = require('./money');
 const CCTP = {
   sourceDomain: 6, // Base Sepolia
   destinationDomain: 27, // Stellar testnet
+  baseSepoliaChainId: 84532,
+  baseSepoliaChainIdHex: '0x14a34',
   irisUrl: 'https://iris-api-sandbox.circle.com',
   forwarderContractId: 'CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ',
   // Stellar destination TokenMessengerMinter: CCTP message `recipient`.
   tokenMessengerMinterContractId: 'CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP',
   tokenMessengerV2: '0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA',
   baseSepoliaUsdc: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+  fastFinalityThreshold: 1000,
 };
 
 const MEMO_RE = /^SF-[A-Z2-9]{6}$/;
@@ -234,6 +237,68 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Circle sandbox fast-transfer fee quote. `minimumFee` is in basis points
+// (1.3 bps on sandbox). Values are 6-decimal USDC subunits in calculations.
+async function getFastFeeQuote({
+  irisUrl = CCTP.irisUrl,
+  sourceDomain = CCTP.sourceDomain,
+  destinationDomain = CCTP.destinationDomain,
+  fetchImpl = fetch,
+} = {}) {
+  const base = String(irisUrl).replace(/\/+$/, '');
+  const res = await fetchImpl(`${base}/v2/burn/USDC/fees/${sourceDomain}/${destinationDomain}`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    throw Object.assign(new Error(`Iris fee quote ${res.status}`), { statusCode: 502 });
+  }
+  const fees = await res.json();
+  const fast = (Array.isArray(fees) ? fees : []).find(
+    (f) => Number(f.finalityThreshold) === CCTP.fastFinalityThreshold
+  );
+  if (!fast) {
+    throw Object.assign(new Error('Iris fee quote has no fast transfer entry'), { statusCode: 502 });
+  }
+  const minimumFee = Number(fast.minimumFee);
+  if (!Number.isFinite(minimumFee) || minimumFee < 0 || minimumFee >= 10000) {
+    throw Object.assign(new Error(`Iris fee quote has invalid minimumFee: ${fast.minimumFee}`), { statusCode: 502 });
+  }
+  return { minimumFee, finalityThreshold: Number(fast.finalityThreshold) };
+}
+
+// Circle's documented maxFee formula: protocol fee at the minimumFee basis
+// points plus a 20% buffer. Amounts are 6-decimal USDC subunits.
+function calculateFastFee(amount, minimumFee) {
+  const feeBpsHundredths = BigInt(Math.round(Number(minimumFee) * 100));
+  const protocolFee = (BigInt(amount) * feeBpsHundredths) / 1_000_000n;
+  const maxFee = (protocolFee * 120n) / 100n;
+  return { protocolFee, maxFee };
+}
+
+// Smallest canonical burn amount whose net mint after the fast fee is at
+// least `targetNet`. Because the per-unit net increases by 0 or 1, the
+// minimal amount nets exactly `targetNet` for any fee below 100%.
+function grossUpBurnAmount(targetNet, minimumFee) {
+  if (typeof targetNet !== 'bigint' || targetNet <= 0n) {
+    throw new Error('targetNet must be a positive BigInt');
+  }
+  const fee = Number(minimumFee);
+  if (!Number.isFinite(fee) || fee < 0 || fee >= 10000) {
+    throw new Error(`invalid fast-transfer fee: ${minimumFee}`);
+  }
+  const k = BigInt(Math.round(fee * 100));
+  const net = (amount) => amount - (amount * k) / 1_000_000n;
+  let low = targetNet;
+  let high = targetNet + 1n;
+  while (net(high) < targetNet) high *= 2n;
+  while (low < high) {
+    const mid = (low + high) / 2n;
+    if (net(mid) >= targetNet) high = mid;
+    else low = mid + 1n;
+  }
+  return low;
+}
+
 function selectCompleteMessage(body) {
   const messages = Array.isArray(body?.messages) ? body.messages : [];
   return messages.find((m) => (
@@ -375,13 +440,29 @@ async function processCrosschainBurn(store, {
   sleepImpl = sleep,
   logger = null,
   tenantId = null,
+  expectedMemo = null,
+  expectedRecipient = null,
 } = {}) {
   const txId = normalizeBurnTxHash(burnTxHash);
   if (!txId) throw Object.assign(new Error('burnTxHash must be a 32-byte 0x-prefixed transaction hash'), { statusCode: 400 });
   if (!usdcIssuer) throw Object.assign(new Error('USDC issuer is not configured'), { statusCode: 500 });
+  const memoFilter = typeof expectedMemo === 'string' && expectedMemo.trim()
+    ? expectedMemo.trim().toUpperCase()
+    : null;
+  const recipientFilter = typeof expectedRecipient === 'string' && expectedRecipient.trim()
+    ? expectedRecipient.trim()
+    : null;
 
   // Exactly-once: the burn transaction hash is the canonical payment txId.
-  if (store.listPayments().some((p) => p.txId === txId)) {
+  const existing = store.listPayments().find((p) => p.txId === txId);
+  if (existing) {
+    // A duplicate must still belong to the invoice the caller is authorized for.
+    if (memoFilter && String(existing.memo || '').toUpperCase() !== memoFilter) {
+      throw Object.assign(new Error('burn does not match this invoice'), { statusCode: 400 });
+    }
+    if (recipientFilter && existing.to !== recipientFilter) {
+      throw Object.assign(new Error('burn recipient does not match this invoice'), { statusCode: 400 });
+    }
     const state = statusForTx(store, txId);
     if (tenantId && (!state.invoiceMemo || !store.getInvoiceByMemo(state.invoiceMemo, tenantId))) {
       throw Object.assign(new Error('invoice not found'), { statusCode: 404 });
@@ -412,6 +493,12 @@ async function processCrosschainBurn(store, {
   }
   if (!parsed.hook.memo) {
     throw Object.assign(new Error('hook data has no trailing SF-XXXXXX invoice memo'), { statusCode: 400 });
+  }
+  if (memoFilter && parsed.hook.memo.toUpperCase() !== memoFilter) {
+    throw Object.assign(new Error('burn does not match this invoice'), { statusCode: 400 });
+  }
+  if (recipientFilter && parsed.hook.forwardRecipient !== recipientFilter) {
+    throw Object.assign(new Error('burn recipient does not match this invoice'), { statusCode: 400 });
   }
   if (tenantId && !store.getInvoiceByMemo(parsed.hook.memo, tenantId)) {
     throw Object.assign(new Error('invoice not found'), { statusCode: 404 });
@@ -478,6 +565,9 @@ module.exports = {
   assertForwarderRouting,
   evmSenderAddress,
   normalizeBurnTxHash,
+  getFastFeeQuote,
+  calculateFastFee,
+  grossUpBurnAmount,
   fetchIrisAttestation,
   mintAndForwardStellar,
   processCrosschainBurn,

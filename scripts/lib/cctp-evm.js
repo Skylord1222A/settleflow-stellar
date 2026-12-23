@@ -8,6 +8,7 @@ const {
 } = require('viem');
 const { baseSepolia } = require('viem/chains');
 const { privateKeyToAccount } = require('viem/accounts');
+const cc = require('../../server/crosschain');
 
 const TOKEN_MESSENGER_V2_ABI = parseAbi([
   'function depositForBurnWithHook(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken, bytes32 destinationCaller, uint256 maxFee, uint32 minFinalityThreshold, bytes hookData) returns (uint64)',
@@ -65,24 +66,13 @@ async function approveUsdc({ publicClient, walletClient, amount, spender = CCTP_
   return { txHash: hash, blockNumber: receipt.blockNumber };
 }
 
-async function getFastFeeQuote({ irisUrl = CCTP_EVM.irisUrl, sourceDomain = CCTP_EVM.sourceDomain, destinationDomain = CCTP_EVM.destinationDomain, fetchImpl = fetch } = {}) {
-  const base = String(irisUrl).replace(/\/+$/, '');
-  const res = await fetchImpl(`${base}/v2/burn/USDC/fees/${sourceDomain}/${destinationDomain}`, { headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new Error(`Iris fee quote ${res.status}`);
-  const fees = await res.json();
-  const fast = (Array.isArray(fees) ? fees : []).find((f) => Number(f.finalityThreshold) === CCTP_EVM.fastFinalityThreshold);
-  if (!fast) throw new Error('Iris fee quote has no fast transfer entry');
-  return { minimumFee: Number(fast.minimumFee), finalityThreshold: Number(fast.finalityThreshold) };
-}
-
-// Circle's documented maxFee formula: protocol fee at minimumFee basis points
-// plus a 20% buffer. Values are 6-decimal USDC subunits.
-function calculateFastFee(amount, minimumFee) {
-  const feeBpsHundredths = BigInt(Math.round(Number(minimumFee) * 100));
-  const protocolFee = (BigInt(amount) * feeBpsHundredths) / 1_000_000n;
-  const maxFee = (protocolFee * 120n) / 100n;
-  return { protocolFee, maxFee };
-}
+const getFastFeeQuote = (opts = {}) => cc.getFastFeeQuote({
+  irisUrl: CCTP_EVM.irisUrl,
+  sourceDomain: CCTP_EVM.sourceDomain,
+  destinationDomain: CCTP_EVM.destinationDomain,
+  ...opts,
+});
+const calculateFastFee = cc.calculateFastFee;
 
 async function burnUsdcWithHook({
   publicClient,
