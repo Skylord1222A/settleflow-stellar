@@ -1,0 +1,185 @@
+'use strict';
+// Buyer payment routes: private pay view, Freighter prepare/submit, and
+// Base Sepolia CCTP V2 prepare/process.
+
+const { scanWallets } = require('../horizon');
+const { preparePayment, submitSignedPayment } = require('../freighter');
+const { tokensMatch } = require('../intent');
+const { normalizeBurnTxHash } = require('../crosschain');
+const { prepareBasePayment, processBasePayment } = require('../base-pay');
+const { decodeSegment, isPlainObject, readBody } = require('./shared');
+
+async function handle(req, res, url, parts, ctx) {
+  const { store, config, attestation, views, sendJson, processCrosschainBurnOnce } = ctx;
+
+  // Buyer payment page data. PRIVATE INVOICE LINK: without the invoice's
+  // private token only memo + status are exposed; with the token the buyer
+  // gets the full (still limited) view. Intentionally no payments/id ever.
+  if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'pay' && parts[2] && parts.length === 3) {
+    const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));
+    if (!invoice) {
+      await sendJson(res, 404, { error: 'invoice not found' });
+      return true;
+    }
+    const token = url.searchParams.get('token') || '';
+    if (!invoice.privateToken || !tokensMatch(token, invoice.privateToken)) {
+      await sendJson(res, 200, {
+        memoCode: invoice.memoCode,
+        status: invoice.status,
+        private: true,
+        note: 'private invoice: amount, customer and wallet are hidden - open the private payment link (with token) the merchant sent you',
+      });
+      return true;
+    }
+    await sendJson(res, 200, views.buyerPayView(invoice));
+    return true;
+  }
+
+  // Freighter pay button: build an unsigned testnet transaction for this
+  // invoice (exact memo included) after checking the payer's account funds.
+  // Both POST routes require the invoice's private token.
+  if (req.method === 'POST' && parts[0] === 'api' && parts[1] === 'pay'
+    && parts[2] && (parts[3] === 'prepare' || parts[3] === 'submit') && parts.length === 4) {
+    const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));
+    if (!invoice) {
+      await sendJson(res, 404, { error: 'invoice not found' });
+      return true;
+    }
+    if (!invoice.privateToken) {
+      await sendJson(res, 403, { error: 'invoice has no private token (legacy or seeded invoice) - create a new invoice to get one' });
+      return true;
+    }
+    const token = url.searchParams.get('token') || '';
+    if (!tokensMatch(token, invoice.privateToken)) {
+      await sendJson(res, 403, { error: 'invalid or missing private token' });
+      return true;
+    }
+    const body = await readBody(req);
+    if (!isPlainObject(body)) {
+      await sendJson(res, 400, { error: 'request body must be a JSON object', details: ['request body must be a JSON object'] });
+      return true;
+    }
+
+    if (parts[3] === 'prepare') {
+      const source = typeof body.source === 'string' ? body.source : invoice.asset.code;
+      const publicKey = typeof body.publicKey === 'string' ? body.publicKey.trim() : '';
+      try {
+        const prepared = await preparePayment({
+          invoice,
+          source,
+          publicKey,
+          horizonUrl: config.HORIZON_URL,
+        });
+        await sendJson(res, 200, prepared);
+      } catch (err) {
+        await sendJson(res, err.statusCode || 500, { error: err.message, code: err.code });
+      }
+      return true;
+    }
+
+    try {
+      const result = await submitSignedPayment({
+        invoice,
+        xdr: body.xdr,
+        horizonUrl: config.HORIZON_URL,
+      });
+      await scanWallets(store, {
+        horizonUrl: config.HORIZON_URL,
+        wallets: [invoice.receivingWallet],
+        logger: null,
+        attestation,
+      });
+      const updated = store.getInvoiceByMemo(invoice.memoCode) || invoice;
+      await sendJson(res, 200, { ...result, invoice: views.buyerPayView(updated) });
+    } catch (err) {
+      await sendJson(res, err.statusCode || 502, {
+        error: err.message,
+        code: err.code,
+        ...(err.txHash ? { txHash: err.txHash } : {}),
+      });
+    }
+    return true;
+  }
+
+  // Phase 4: pay a USDC invoice from a Base Sepolia browser wallet through
+  // CCTP V2. Both routes require the invoice's private token. `prepare`
+  // returns the fee-grossed burn plan + wallet calldata; `process` is
+  // idempotent by Base burn hash and resumes an interrupted payment.
+  if (req.method === 'POST' && parts[0] === 'api' && parts[1] === 'pay'
+    && parts[2] && parts[3] === 'base'
+    && (parts[4] === 'prepare' || parts[4] === 'process') && parts.length === 5) {
+    const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));
+    if (!invoice) {
+      await sendJson(res, 404, { error: 'invoice not found' });
+      return true;
+    }
+    if (!invoice.privateToken) {
+      await sendJson(res, 403, { error: 'invoice has no private token (legacy or seeded invoice) - create a new invoice to get one' });
+      return true;
+    }
+    const token = url.searchParams.get('token') || '';
+    if (!tokensMatch(token, invoice.privateToken)) {
+      await sendJson(res, 403, { error: 'invalid or missing private token' });
+      return true;
+    }
+    const body = await readBody(req);
+    if (!isPlainObject(body)) {
+      await sendJson(res, 400, { error: 'request body must be a JSON object', details: ['request body must be a JSON object'] });
+      return true;
+    }
+
+    if (parts[4] === 'prepare') {
+      try {
+        const plan = await prepareBasePayment({
+          invoice,
+          irisUrl: config.CROSSCHAIN_IRIS_URL,
+          forwarderContractId: config.CCTP_FORWARDER_CONTRACT_ID,
+        });
+        await sendJson(res, 200, plan);
+      } catch (err) {
+        await sendJson(res, err.statusCode || 500, { error: err.message, code: err.code });
+      }
+      return true;
+    }
+
+    if (!normalizeBurnTxHash(body.burnTxHash)) {
+      await sendJson(res, 400, { error: 'burnTxHash must be a 32-byte 0x-prefixed transaction hash' });
+      return true;
+    }
+    if (!config.CROSSCHAIN_RELAYER_SECRET) {
+      await sendJson(res, 503, { error: 'cross-chain relayer not configured (CROSSCHAIN_RELAYER_SECRET)' });
+      return true;
+    }
+    try {
+      const result = await processCrosschainBurnOnce(`invoice:${invoice.memoCode}`, store, {
+        invoice,
+        burnTxHash: body.burnTxHash,
+        irisUrl: config.CROSSCHAIN_IRIS_URL,
+        forwarderContractId: config.CCTP_FORWARDER_CONTRACT_ID,
+        usdcIssuer: config.USDC_ISSUER,
+        rpcUrl: config.SOROBAN_RPC_URL,
+        relayerSecret: config.CROSSCHAIN_RELAYER_SECRET,
+      }, processBasePayment);
+      let updated = store.getInvoiceByMemo(invoice.memoCode) || invoice;
+      if (result.status !== 'UNMATCHED') {
+        try {
+          await attestation.syncInvoice(updated);
+          updated = store.getInvoiceByMemo(invoice.memoCode) || updated;
+        } catch (err) {
+          console.error(`[attest] crosschain ${invoice.memoCode}: ${err.message}`);
+        }
+      }
+      await sendJson(res, result.duplicate ? 200 : 201, {
+        ...result,
+        invoice: views.buyerPayView(updated),
+      });
+    } catch (err) {
+      await sendJson(res, err.statusCode || 502, { error: err.message, code: err.code });
+    }
+    return true;
+  }
+
+  return false;
+}
+
+module.exports = { handle };

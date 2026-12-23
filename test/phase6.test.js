@@ -1,0 +1,113 @@
+'use strict';
+// Offline tests for Phase 6: CI workflow, route-module split, README cleanup.
+// No network.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..');
+const SECRET_RE = /\bS[A-Z2-7]{55}\b/;
+const HASH_RE = /\b[0-9a-f]{64}\b/g;
+
+test('ci: GitHub Actions runs npm test and cargo test without secrets', () => {
+  const workflowPath = path.join(ROOT, '.github', 'workflows', 'ci.yml');
+  const yaml = fs.readFileSync(workflowPath, 'utf8');
+  assert.match(yaml, /^on:\s*$/m);
+  assert.match(yaml, /^\s*push:\s*$/m);
+  assert.match(yaml, /^\s*pull_request:\s*$/m);
+  assert.match(yaml, /permissions:\s*\n\s*contents:\s*read/);
+  assert.match(yaml, /uses:\s*actions\/checkout@v4/);
+  assert.match(yaml, /uses:\s*actions\/setup-node@v4/);
+  assert.match(yaml, /node-version:\s*'24'/);
+  assert.match(yaml, /run:\s*npm ci/);
+  assert.match(yaml, /run:\s*npm test/);
+  assert.match(yaml, /uses:\s*dtolnay\/rust-toolchain@stable/);
+  assert.match(yaml, /run:\s*cargo test --manifest-path contracts\/settlement-registry\/Cargo\.toml/);
+  assert.ok(!SECRET_RE.test(yaml), 'workflow must not contain secret keys');
+  assert.ok(!/_SECRET|DATABASE_URL|MERCHANT_TOKENS/.test(yaml), 'workflow must not reference secret env vars');
+});
+
+test('routes: server/index.js delegates to route modules', () => {
+  const index = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8');
+  assert.ok(index.split('\n').length < 250, 'index.js should stay a thin entry point');
+  assert.match(index, /require\('\.\/routes\/api'\)/);
+  assert.match(index, /require\('\.\/routes\/pages'\)/);
+  assert.ok(!index.includes('async function handleApi'));
+  assert.ok(!index.includes('function buyerPayView'));
+  assert.ok(!index.includes("url.pathname === '/api/invoices'"));
+  assert.ok(!index.includes("url.pathname === '/api/report.json'"));
+
+  const routeFiles = ['shared', 'api', 'pages', 'invoices', 'pay', 'agent', 'wallets', 'crosschain', 'reports'];
+  for (const name of routeFiles) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'server', 'routes', `${name}.js`)), `missing route module ${name}`);
+  }
+  assert.equal(typeof require('../server/routes/api').createApiRouter, 'function');
+  assert.equal(typeof require('../server/routes/pages').createPageRouter, 'function');
+  for (const name of ['invoices', 'pay', 'agent', 'wallets', 'crosschain', 'reports']) {
+    assert.equal(typeof require(`../server/routes/${name}`).handle, 'function', name);
+  }
+});
+
+test('readme: problem, live link, 3-step judge path, key hashes, honest limits; details moved out', () => {
+  const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  assert.match(readme, /^## Problem$/m);
+  assert.match(readme, /^## Live demo$/m);
+  assert.match(readme, /^## Judge in 3 steps$/m);
+  assert.match(readme, /^## Key transactions and contract$/m);
+  assert.match(readme, /^## Honest limits$/m);
+  assert.match(readme, /^## Docs$/m);
+  assert.ok(readme.includes('https://settleflow-stellar.onrender.com'));
+  assert.ok((readme.match(HASH_RE) || []).length >= 10, 'key tx hashes stay in README');
+  assert.ok(readme.includes('CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B'));
+  assert.ok(readme.includes('CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE'));
+  assert.match(readme, /18\/18 MATCH/);
+  assert.match(readme, /Legacy Soroban contract/i);
+  assert.match(readme, /442\/442/);
+  assert.match(readme, /200 new hard tests/);
+  assert.match(readme, /Node 24\.11\.0/);
+  assert.match(readme, /Testnet only/i);
+  assert.match(readme, /Zero users/i);
+  assert.ok(!SECRET_RE.test(readme), 'README must not contain secret keys');
+
+  for (const movedHeading of [
+    /^## Final proof table/m,
+    /^## CCTP V2 cross-chain hook/m,
+    /^## Run, API, stack/m,
+    /^## Merchant auth, tenant isolation/m,
+    /^## Hosting on Render/m,
+    /^## Layout/m,
+  ]) {
+    assert.ok(!movedHeading.test(readme), `README should not keep moved section ${movedHeading}`);
+  }
+  for (const doc of ['proofs.md', 'product.md', 'development.md', 'operations.md']) {
+    assert.ok(readme.includes(`docs/${doc}`), `README should link docs/${doc}`);
+  }
+});
+
+test('docs: moved details are preserved and local markdown links resolve', () => {
+  const expected = {
+    'proofs.md': ['## Final proof table', '## CCTP V2 cross-chain hook', '## Real examples', '## Step 2 detail', '## Step 3 detail', '### Legacy contract proofs', '## Automatic on-chain attestation', '## Screenshots'],
+    'product.md': ['## Who pays', '### Market feedback', '## How it works'],
+    'development.md': ['## Run, API, stack', '### API', '### Pages', '### Stack', '### Tests', '## Layout'],
+    'operations.md': ['## Merchant auth, tenant isolation & persistence', '## Hosting on Render', '## Next milestones', '## Licence'],
+  };
+  for (const [file, headings] of Object.entries(expected)) {
+    const fullPath = path.join(ROOT, 'docs', file);
+    const text = fs.readFileSync(fullPath, 'utf8');
+    assert.ok(text.length > 1000, `${file} should contain moved detail`);
+    assert.ok(!SECRET_RE.test(text), `${file} must not contain secret keys`);
+    for (const heading of headings) {
+      assert.ok(text.includes(heading), `${file} missing ${heading}`);
+    }
+    const linkRe = /!?\[[^\]]*\]\(([^)]+)\)/g;
+    let match;
+    while ((match = linkRe.exec(text)) !== null) {
+      const target = match[1].split('#')[0];
+      if (!target || /^https?:\/\//.test(target)) continue;
+      const resolved = path.resolve(path.dirname(fullPath), target);
+      assert.ok(fs.existsSync(resolved), `${file} broken link ${target}`);
+    }
+  }
+});

@@ -1,0 +1,124 @@
+# Operations, auth and hosting
+
+Merchant auth and tenant isolation, persistence, Render hosting, next milestones and licence. Summary is in the [README](../README.md).
+
+## Merchant auth, tenant isolation & persistence
+
+- **Simple merchant token auth (fail closed).** `MERCHANT_TOKENS` is a
+  comma-separated list of `token=tenantId` pairs. **One active private token
+  per merchant tenant**: if the same tenant appears twice, the later token
+  replaces the earlier one (same for a repeated token), so rotation is done by
+  editing the secret env value and restarting/redeploying. Real tokens belong
+  in `.env` locally or the host's secret environment variables — never in git.
+  When unset/empty, the dashboard, `/report.html` and every merchant API route
+  return 401; only `/api/health`, static buyer assets, `/pricing`, `/pay/:memo`
+  and the private-token-gated buyer routes `GET /api/pay/:memo` and
+  `GET /api/agent/:memo` stay public. Accepted carriers:
+  `Authorization: Bearer <token>`, `X-Merchant-Token: <token>`, `?token=<token>`
+  (API or `/?token=`), or the HttpOnly `sf_merchant` cookie that `/` sets
+  after validating `?token=`. Tokens are compared in constant time and never
+  logged or echoed. This is static bearer-token auth, not a full account
+  system: no user accounts, sessions, RBAC, rotation UI or password reset.
+- **Tenant isolation.** Invoices carry `tenantId`; tokens map to a tenant.
+  Invoice list/create/get, watched wallets, scan targets, unmatched payments,
+  report JSON/CSV/HTML and cross-chain processing are scoped to the
+  authenticated tenant. Legacy/seeded data without `tenantId` (and unowned
+  legacy wallets/payments) map to the `default` tenant. Create requests cannot
+  override their token's tenant via the request body.
+- **Durable Postgres snapshots (Phase 5 — Neon Free selected, $0/month).**
+  Because Render's free web service has an ephemeral disk, Phase 5 adds an
+  optional durable snapshot store (`server/pg-store.js`, `pg` dependency)
+  activated only when the secret **`DATABASE_URL`** env var is set. Neon's
+  Free plan (checked 2026-12-23) is permanent, no credit card: **1 GB Postgres
+  storage per project, 20 GB account total, 100 CU-hours per project/month,
+  scales to zero after 5 minutes idle**. The adapter creates one table
+  `settleflow_store` and keeps the whole store as a single JSONB row
+  (`id='default'`); the connection string is never logged or committed, and
+  `render.yaml` does not contain it.
+  - **Boot:** when `DATABASE_URL` is set the server loads the snapshot before
+    listening, hydrates the in-memory `Store`, attaches the remote adapter and
+    only then applies `DEMO_SEED=1` (seed runs only when the durable store is
+    empty). On failure to initialize, production exits instead of silently
+    starting ephemeral.
+  - **Writes:** every `store.save()` still writes the local atomic JSON file
+    (with `.bak` recovery) and enqueues an ordered Postgres snapshot write.
+    API responses await `store.flush()` before finishing; if the latest
+    snapshot commit fails, the response is `503 {error:"persistence
+    unavailable"}` without exposing database details. A later successful save
+    recovers. No `DATABASE_URL` means the original local JSON-only behavior.
+  - **Tests:** `test/merchant-pg.test.js` (9/9, offline) simulates a redeploy
+    with an empty local disk hydrated from a fake-pool snapshot and verifies
+    HTTP responses wait for commit/fail closed. **No live Neon database has
+    been created or connected in this repo yet**, so real Neon connectivity
+    and the hosted demo's durability stay pending until `DATABASE_URL` is added
+    in Render's secret env.
+- **Atomic JSON + restart recovery (local fallback).** `server/store.js` writes a unique temp
+  file, fsyncs, renames over the main file and fsyncs the directory (where
+  supported), keeping the previous valid main as `store.json.bak`. On load, a
+  corrupt or missing main file is recovered from a valid `.bak` and rewritten
+  atomically; a corrupt main with no valid backup still throws `SyntaxError`.
+  `test/auth-persistence.test.js` covers atomic save (no temp leftovers),
+  restart reload, corrupt/missing recovery, and corrupt-without-backup failure.
+- **Hosted demo token:** `render.yaml` sets the public, non-secret
+  `MERCHANT_TOKENS=demo-merchant-token=default` so judges can open
+  `/?token=demo-merchant-token`. Do not reuse it for real data; set real
+  tokens in Render's secret environment variables.
+
+
+## Hosting on Render (free plan, no credit card)
+
+**Live service:** https://settleflow-stellar.onrender.com
+
+The repo ships a Render Blueprint (`render.yaml`). Two ways to deploy:
+
+**A. Blueprint (in the Render dashboard):**
+1. Create a free Render account (GitHub sign-in; no card required).
+2. Dashboard → **New → Blueprint** → pick this repo → **Apply**.
+3. Render reads `render.yaml` and creates the free web service
+   `settleflow-stellar`:
+   - runtime `node`, plan `free`, region `oregon`, branch `master`
+   - build `npm ci --omit=dev`, start `npm start`, health check `/api/health`
+   - env: `NODE_VERSION=24.11.0`, `DEMO_SEED=1`, `NODE_ENV=production`,
+     testnet Horizon/Soroban URLs, testnet USDC issuer,
+     `SETTLEMENT_CONTRACT_ID=CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B`,
+     `MERCHANT_TOKENS=demo-merchant-token=default` (public demo bearer token)
+4. Auto-deploy is enabled on `master`; the live URL is
+   `https://settleflow-stellar.onrender.com`.
+
+**B. Manual web service:** create a Web Service pointing at this repo with
+the same values as `render.yaml`.
+
+Free-tier honest notes:
+
+- **Spins down when idle** (~15 min); the next request pays a cold start.
+- **Ephemeral disk:** `data/store.json` resets on deploy/restart. With
+  `DEMO_SEED=1` the server reloads the bundled public proof state
+  (`seed/demo-store.json`: the 8 Step 2 testnet proof invoices) on boot.
+  Invoices you create on the hosted demo may disappear after a restart.
+- **Durable data (Phase 5, optional, $0):** create a free Neon project
+  (neon.com, no card; Free plan: 1 GB/project, 20 GB account, 100 CU-hours per
+  project/month, scales to zero), copy its Postgres connection string, and add
+  it to the Render service as a **secret** env var `DATABASE_URL` (Render
+  Dashboard → Environment → Add Environment Variable; do not put it in
+  `render.yaml` or git). On the next boot the server restores the snapshot
+  before listening and commits every mutation before responding; created
+  invoices then survive Render restarts and redeploys. Leave `DATABASE_URL`
+  unset to keep the local JSON store.
+- **No signing keys in this blueprint:** the hosted demo never signs payments
+  and gets no operator key (`SOROBAN_OPERATOR_SECRET`), so automatic on-chain
+  attestation stays disabled and dashboard/buyer "Verify on Stellar" links
+  point at the public contract. Only public testnet config values are in
+  `render.yaml`. The `MERCHANT_TOKENS` value is a public demo bearer token;
+  replace it with real tokens in Render's secret env for any non-demo use, and
+  put any operator key in Render secret env too (never in git).
+
+## Next milestones
+
+1. Stream (SSE) instead of 60s polling.
+2. Mainnet readiness review (real USDC issuer, fees, key management) — not started.
+3. Phase 4 is implemented as an offline-tested browser-wallet flow (no live browser-wallet Base proof claimed yet). Phase 5 is implemented: one active private token per merchant tenant with tenant isolation tested, plus optional Neon Free Postgres snapshot persistence (offline-tested; add secret `DATABASE_URL` to activate). Phase 6 is implemented: GitHub Actions runs `npm test` and `cargo test`, `server/index.js` delegates to route modules, and detailed README sections moved to `docs/`.
+
+
+## Licence
+
+MIT — see [LICENSE](../LICENSE). Copyright (c) 2026 **Adeniyi Adebayo**.
