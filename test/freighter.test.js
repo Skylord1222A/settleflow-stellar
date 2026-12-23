@@ -1,0 +1,866 @@
+'use strict';
+// Phase 2: Freighter pay button support.
+// Offline tests for server/freighter.js, the token-gated buyer
+// prepare/submit endpoints, and the pay.html wallet flow (mocked Freighter +
+// mocked Horizon). No network, no secrets committed.
+
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const {
+  Account, Asset, BASE_FEE, Keypair, Memo, Networks, Operation, TransactionBuilder,
+} = require('@stellar/stellar-sdk');
+
+const ROOT = path.join(__dirname, '..');
+const freighter = require('../server/freighter');
+const { preparePayment, validateSignedTx, submitSignedPayment, availableXlmStroops } = freighter;
+const { toStroops } = require('../server/money');
+
+const USDC_ISSUER = 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5';
+const USDC = { code: 'USDC', issuer: USDC_ISSUER };
+const WALLET_A = 'GAKDEMUODSWEDDC65BH3EGAEAU6X6V6CGYS36VWOIY6FIQFEB4U5XCQK';
+const WALLET_B = 'GBGZID6BWPKMW2S46JSAJAL5IIF5TFOO5O7EGRLZ33C6U3GTER5RJRZH';
+const HORIZON = 'https://horizon-testnet.stellar.org';
+const TEST_MERCHANT_TOKEN = 'test-token-a';
+const TEST_SECRET = 'sf-freighter-test-intent-secret-0123456789';
+
+const PAYER_KP = Keypair.random();
+const PAYER = PAYER_KP.publicKey();
+const OTHER_KP = Keypair.random();
+let baseUrl = '';
+
+function tmpDir(prefix) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+function fixtureInvoice(patch = {}) {
+  return {
+    id: 'inv-freighter-1',
+    memoCode: 'SF-ABCDEF',
+    customer: 'Freighter Co',
+    amount: '10.00',
+    asset: USDC,
+    dueDate: '2026-12-31',
+    receivingWallet: WALLET_A,
+    createdAt: '2026-12-23T00:00:00.000Z',
+    payments: [],
+    receivedAmount: '0.0',
+    status: 'UNPAID',
+    ...patch,
+  };
+}
+
+function accountFixture({ xlm = '10.0', usdc = null, issuer = USDC_ISSUER, subentries = 0 } = {}) {
+  const balances = [{ asset_type: 'native', balance: xlm }];
+  if (usdc !== null) {
+    balances.push({
+      asset_type: 'credit_alphanum4',
+      asset_code: 'USDC',
+      asset_issuer: issuer,
+      balance: usdc,
+    });
+  }
+  return {
+    sequence: '123',
+    subentry_count: subentries,
+    num_sponsoring: 0,
+    num_sponsored: 0,
+    balances,
+  };
+}
+
+function jsonResponse(body, status = 200) {
+  const text = typeof body === 'string' ? body : JSON.stringify(body);
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => (typeof body === 'string' ? JSON.parse(body) : body),
+    text: async () => text,
+  };
+}
+
+async function withOutboundMock(handler, fn) {
+  const original = global.fetch;
+  const calls = [];
+  global.fetch = async (url, opts = {}) => {
+    if (baseUrl && String(url).startsWith(baseUrl)) return original(url, opts);
+    const call = { url: String(url), opts };
+    calls.push(call);
+    return handler(call);
+  };
+  try {
+    const result = await fn(calls);
+    return { result, calls };
+  } finally {
+    global.fetch = original;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// A. preparePayment (unsigned tx building + balance/trustline preflight)
+
+test('freighter prepare: direct XLM payment builds an unsigned tx with the exact memo', async () => {
+  const inv = fixtureInvoice({ asset: { code: 'XLM' }, amount: '5.00', memoCode: 'SF-XLM123' });
+  const { result: prepared, calls } = await withOutboundMock(
+    () => jsonResponse(accountFixture({ xlm: '10.0' })),
+    () => preparePayment({ invoice: inv, source: 'XLM', publicKey: PAYER, horizonUrl: HORIZON })
+  );
+  assert.equal(prepared.network, 'TESTNET');
+  assert.equal(prepared.networkPassphrase, Networks.TESTNET);
+  assert.equal(prepared.memo, 'SF-XLM123');
+  assert.equal(prepared.op, 'payment');
+  assert.equal(prepared.publicKey, PAYER);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\/accounts\//);
+
+  const tx = TransactionBuilder.fromXDR(prepared.xdr, Networks.TESTNET);
+  assert.equal(tx.signatures.length, 0);
+  assert.equal(tx.memo.type, 'text');
+  assert.equal(Buffer.from(tx.memo.value).toString('utf8'), 'SF-XLM123');
+  assert.equal(tx.operations.length, 1);
+  const op = tx.operations[0];
+  assert.equal(op.type, 'payment');
+  assert.equal(op.destination, WALLET_A);
+  assert.equal(op.asset.isNative(), true);
+  assert.equal(toStroops(op.amount), toStroops('5.0'));
+});
+
+test('freighter prepare: direct USDC payment requires a matching trustline and balance', async () => {
+  const inv = fixtureInvoice({ amount: '10.00' });
+  const { result: prepared } = await withOutboundMock(
+    () => jsonResponse(accountFixture({ xlm: '10.0', usdc: '25.0' })),
+    () => preparePayment({ invoice: inv, source: 'USDC', publicKey: PAYER, horizonUrl: HORIZON })
+  );
+  assert.equal(prepared.op, 'payment');
+  assert.equal(prepared.source, 'USDC');
+  assert.equal(prepared.payment.memo, 'SF-ABCDEF');
+  const tx = TransactionBuilder.fromXDR(prepared.xdr, Networks.TESTNET);
+  const op = tx.operations[0];
+  assert.equal(op.type, 'payment');
+  assert.equal(op.asset.code, 'USDC');
+  assert.equal(op.asset.issuer, USDC_ISSUER);
+  assert.equal(toStroops(op.amount), toStroops('10.0'));
+});
+
+test('freighter prepare: XLM->USDC uses live Horizon quote and pathPaymentStrictReceive', async () => {
+  const inv = fixtureInvoice({ amount: '10.00' });
+  const { result: prepared, calls } = await withOutboundMock(({ url }) => {
+    if (url.includes('/paths/strict-receive')) {
+      return jsonResponse({ _embedded: { records: [
+        { source_asset_type: 'native', source_amount: '4.7', destination_amount: '10.0', path: [] },
+      ] } });
+    }
+    return jsonResponse(accountFixture({ xlm: '10.0' }));
+  }, () => preparePayment({ invoice: inv, source: 'XLM', publicKey: PAYER, horizonUrl: HORIZON }));
+  assert.equal(prepared.op, 'pathPaymentStrictReceive');
+  assert.equal(prepared.source, 'XLM');
+  assert.equal(prepared.payment.sendMax, '4.935');
+  assert.equal(prepared.payment.destAmount, '10.0');
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].url, /\/paths\/strict-receive/);
+
+  const tx = TransactionBuilder.fromXDR(prepared.xdr, Networks.TESTNET);
+  const op = tx.operations[0];
+  assert.equal(op.type, 'pathPaymentStrictReceive');
+  assert.equal(op.sendAsset.isNative(), true);
+  assert.equal(toStroops(op.sendMax), toStroops('4.935'));
+  assert.equal(op.destAsset.code, 'USDC');
+  assert.equal(op.destAsset.issuer, USDC_ISSUER);
+  assert.equal(toStroops(op.destAmount), toStroops('10.0'));
+  assert.equal(op.destination, WALLET_A);
+  assert.equal(Buffer.from(tx.memo.value).toString('utf8'), 'SF-ABCDEF');
+});
+
+test('freighter prepare: missing USDC trustline is a clear NO_TRUSTLINE error', async () => {
+  const inv = fixtureInvoice({ amount: '10.00' });
+  await withOutboundMock(
+    () => jsonResponse(accountFixture({ xlm: '10.0', usdc: null })),
+    () => assert.rejects(
+      preparePayment({ invoice: inv, source: 'USDC', publicKey: PAYER, horizonUrl: HORIZON }),
+      (err) => err.code === 'NO_TRUSTLINE' && /no USDC trustline/i.test(err.message) && /Add the testnet USDC trustline/i.test(err.message)
+    )
+  );
+  // Wrong issuer trustline is equally absent.
+  await withOutboundMock(
+    () => jsonResponse(accountFixture({ xlm: '10.0', usdc: '50.0', issuer: WALLET_B })),
+    () => assert.rejects(
+      preparePayment({ invoice: inv, source: 'USDC', publicKey: PAYER, horizonUrl: HORIZON }),
+      (err) => err.code === 'NO_TRUSTLINE'
+    )
+  );
+});
+
+test('freighter prepare: low XLM and low USDC balances are clear LOW_BALANCE errors', async () => {
+  const xlmInv = fixtureInvoice({ asset: { code: 'XLM' }, amount: '5.00' });
+  await withOutboundMock(
+    () => jsonResponse(accountFixture({ xlm: '2.0' })),
+    () => assert.rejects(
+      preparePayment({ invoice: xlmInv, source: 'XLM', publicKey: PAYER, horizonUrl: HORIZON }),
+      (err) => err.code === 'LOW_BALANCE' && /Low XLM balance/i.test(err.message) && /need 5\.00001 XLM/.test(err.message)
+    )
+  );
+
+  const usdcInv = fixtureInvoice({ amount: '10.00' });
+  await withOutboundMock(
+    () => jsonResponse(accountFixture({ xlm: '10.0', usdc: '3.0' })),
+    () => assert.rejects(
+      preparePayment({ invoice: usdcInv, source: 'USDC', publicKey: PAYER, horizonUrl: HORIZON }),
+      (err) => err.code === 'LOW_BALANCE' && /Low USDC balance/i.test(err.message) && /only 3\.0 USDC/.test(err.message)
+    )
+  );
+});
+
+test('freighter prepare: reserve calculation and path low balance use spendable XLM', async () => {
+  const inv = fixtureInvoice({ amount: '10.00' });
+  // 5.0 XLM with 1 subentry: reserve (2+1)*0.5 = 1.5, spendable = 3.5 XLM.
+  const acct = accountFixture({ xlm: '5.0', subentries: 1 });
+  assert.equal(availableXlmStroops(acct), 35_000_000n);
+  await withOutboundMock(({ url }) => {
+    if (url.includes('/paths/strict-receive')) {
+      return jsonResponse({ _embedded: { records: [
+        { source_asset_type: 'native', source_amount: '4.7', destination_amount: '10.0', path: [] },
+      ] } });
+    }
+    return jsonResponse(acct);
+  }, () => assert.rejects(
+    preparePayment({ invoice: inv, source: 'XLM', publicKey: PAYER, horizonUrl: HORIZON }),
+    (err) => err.code === 'LOW_BALANCE' && /Low XLM balance/i.test(err.message)
+  ));
+});
+
+test('freighter prepare: unfunded account, bad key, unsupported source and settled invoice', async () => {
+  const inv = fixtureInvoice({ amount: '10.00' });
+  await withOutboundMock(
+    () => jsonResponse({ error: 'not found' }, 404),
+    () => assert.rejects(
+      preparePayment({ invoice: inv, source: 'USDC', publicKey: PAYER, horizonUrl: HORIZON }),
+      (err) => err.code === 'ACCOUNT_NOT_FUNDED' && /not funded/.test(err.message) && /Friendbot/.test(err.message)
+    )
+  );
+  await withOutboundMock(
+    () => { throw new Error('should not fetch'); },
+    () => assert.rejects(
+      preparePayment({ invoice: inv, source: 'USDC', publicKey: 'NOPE', horizonUrl: HORIZON }),
+      (err) => err.code === 'INVALID_WALLET'
+    )
+  );
+  await withOutboundMock(
+    () => { throw new Error('should not fetch'); },
+    () => assert.rejects(
+      preparePayment({ invoice: inv, source: 'EURC', publicKey: PAYER, horizonUrl: HORIZON }),
+      (err) => err.code === 'UNSUPPORTED_SOURCE'
+    )
+  );
+  await withOutboundMock(
+    () => { throw new Error('should not fetch'); },
+    () => assert.rejects(
+      preparePayment({
+        invoice: fixtureInvoice({ status: 'PAID', receivedAmount: '10.0' }),
+        source: 'USDC', publicKey: PAYER, horizonUrl: HORIZON,
+      }),
+      (err) => err.statusCode === 409 && err.code === 'ALREADY_SETTLED'
+    )
+  );
+});
+
+test('freighter prepare: a PARTIAL invoice asks only for the remainder', async () => {
+  const inv = fixtureInvoice({ amount: '10.00', receivedAmount: '4.0', status: 'PARTIAL' });
+  const { result: prepared } = await withOutboundMock(
+    () => jsonResponse(accountFixture({ xlm: '10.0', usdc: '20.0' })),
+    () => preparePayment({ invoice: inv, source: 'USDC', publicKey: PAYER, horizonUrl: HORIZON })
+  );
+  assert.equal(prepared.payment.amount, '6.0');
+});
+
+// ---------------------------------------------------------------------------
+// B. signed transaction validation + submit
+
+function makeSignedTx({
+  kp = PAYER_KP, invoice = fixtureInvoice(), operations, signWith = [kp], memo = invoice.memoCode,
+} = {}) {
+  const account = new Account(kp.publicKey(), '123');
+  let builder = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET });
+  const ops = operations || [Operation.payment({
+    destination: invoice.receivingWallet,
+    asset: new Asset('USDC', USDC_ISSUER),
+    amount: '10.0',
+  })];
+  for (const op of ops) builder = builder.addOperation(op);
+  const tx = builder.addMemo(Memo.text(memo)).setTimeout(60).build();
+  for (const signer of signWith) if (signer) tx.sign(signer);
+  return tx.toXDR();
+}
+
+test('freighter validate: signed tx matching the invoice passes; malformed/mismatched ones fail clearly', () => {
+  const inv = fixtureInvoice();
+  const good = validateSignedTx(makeSignedTx({ invoice: inv }), inv);
+  assert.equal(good.operations.length, 1);
+
+  assert.throws(() => validateSignedTx('', inv), (e) => e.code === 'INVALID_XDR');
+  assert.throws(() => validateSignedTx('not-xdr', inv), (e) => e.code === 'INVALID_XDR');
+  assert.throws(
+    () => validateSignedTx(makeSignedTx({ invoice: inv, signWith: [] }), inv),
+    (e) => e.code === 'UNSIGNED_TX'
+  );
+  assert.throws(
+    () => validateSignedTx(makeSignedTx({ invoice: inv, signWith: [OTHER_KP] }), inv),
+    (e) => e.code === 'INVALID_SIGNATURE'
+  );
+  assert.throws(
+    () => validateSignedTx(makeSignedTx({ invoice: inv, memo: 'SF-WRONG1' }), inv),
+    (e) => e.code === 'MEMO_MISMATCH'
+  );
+  assert.throws(
+    () => validateSignedTx(makeSignedTx({
+      invoice: inv,
+      operations: [Operation.payment({ destination: WALLET_B, asset: new Asset('USDC', USDC_ISSUER), amount: '10.0' })],
+    }), inv),
+    (e) => e.code === 'DESTINATION_MISMATCH'
+  );
+  assert.throws(
+    () => validateSignedTx(makeSignedTx({
+      invoice: inv,
+      operations: [Operation.payment({ destination: WALLET_A, asset: Asset.native(), amount: '10.0' })],
+    }), inv),
+    (e) => e.code === 'ASSET_MISMATCH'
+  );
+  assert.throws(
+    () => validateSignedTx(makeSignedTx({
+      invoice: inv,
+      operations: [Operation.payment({ destination: WALLET_A, asset: new Asset('USDC', USDC_ISSUER), amount: '9.0' })],
+    }), inv),
+    (e) => e.code === 'AMOUNT_CHANGED' && e.statusCode === 409
+  );
+  assert.throws(
+    () => validateSignedTx(makeSignedTx({
+      invoice: inv,
+      operations: [
+        Operation.payment({ destination: WALLET_A, asset: new Asset('USDC', USDC_ISSUER), amount: '10.0' }),
+        Operation.payment({ destination: WALLET_A, asset: new Asset('USDC', USDC_ISSUER), amount: '1.0' }),
+      ],
+    }), inv),
+    (e) => e.code === 'INVALID_OPERATION'
+  );
+  assert.throws(
+    () => validateSignedTx(makeSignedTx({ invoice: inv }), fixtureInvoice({ receivedAmount: '10.0', status: 'PAID' })),
+    (e) => e.code === 'ALREADY_SETTLED' && e.statusCode === 409
+  );
+});
+
+test('freighter validate: pathPaymentStrictReceive XLM->USDC matches the invoice', () => {
+  const inv = fixtureInvoice();
+  const pathTx = makeSignedTx({
+    invoice: inv,
+    operations: [Operation.pathPaymentStrictReceive({
+      sendAsset: Asset.native(),
+      sendMax: '4.935',
+      destination: WALLET_A,
+      destAsset: new Asset('USDC', USDC_ISSUER),
+      destAmount: '10.0',
+      path: [],
+    })],
+  });
+  const tx = validateSignedTx(pathTx, inv);
+  assert.equal(tx.operations[0].type, 'pathPaymentStrictReceive');
+
+  const wrongDest = makeSignedTx({
+    invoice: inv,
+    operations: [Operation.pathPaymentStrictReceive({
+      sendAsset: Asset.native(),
+      sendMax: '4.935',
+      destination: WALLET_A,
+      destAsset: Asset.native(),
+      destAmount: '10.0',
+      path: [],
+    })],
+  });
+  assert.throws(() => validateSignedTx(wrongDest, inv), (e) => e.code === 'ASSET_MISMATCH');
+});
+
+test('freighter submit: submits signed XDR to Horizon, waits for inclusion, returns hash and ledger', async () => {
+  const inv = fixtureInvoice();
+  const signedXdr = makeSignedTx({ invoice: inv });
+  const hash = 'abc123hash';
+  const { result, calls } = await withOutboundMock(({ url, opts }) => {
+    if (url.endsWith('/transactions') && opts.method === 'POST') {
+      return jsonResponse({ hash });
+    }
+    if (url.endsWith(`/transactions/${hash}`)) {
+      return jsonResponse({ hash, successful: true, ledger: 42 });
+    }
+    throw new Error(`unexpected Horizon call ${url}`);
+  }, () => submitSignedPayment({ invoice: inv, xdr: signedXdr, horizonUrl: HORIZON }));
+  assert.deepEqual(result, { txHash: hash, ledger: 42, successful: true });
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].opts.body, /^tx=/);
+});
+
+test('freighter submit: Horizon rejection is surfaced as SUBMIT_FAILED', async () => {
+  const inv = fixtureInvoice();
+  const signedXdr = makeSignedTx({ invoice: inv });
+  await withOutboundMock(
+    () => jsonResponse({ extras: { result_codes: { transaction: 'tx_bad_seq' } } }, 400),
+    () => assert.rejects(
+      submitSignedPayment({ invoice: inv, xdr: signedXdr, horizonUrl: HORIZON }),
+      (e) => e.code === 'SUBMIT_FAILED' && /tx_bad_seq/.test(e.message)
+    )
+  );
+});
+
+// ---------------------------------------------------------------------------
+// C. HTTP buyer endpoints (private-token gated, no merchant auth needed)
+
+let server = null;
+let serverStore = null;
+let serverTmp = null;
+
+async function httpReq(pathname, opts = {}) {
+  const { method = 'GET', body, merchant = true } = opts;
+  const headers = { ...(opts.headers || {}) };
+  if (merchant) headers.Authorization = `Bearer ${TEST_MERCHANT_TOKEN}`;
+  const res = await fetch(baseUrl + pathname, { method, headers, body });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* non-JSON */ }
+  return { status: res.status, headers: res.headers, text, json };
+}
+
+function postJson(pathname, body, opts = {}) {
+  return httpReq(pathname, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    ...opts,
+  });
+}
+
+before(async () => {
+  serverTmp = tmpDir('sf-freighter-');
+  process.env.PORT = '0';
+  process.env.DATA_DIR = serverTmp;
+  process.env.DEMO_SEED = '0';
+  process.env.NODE_ENV = 'test';
+  process.env.MERCHANT_TOKENS = 'test-token-a=default';
+  process.env.WATCH_WALLETS = ',';
+  process.env.INTENT_SECRET = TEST_SECRET;
+  const mod = require('../server/index');
+  server = mod.server;
+  serverStore = mod.store;
+  if (!server.listening) await new Promise((resolve) => server.once('listening', resolve));
+  baseUrl = `http://localhost:${server.address().port}`;
+});
+
+after(async () => {
+  if (server) {
+    await new Promise((resolve) => {
+      server.close(resolve);
+      if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+    });
+  }
+  if (serverTmp) fs.rmSync(serverTmp, { recursive: true, force: true });
+});
+
+test('api freighter: prepare/submit require the invoice private token and merchant auth is not needed', async () => {
+  const created = await postJson('/api/invoices', {
+    customer: 'Freighter API Co', amount: '5.00', asset: 'XLM',
+    dueDate: '2027-01-15', receivingWallet: WALLET_B,
+  });
+  assert.equal(created.status, 201);
+  const { memoCode, privateToken } = created.json.invoice;
+
+  const missing = await postJson(`/api/pay/${memoCode}/prepare`, { source: 'XLM', publicKey: PAYER }, { merchant: false });
+  assert.equal(missing.status, 403);
+  assert.match(missing.json.error, /private token/);
+  const wrong = await postJson(`/api/pay/${memoCode}/submit?token=bad`, { xdr: 'x' }, { merchant: false });
+  assert.equal(wrong.status, 403);
+
+  const badKey = await withOutboundMock(
+    () => { throw new Error('should not call Horizon'); },
+    () => postJson(`/api/pay/${memoCode}/prepare?token=${privateToken}`,
+      { source: 'XLM', publicKey: 'NOPE' }, { merchant: false })
+  );
+  assert.equal(badKey.result.status, 400);
+  assert.equal(badKey.result.json.code, 'INVALID_WALLET');
+  assert.equal(badKey.calls.length, 0);
+
+  const good = await withOutboundMock(
+    () => jsonResponse(accountFixture({ xlm: '10.0' })),
+    () => postJson(`/api/pay/${memoCode}/prepare?token=${privateToken}`,
+      { source: 'XLM', publicKey: PAYER }, { merchant: false })
+  );
+  assert.equal(good.result.status, 200);
+  assert.equal(good.result.json.memo, memoCode);
+  assert.equal(good.result.json.network, 'TESTNET');
+  const tx = TransactionBuilder.fromXDR(good.result.json.xdr, Networks.TESTNET);
+  assert.equal(Buffer.from(tx.memo.value).toString('utf8'), memoCode);
+  assert.equal(tx.operations[0].asset.isNative(), true);
+});
+
+test('api freighter: submit reconciles the invoice to PAID immediately after testnet confirmation', async () => {
+  const created = await postJson('/api/invoices', {
+    customer: 'Freighter Submit Co', amount: '10.00', asset: 'USDC',
+    dueDate: '2027-01-15', receivingWallet: WALLET_A,
+  });
+  assert.equal(created.status, 201);
+  const { memoCode, privateToken } = created.json.invoice;
+  const hash = 'feedface1234567890';
+  const signedXdr = makeSignedTx({
+    invoice: fixtureInvoice({ memoCode, receivingWallet: WALLET_A }),
+  });
+  const record = {
+    type: 'payment',
+    id: 'op-1',
+    paging_token: '1',
+    transaction_hash: hash,
+    from: PAYER,
+    to: WALLET_A,
+    amount: '10.0',
+    asset_type: 'credit_alphanum4',
+    asset_code: 'USDC',
+    asset_issuer: USDC_ISSUER,
+    created_at: '2026-12-23T00:00:00Z',
+    transaction: { memo: memoCode },
+  };
+  const { result, calls } = await withOutboundMock(({ url, opts }) => {
+    if (url.endsWith('/transactions') && opts.method === 'POST') return jsonResponse({ hash });
+    if (url.endsWith(`/transactions/${hash}`)) return jsonResponse({ hash, successful: true, ledger: 77 });
+    if (url.includes(`/accounts/${WALLET_A}/payments`)) {
+      return jsonResponse({ _embedded: { records: [record] } });
+    }
+    throw new Error(`unexpected Horizon call ${url}`);
+  }, () => postJson(`/api/pay/${memoCode}/submit?token=${privateToken}`,
+    { xdr: signedXdr }, { merchant: false }));
+  assert.equal(result.status, 200, JSON.stringify(result.json));
+  assert.equal(result.json.txHash, hash);
+  assert.equal(result.json.ledger, 77);
+  assert.equal(result.json.successful, true);
+  assert.equal(result.json.invoice.status, 'PAID');
+  assert.equal(result.json.invoice.receivedAmount, '10.0');
+  assert.ok(calls.some((c) => c.url.endsWith('/transactions') && c.opts.method === 'POST'));
+  assert.ok(calls.some((c) => c.url.includes(`/accounts/${WALLET_A}/payments`)));
+
+  const payView = await httpReq(`/api/pay/${memoCode}?token=${privateToken}`, { merchant: false });
+  assert.equal(payView.status, 200);
+  assert.equal(payView.json.status, 'PAID');
+  assert.equal(payView.json.receivedAmount, '10.0');
+  assert.equal(serverStore.getInvoiceByMemo(memoCode).status, 'PAID');
+});
+
+test('api freighter: submit rejects a transaction that does not match the invoice without calling Horizon', async () => {
+  const created = await postJson('/api/invoices', {
+    customer: 'Freighter Mismatch Co', amount: '3.00', asset: 'XLM',
+    dueDate: '2027-01-15', receivingWallet: WALLET_B,
+  });
+  const { memoCode, privateToken } = created.json.invoice;
+  const wrongXdr = makeSignedTx({
+    invoice: fixtureInvoice({ memoCode: 'SF-WRONG1', receivingWallet: WALLET_B }),
+    memo: 'SF-WRONG1',
+  });
+  const { result, calls } = await withOutboundMock(
+    () => { throw new Error('should not call Horizon'); },
+    () => postJson(`/api/pay/${memoCode}/submit?token=${privateToken}`, { xdr: wrongXdr }, { merchant: false })
+  );
+  assert.equal(result.status, 400);
+  assert.equal(result.json.code, 'MEMO_MISMATCH');
+  assert.equal(calls.length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// D. pay.html Freighter UI (mock DOM + mock Freighter API)
+
+function payPageHtml() {
+  const html = fs.readFileSync(path.join(ROOT, 'public', 'pay.html'), 'utf8');
+  const m = /<script>([\s\S]*?)<\/script>/.exec(html);
+  assert.ok(m);
+  return m[1];
+}
+
+async function flush(rounds = 20) {
+  for (let i = 0; i < rounds; i++) await new Promise((r) => setImmediate(r));
+}
+
+function runPayPage({ freighterApi, fetchHandler, sourceValue = '', intervalHook = null }) {
+  const elements = new Map();
+  function makeEl(id, extra = {}) {
+    const el = {
+      id, hidden: false, textContent: '', className: '', listeners: {},
+      addEventListener(evt, fn) { this.listeners[evt] = fn; },
+      querySelector() { return null; },
+      ...extra,
+    };
+    elements.set(id, el);
+    return el;
+  }
+  const memoBox = makeEl('memo-box');
+  memoBox.parentElement = { parentElement: { hidden: false } };
+  for (const id of [
+    'invoice-card', 'memo', 'private-notice', 'pay-details', 'wallet', 'amount', 'asset',
+    'issuer', 'due', 'status-line', 'source-heading', 'not-found', 'convert-card',
+    'quote-error', 'instr-op', 'instr-sendmax', 'instr-dest', 'instr-path',
+    'instr-dest-wallet', 'instr-note', 'freighter-card', 'freighter-memo',
+    'freighter-pay-btn', 'freighter-status',
+  ]) makeEl(id);
+  elements.get('freighter-card').hidden = true;
+  elements.get('freighter-status').hidden = true;
+  const xlmOption = { disabled: false, textContent: '' };
+  makeEl('source-select', {
+    value: sourceValue,
+    querySelector(selector) { return selector.includes('option[value="XLM"]') ? xlmOption : null; },
+  });
+
+  const calls = [];
+  const fetchMock = async (url, opts = {}) => {
+    const entry = { url: String(url), opts };
+    calls.push(entry);
+    return fetchHandler(entry);
+  };
+  const context = vm.createContext({
+    document: { getElementById: (id) => elements.get(id) || null },
+    location: { pathname: '/pay/SF-ABCDEF', search: '?token=priv-token-123' },
+    URLSearchParams,
+    fetch: fetchMock,
+    encodeURIComponent,
+    Error,
+    console,
+    window: freighterApi ? { freighterApi } : {},
+    ...(intervalHook || {}),
+  });
+  vm.runInContext(payPageHtml(), context, { filename: 'pay.html' });
+  return { elements, calls, xlmOption };
+}
+
+function payInvoiceFixture(patch = {}) {
+  return {
+    memoCode: 'SF-ABCDEF', customer: 'Pay Page Co', amount: '10.0', asset: USDC,
+    dueDate: '2027-01-15', receivingWallet: WALLET_A, status: 'UNPAID',
+    receivedAmount: '0.0', usdcIssuer: USDC_ISSUER, ...patch,
+  };
+}
+
+function makeFreighterMock(overrides = {}) {
+  const calls = { sign: [], access: 0, network: 0 };
+  const api = {
+    isConnected: async () => ({ isConnected: true }),
+    requestAccess: async () => { calls.access++; return { address: PAYER }; },
+    getNetwork: async () => {
+      calls.network++;
+      return { network: 'TESTNET', networkPassphrase: Networks.TESTNET };
+    },
+    signTransaction: async (xdr, opts) => {
+      calls.sign.push({ xdr, opts });
+      return { signedTxXdr: 'signed-test-xdr', signerAddress: PAYER };
+    },
+    ...overrides,
+  };
+  return { api, calls };
+}
+
+test('pay page: Pay with Freighter signs the prepared tx and updates the page to PAID without reload', async () => {
+  const freighterMock = makeFreighterMock();
+  const prepareBodies = [];
+  const submitBodies = [];
+  const { elements, calls, xlmOption } = runPayPage({
+    freighterApi: freighterMock.api,
+    fetchHandler: async ({ url, opts }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') {
+        return jsonResponse(payInvoiceFixture());
+      }
+      if (url.startsWith('/api/pay/SF-ABCDEF/prepare?token=priv-token-123') && opts.method === 'POST') {
+        prepareBodies.push(JSON.parse(opts.body));
+        return jsonResponse({
+          xdr: 'unsigned-test-xdr',
+          networkPassphrase: Networks.TESTNET,
+          memo: 'SF-ABCDEF',
+          op: 'payment',
+          source: 'USDC',
+        });
+      }
+      if (url.startsWith('/api/pay/SF-ABCDEF/submit?token=priv-token-123') && opts.method === 'POST') {
+        submitBodies.push(JSON.parse(opts.body));
+        return jsonResponse({
+          txHash: 'abcdef1234567890',
+          ledger: 99,
+          successful: true,
+          invoice: payInvoiceFixture({ status: 'PAID', receivedAmount: '10.0' }),
+        });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  await flush();
+  assert.equal(elements.get('invoice-card').hidden, false);
+  assert.equal(elements.get('freighter-card').hidden, false);
+  assert.equal(elements.get('freighter-memo').textContent, 'SF-ABCDEF');
+  assert.equal(xlmOption.disabled, false);
+
+  elements.get('freighter-pay-btn').listeners.click();
+  await flush(30);
+
+  assert.deepEqual(prepareBodies, [{ source: 'USDC', publicKey: PAYER }]);
+  assert.equal(freighterMock.calls.sign.length, 1);
+  assert.equal(freighterMock.calls.sign[0].xdr, 'unsigned-test-xdr');
+  assert.equal(freighterMock.calls.sign[0].opts.network, 'TESTNET');
+  assert.equal(freighterMock.calls.sign[0].opts.networkPassphrase, Networks.TESTNET);
+  assert.deepEqual(submitBodies, [{ xdr: 'signed-test-xdr' }]);
+  assert.match(elements.get('status-line').textContent, /^Status: PAID — received 10\.0 USDC of 10\.0/);
+  assert.equal(elements.get('freighter-pay-btn').disabled, true);
+  assert.equal(elements.get('freighter-pay-btn').textContent, 'Paid');
+  assert.match(elements.get('freighter-status').textContent, /Payment confirmed on testnet/);
+  assert.match(elements.get('freighter-status').textContent, /PAID/);
+  assert.ok(calls.some((c) => c.url === '/api/pay/SF-ABCDEF?token=priv-token-123'));
+});
+
+test('pay page: source chooser XLM passes source XLM to prepare for path payment', async () => {
+  const freighterMock = makeFreighterMock();
+  const prepareBodies = [];
+  const { elements } = runPayPage({
+    freighterApi: freighterMock.api,
+    sourceValue: 'XLM',
+    fetchHandler: async ({ url, opts }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
+      if (url.startsWith('/api/pay/SF-ABCDEF/prepare')) {
+        prepareBodies.push(JSON.parse(opts.body));
+        return jsonResponse({
+          xdr: 'unsigned-path-xdr', networkPassphrase: Networks.TESTNET,
+          memo: 'SF-ABCDEF', op: 'pathPaymentStrictReceive', source: 'XLM',
+        });
+      }
+      if (url.startsWith('/api/pay/SF-ABCDEF/submit')) {
+        return jsonResponse({
+          txHash: 'path1234567890', ledger: 100, successful: true,
+          invoice: payInvoiceFixture({ status: 'PAID', receivedAmount: '10.0' }),
+        });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  await flush();
+  elements.get('freighter-pay-btn').listeners.click();
+  await flush(30);
+  assert.deepEqual(prepareBodies, [{ source: 'XLM', publicKey: PAYER }]);
+  assert.equal(elements.get('status-line').textContent.includes('PAID'), true);
+});
+
+test('pay page: polling refreshes status to PARTIAL then PAID without manual reload', async () => {
+  let state = 'UNPAID';
+  let intervalFn = null;
+  let cleared = false;
+  const { elements } = runPayPage({
+    freighterApi: makeFreighterMock().api,
+    intervalHook: {
+      setInterval: (fn) => { intervalFn = fn; return 1; },
+      clearInterval: () => { cleared = true; },
+    },
+    fetchHandler: async ({ url }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') {
+        if (state === 'UNPAID') return jsonResponse(payInvoiceFixture());
+        if (state === 'PARTIAL') {
+          return jsonResponse(payInvoiceFixture({
+            status: 'PARTIAL', receivedAmount: '4.0',
+          }));
+        }
+        return jsonResponse(payInvoiceFixture({ status: 'PAID', receivedAmount: '10.0' }));
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  await flush();
+  assert.equal(typeof intervalFn, 'function');
+  state = 'PARTIAL';
+  await intervalFn();
+  await flush();
+  assert.match(elements.get('status-line').textContent, /^Status: PARTIAL — received 4\.0 USDC of 10\.0/);
+  assert.equal(elements.get('freighter-pay-btn').textContent, 'Pay remaining with Freighter');
+  state = 'PAID';
+  await intervalFn();
+  await flush();
+  assert.match(elements.get('status-line').textContent, /^Status: PAID — received 10\.0 USDC of 10\.0/);
+  assert.equal(elements.get('freighter-pay-btn').disabled, true);
+  assert.equal(cleared, true);
+});
+
+test('pay page: missing wallet, wrong network, rejection, no trustline and low balance show clear messages', async () => {
+  async function runClick(props) {
+    const run = runPayPage(props);
+    await flush();
+    run.elements.get('freighter-pay-btn').listeners.click();
+    await flush(30);
+    return run;
+  }
+  const baseFetch = () => async ({ url }) => {
+    if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
+    throw new Error(`unexpected fetch ${url}`);
+  };
+
+  // 1. Missing Freighter extension.
+  const missing = await runClick({ freighterApi: null, fetchHandler: baseFetch() });
+  assert.match(missing.elements.get('freighter-status').textContent, /Freighter wallet not found/i);
+  assert.equal(missing.calls.some((c) => c.opts.method === 'POST'), false);
+
+  // 2. Wallet on the wrong network.
+  const publicNet = makeFreighterMock({
+    getNetwork: async () => ({
+      network: 'PUBLIC',
+      networkPassphrase: 'Public Global Stellar Network ; September 2015',
+    }),
+  });
+  const wrongNet = await runClick({ freighterApi: publicNet.api, fetchHandler: baseFetch() });
+  assert.match(wrongNet.elements.get('freighter-status').textContent, /not TESTNET/i);
+  assert.equal(wrongNet.calls.some((c) => c.opts.method === 'POST'), false);
+
+  // 3. User rejects the signature in Freighter.
+  const rejecting = makeFreighterMock({
+    signTransaction: async () => ({ error: { message: 'The user rejected this request.' } }),
+  });
+  const rejected = await runClick({
+    freighterApi: rejecting.api,
+    fetchHandler: async ({ url, opts }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
+      if (url.startsWith('/api/pay/SF-ABCDEF/prepare')) {
+        return jsonResponse({ xdr: 'unsigned-test-xdr', networkPassphrase: Networks.TESTNET, memo: 'SF-ABCDEF' });
+      }
+      throw new Error(`unexpected fetch ${url} ${opts.method}`);
+    },
+  });
+  assert.match(rejected.elements.get('freighter-status').textContent, /rejected in Freighter/i);
+  assert.equal(rejected.calls.some((c) => c.url.includes('/submit')), false);
+
+  // 4. No USDC trustline (server prepare error).
+  const noTrust = makeFreighterMock();
+  const trustErr = await runClick({
+    freighterApi: noTrust.api,
+    fetchHandler: async ({ url }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
+      if (url.startsWith('/api/pay/SF-ABCDEF/prepare')) {
+        return jsonResponse({
+          error: `Your wallet has no USDC trustline for issuer ${USDC_ISSUER}. Add the testnet USDC trustline in Freighter, then try again.`,
+          code: 'NO_TRUSTLINE',
+        }, 400);
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  assert.match(trustErr.elements.get('freighter-status').textContent, /no USDC trustline/i);
+  assert.equal(noTrust.calls.sign.length, 0);
+
+  // 5. Low XLM balance (server prepare error).
+  const lowBal = makeFreighterMock();
+  const lowErr = await runClick({
+    freighterApi: lowBal.api,
+    fetchHandler: async ({ url }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
+      if (url.startsWith('/api/pay/SF-ABCDEF/prepare')) {
+        return jsonResponse({
+          error: 'Low XLM balance: need 10.00001 XLM after the account reserve, but only 2.0 XLM is available. Add testnet XLM and try again.',
+          code: 'LOW_BALANCE',
+        }, 400);
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  assert.match(lowErr.elements.get('freighter-status').textContent, /Low XLM balance/i);
+  assert.equal(lowBal.calls.sign.length, 0);
+});

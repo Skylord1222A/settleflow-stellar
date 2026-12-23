@@ -56,6 +56,14 @@
     </div>
     <p class="msg" id="quote-error" hidden></p>
     <p class="msg" id="status-line"></p>
+    <div class="callout" id="freighter-card" hidden>
+      <h3>Pay with Freighter</h3>
+      <p>Connect your Freighter wallet on <strong>TESTNET</strong> and sign one
+         transaction. The exact memo <span class="mono" id="freighter-memo"></span>
+         is added automatically.</p>
+      <button type="button" id="freighter-pay-btn">Pay with Freighter</button>
+      <p class="msg" id="freighter-status" role="status" hidden></p>
+    </div>
   </section>
   <section class="card" id="not-found" hidden>
     <h2>Invoice not found</h2>
@@ -69,55 +77,97 @@
     </ul>
   </section>
 </main>
+<script src="https://unpkg.com/@stellar/varial-sdk@7.0.0/build/index.min.js"></script>
 <script>
 'use strict';
+const TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015';
 let memoCode = location.pathname.split('/').pop();
 try { memoCode = decodeURIComponent(memoCode); } catch { /* keep raw segment */ }
+let currentInvoice = null;
+let currentToken = '';
+let chooserWired = false;
+let statusPollTimer = null;
+let payBusy = false;
+
+async function fetchInvoice(token) {
+  const res = await fetch(`/api/pay/${encodeURIComponent(memoCode)}${token ? `?token=${encodeURIComponent(token)}` : ''}`);
+  if (!res.ok) return null;
+  return res.json();
+}
+
 async function load() {
-  const token = new URLSearchParams(location.search).get('token') || '';
+  currentToken = new URLSearchParams(location.search).get('token') || '';
   try {
-    const res = await fetch(`/api/pay/${encodeURIComponent(memoCode)}${token ? `?token=${encodeURIComponent(token)}` : ''}`);
-    if (!res.ok) throw new Error();
-    const inv = await res.json();
-    document.getElementById('invoice-card').hidden = false;
-    document.getElementById('memo').textContent = inv.memoCode;
-    if (inv.private) {
-      // Private invoice link: memo + status only until the token unlocks it.
-      document.getElementById('private-notice').hidden = false;
-      document.getElementById('pay-details').hidden = true;
-      document.getElementById('memo-box').parentElement.parentElement.hidden = true;
-      document.getElementById('source-heading').hidden = true;
-      document.getElementById('source-select').hidden = true;
-      document.getElementById('status-line').textContent = `Status: ${inv.status} — details hidden (private invoice)`;
-      return;
-    }
-    document.getElementById('wallet').textContent = inv.receivingWallet;
-    document.getElementById('amount').textContent = inv.amount;
-    document.getElementById('asset').textContent =
-      inv.asset.code === 'XLM' ? 'XLM (native lumens)' : 'USDC (testnet stablecoin)';
-    document.getElementById('issuer').textContent =
-      inv.asset.code === 'XLM' ? 'n/a (native asset)' : inv.usdcIssuer;
-    document.getElementById('due').textContent = inv.dueDate;
-    document.getElementById('memo-box').textContent = inv.memoCode;
-    document.getElementById('status-line').textContent =
-      `Status: ${inv.status} — received ${inv.receivedAmount} ${inv.asset.code} of ${inv.amount}`;
-    wireSourceChooser(inv.asset.code === 'XLM', token);
+    const inv = await fetchInvoice(currentToken);
+    if (!inv) throw new Error();
+    renderInvoice(inv);
+    if (!inv.private) startStatusPolling(currentToken);
   } catch {
     document.getElementById('not-found').hidden = false;
   }
 }
+
+function renderInvoice(inv) {
+  currentInvoice = inv;
+  document.getElementById('invoice-card').hidden = false;
+  document.getElementById('memo').textContent = inv.memoCode;
+  if (inv.private) {
+    // Private invoice link: memo + status only until the token unlocks it.
+    document.getElementById('private-notice').hidden = false;
+    document.getElementById('pay-details').hidden = true;
+    document.getElementById('memo-box').parentElement.parentElement.hidden = true;
+    document.getElementById('source-heading').hidden = true;
+    document.getElementById('source-select').hidden = true;
+    const freighterCard = document.getElementById('freighter-card');
+    if (freighterCard) freighterCard.hidden = true;
+    document.getElementById('status-line').textContent = `Status: ${inv.status} — details hidden (private invoice)`;
+    stopStatusPolling();
+    return;
+  }
+  document.getElementById('wallet').textContent = inv.receivingWallet;
+  document.getElementById('amount').textContent = inv.amount;
+  document.getElementById('asset').textContent =
+    inv.asset.code === 'XLM' ? 'XLM (native lumens)' : 'USDC (testnet stablecoin)';
+  document.getElementById('issuer').textContent =
+    inv.asset.code === 'XLM' ? 'n/a (native asset)' : inv.usdcIssuer;
+  document.getElementById('due').textContent = inv.dueDate;
+  document.getElementById('memo-box').textContent = inv.memoCode;
+  document.getElementById('status-line').textContent =
+    `Status: ${inv.status} — received ${inv.receivedAmount} ${inv.asset.code} of ${inv.amount}`;
+  const freighterCard = document.getElementById('freighter-card');
+  if (freighterCard) freighterCard.hidden = false;
+  const freighterMemo = document.getElementById('freighter-memo');
+  if (freighterMemo) freighterMemo.textContent = inv.memoCode;
+  updatePayButton();
+  wireSourceChooser(inv.asset.code === 'XLM', currentToken);
+  if (inv.status === 'PAID' || inv.status === 'OVERPAID') stopStatusPolling();
+}
+
 // Any-asset payment: choose XLM or the invoice asset; XLM fetches a live
 // Horizon strict-receive quote (testnet SDEX) and shows pathPaymentStrictReceive
 // instructions via the agent invoice link (/api/agent/:memo?source=XLM).
 function wireSourceChooser(isXlmInvoice, token) {
   const select = document.getElementById('source-select');
+  if (!select) return;
   const xlmOption = select.querySelector('option[value="XLM"]');
-  if (isXlmInvoice) { xlmOption.disabled = true; xlmOption.textContent = 'XLM (this is an XLM invoice - pay directly)'; }
-  select.addEventListener('change', () => loadInstructions(select.value, token));
+  if (xlmOption) {
+    if (isXlmInvoice) {
+      xlmOption.disabled = true;
+      xlmOption.textContent = 'XLM (this is an XLM invoice - pay directly)';
+    } else {
+      xlmOption.disabled = false;
+      xlmOption.textContent = 'XLM (auto-convert to USDC via testnet SDEX)';
+    }
+  }
+  if (chooserWired) return;
+  chooserWired = true;
+  select.addEventListener('change', () => loadInstructions(select.value, currentToken));
 }
+
 async function loadInstructions(source, token) {
   const card = document.getElementById('convert-card');
   const err = document.getElementById('quote-error');
+  if (!card || !err) return;
   card.hidden = true; err.hidden = true;
   if (!source) return;
   try {
@@ -138,6 +188,184 @@ async function loadInstructions(source, token) {
     err.hidden = false;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Freighter pay button
+
+function getFreighterApi() {
+  const api = typeof window !== 'undefined' ? window.freighterApi : undefined;
+  if (!api) {
+    throw new Error('Freighter wallet not found. Install the Freighter browser extension, switch it to TESTNET, and reload this page.');
+  }
+  return api;
+}
+
+function freighterMessage(err, context) {
+  const raw = err && (err.message || (typeof err === 'string' ? err : '')) || '';
+  if (/reject|cancel|declin/i.test(raw)) {
+    return context === 'connect'
+      ? 'Wallet connection was rejected. Click "Pay with Freighter" to try again.'
+      : 'Payment was rejected in Freighter. Nothing was submitted.';
+  }
+  if (raw) return raw;
+  return context === 'connect'
+    ? 'Could not connect to Freighter. Unlock it and try again.'
+    : 'Freighter could not sign the payment. Nothing was submitted.';
+}
+
+function selectedSource() {
+  const select = document.getElementById('source-select');
+  if (!currentInvoice) return '';
+  if (!select || !select.value) return currentInvoice.asset.code;
+  return select.value;
+}
+
+function setPayMessage(text, kind) {
+  const el = document.getElementById('freighter-status');
+  if (!el) return;
+  el.textContent = text;
+  el.hidden = !text;
+  el.className = kind === 'err' ? 'msg err' : kind === 'ok' ? 'msg ok' : 'msg';
+}
+
+function updatePayButton() {
+  const btn = document.getElementById('freighter-pay-btn');
+  if (!btn) return;
+  const settled = currentInvoice && (currentInvoice.status === 'PAID' || currentInvoice.status === 'OVERPAID');
+  btn.disabled = Boolean(payBusy || settled);
+  if (payBusy) btn.textContent = 'Waiting for Freighter…';
+  else if (settled) btn.textContent = 'Paid';
+  else if (currentInvoice && currentInvoice.status === 'PARTIAL') btn.textContent = 'Pay remaining with Freighter';
+  else btn.textContent = 'Pay with Freighter';
+}
+
+function startStatusPolling(token) {
+  if (statusPollTimer || typeof setInterval !== 'function') return;
+  statusPollTimer = setInterval(async () => {
+    try {
+      const inv = await fetchInvoice(token);
+      if (inv && !inv.private) renderInvoice(inv);
+    } catch { /* transient poll error - try again next tick */ }
+  }, 4000);
+  if (statusPollTimer && typeof statusPollTimer.unref === 'function') statusPollTimer.unref();
+}
+
+function stopStatusPolling() {
+  if (statusPollTimer && typeof clearInterval === 'function') clearInterval(statusPollTimer);
+  statusPollTimer = null;
+}
+
+async function refreshInvoice() {
+  try {
+    const inv = await fetchInvoice(currentToken);
+    if (inv && !inv.private) renderInvoice(inv);
+    return inv;
+  } catch {
+    return null;
+  }
+}
+
+async function handleFreighterPay() {
+  if (!currentInvoice || payBusy) return;
+  payBusy = true;
+  updatePayButton();
+  setPayMessage('Connecting to Freighter…', 'info');
+  try {
+    const api = getFreighterApi();
+    const conn = await api.isConnected();
+    if (conn && conn.error) throw new Error(freighterMessage(conn.error, 'connect'));
+    if (!conn || !conn.isConnected) {
+      throw new Error('Freighter is installed but not available. Unlock Freighter, reload this page, and try again.');
+    }
+
+    let access;
+    try {
+      access = await api.requestAccess();
+    } catch (err) {
+      throw new Error(freighterMessage(err, 'connect'));
+    }
+    if (access && access.error) throw new Error(freighterMessage(access.error, 'connect'));
+    const address = access && access.address;
+    if (!address) throw new Error('Freighter did not return a wallet address. Unlock Freighter and try again.');
+
+    setPayMessage('Checking Freighter network…', 'info');
+    let net;
+    try {
+      net = await api.getNetwork();
+    } catch (err) {
+      throw new Error(`Could not read Freighter network: ${err.message || err}`);
+    }
+    if (net && net.error) throw new Error(`Could not read Freighter network: ${net.error.message || net.error}`);
+    const passphrase = net && net.networkPassphrase;
+    const network = net && net.network;
+    if (passphrase !== TESTNET_PASSPHRASE && network !== 'TESTNET') {
+      throw new Error(`Freighter is on ${network || 'another network'}, not TESTNET. Open Freighter, switch to TESTNET, and try again.`);
+    }
+
+    const source = selectedSource();
+    setPayMessage('Preparing payment transaction…', 'info');
+    const prepRes = await fetch(
+      `/api/pay/${encodeURIComponent(memoCode)}/prepare?token=${encodeURIComponent(currentToken)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source, publicKey: address }),
+      }
+    );
+    const prepared = await prepRes.json().catch(() => ({}));
+    if (!prepRes.ok) throw new Error(prepared.error || `Could not prepare payment (HTTP ${prepRes.status})`);
+
+    setPayMessage('Waiting for Freighter signature…', 'info');
+    let signed;
+    try {
+      signed = await api.signTransaction(prepared.xdr, {
+        network: 'TESTNET',
+        networkPassphrase: prepared.networkPassphrase || TESTNET_PASSPHRASE,
+      });
+    } catch (err) {
+      throw new Error(freighterMessage(err, 'sign'));
+    }
+    if (signed && signed.error) throw new Error(freighterMessage(signed.error, 'sign'));
+    if (!signed || !signed.signedTxXdr) {
+      throw new Error('Freighter did not return a signed transaction. Nothing was submitted.');
+    }
+
+    setPayMessage('Submitting payment to Stellar testnet…', 'info');
+    const subRes = await fetch(
+      `/api/pay/${encodeURIComponent(memoCode)}/submit?token=${encodeURIComponent(currentToken)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ xdr: signed.signedTxXdr }),
+      }
+    );
+    const submitted = await subRes.json().catch(() => ({}));
+    if (!subRes.ok) {
+      if (submitted.invoice) renderInvoice(submitted.invoice);
+      throw new Error(submitted.error || `Payment submission failed (HTTP ${subRes.status})`);
+    }
+    if (submitted.invoice) renderInvoice(submitted.invoice);
+    else await refreshInvoice();
+    const status = submitted.invoice ? submitted.invoice.status : (currentInvoice && currentInvoice.status);
+    const txShort = submitted.txHash ? ` (tx ${String(submitted.txHash).slice(0, 12)}…)` : '';
+    if (status === 'PAID' || status === 'PARTIAL' || status === 'OVERPAID') {
+      setPayMessage(`Payment confirmed on testnet${txShort}. Invoice status: ${status}.`, status === 'PAID' ? 'ok' : 'info');
+    } else {
+      setPayMessage(`Payment submitted${txShort}. Waiting for the watcher to update this invoice…`, 'info');
+      startStatusPolling(currentToken);
+    }
+  } catch (err) {
+    const message = err && err.message ? err.message : 'Payment failed. Please try again.';
+    setPayMessage(message, 'err');
+  } finally {
+    payBusy = false;
+    updatePayButton();
+  }
+}
+
+const freighterPayBtn = document.getElementById('freighter-pay-btn');
+if (freighterPayBtn) freighterPayBtn.addEventListener('click', handleFreighterPay);
+
 load();
 </script>
 </body>

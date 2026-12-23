@@ -13,6 +13,7 @@ const { scanWallets, isValidPublicKey } = require('./horizon');
 const { reconcileAll } = require('./engine');
 const { buildReport, buildCsv, buildHtml } = require('./report');
 const { buildPaymentInstructions, quoteXlmPath } = require('./agent');
+const { preparePayment, submitSignedPayment } = require('./freighter');
 const { toStroops, fromStroops } = require('./money');
 const { loadOrCreateSecret, buildIntent, signIntent, tokensMatch } = require('./intent');
 const { processCrosschainBurn, normalizeBurnTxHash } = require('./crosschain');
@@ -51,6 +52,20 @@ function reconcileTenant(store, tenantId) {
 function buildTenantReport(store, tenantId) {
   const { invoices, unmatchedPayments } = reconcileTenant(store, tenantId);
   return buildReport(invoices, unmatchedPayments);
+}
+
+function buyerPayView(invoice) {
+  return {
+    memoCode: invoice.memoCode,
+    customer: invoice.customer,
+    amount: invoice.amount,
+    asset: invoice.asset,
+    dueDate: invoice.dueDate,
+    receivingWallet: invoice.receivingWallet,
+    status: invoice.status,
+    receivedAmount: invoice.receivedAmount,
+    usdcIssuer: invoice.asset.issuer || config.USDC_ISSUER,
+  };
 }
 
 const MAX_BODY_BYTES = 1e6;
@@ -202,10 +217,17 @@ async function handleApi(req, res, url) {
 
   // Buyer routes stay public/private-token-gated; every other API route
   // requires a configured merchant token.
-  const isBuyerApi = req.method === 'GET'
+  const isBuyerView = req.method === 'GET'
     && parts[0] === 'api'
     && (parts[1] === 'pay' || parts[1] === 'agent')
     && parts[2] && parts.length === 3;
+  const isBuyerPayAction = req.method === 'POST'
+    && parts[0] === 'api'
+    && parts[1] === 'pay'
+    && parts[2]
+    && (parts[3] === 'prepare' || parts[3] === 'submit')
+    && parts.length === 4;
+  const isBuyerApi = isBuyerView || isBuyerPayAction;
   let tenantId = null;
   if (url.pathname !== '/api/health' && !isBuyerApi) {
     const auth = authenticateRequest(req, url, MERCHANT_TOKENS);
@@ -252,17 +274,64 @@ async function handleApi(req, res, url) {
         note: 'private invoice: amount, customer and wallet are hidden - open the private payment link (with token) the merchant sent you',
       });
     }
-    return sendJson(res, 200, {
-      memoCode: invoice.memoCode,
-      customer: invoice.customer,
-      amount: invoice.amount,
-      asset: invoice.asset,
-      dueDate: invoice.dueDate,
-      receivingWallet: invoice.receivingWallet,
-      status: invoice.status,
-      receivedAmount: invoice.receivedAmount,
-      usdcIssuer: invoice.asset.issuer || config.USDC_ISSUER,
-    });
+    return sendJson(res, 200, buyerPayView(invoice));
+  }
+
+  // Freighter pay button: build an unsigned testnet transaction for this
+  // invoice (exact memo included) after checking the payer's account funds.
+  // Both POST routes require the invoice's private token.
+  if (req.method === 'POST' && parts[0] === 'api' && parts[1] === 'pay'
+    && parts[2] && (parts[3] === 'prepare' || parts[3] === 'submit') && parts.length === 4) {
+    const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));
+    if (!invoice) return sendJson(res, 404, { error: 'invoice not found' });
+    if (!invoice.privateToken) {
+      return sendJson(res, 403, { error: 'invoice has no private token (legacy or seeded invoice) - create a new invoice to get one' });
+    }
+    const token = url.searchParams.get('token') || '';
+    if (!tokensMatch(token, invoice.privateToken)) {
+      return sendJson(res, 403, { error: 'invalid or missing private token' });
+    }
+    const body = await readBody(req);
+    if (!isPlainObject(body)) {
+      return sendJson(res, 400, { error: 'request body must be a JSON object', details: ['request body must be a JSON object'] });
+    }
+
+    if (parts[3] === 'prepare') {
+      const source = typeof body.source === 'string' ? body.source : invoice.asset.code;
+      const publicKey = typeof body.publicKey === 'string' ? body.publicKey.trim() : '';
+      try {
+        const prepared = await preparePayment({
+          invoice,
+          source,
+          publicKey,
+          horizonUrl: config.HORIZON_URL,
+        });
+        return sendJson(res, 200, prepared);
+      } catch (err) {
+        return sendJson(res, err.statusCode || 500, { error: err.message, code: err.code });
+      }
+    }
+
+    try {
+      const result = await submitSignedPayment({
+        invoice,
+        xdr: body.xdr,
+        horizonUrl: config.HORIZON_URL,
+      });
+      await scanWallets(store, {
+        horizonUrl: config.HORIZON_URL,
+        wallets: [invoice.receivingWallet],
+        logger: null,
+      });
+      const updated = store.getInvoiceByMemo(invoice.memoCode) || invoice;
+      return sendJson(res, 200, { ...result, invoice: buyerPayView(updated) });
+    } catch (err) {
+      return sendJson(res, err.statusCode || 502, {
+        error: err.message,
+        code: err.code,
+        ...(err.txHash ? { txHash: err.txHash } : {}),
+      });
+    }
   }
 
   // Agent invoice link (PRIVATE): fetch an invoice plus exact payment
