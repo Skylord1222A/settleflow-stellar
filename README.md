@@ -114,6 +114,29 @@ and no merchant has processed a real invoice. The `/pricing` page exists to
 state the hypothesis honestly and labels it **unvalidated** on the page and in
 the settlement report. $19/$49 are guesses, not validated market prices.
 
+### Market feedback — 5 role-only replies (stated WTP, not revenue or users)
+
+Five informal conversations about the $19/month hypothesis, kept role-only with
+names redacted. These are **stated willingness-to-pay reactions**, not payments,
+signups, or traction: zero users and zero revenue remain.
+
+| Reply | Role (from context) | Stated reaction to $19/month | Requests / blockers | Evidence |
+|---|---|---|---|---|
+| 1 | Merchant handling small/medium invoices and exchange payouts | **Conditional yes** — "$19/month feels fair once I'm doing steady volume" | Configurable fee tolerance (e.g. ±$1 auto-close) for exchange withdrawals/missing memos; custom logo/branding on invoices | [feedback-1.jpg](evidence/settleflow-feedback/feedback-1.jpg) |
+| 2 | Merchant billing in Naira terms | **No at $19 as-is** — over ₦30k/month; would test 1 invoice first | Cheaper starter tier (~$5–$7/month), pay-per-invoice, or Naira-equivalent tracking at payment time | [feedback-2.jpg](evidence/settleflow-feedback/feedback-2.jpg) |
+| 3 | Ops/bookkeeping team | **No at $19 for status tags alone**; **$19 is "cheap for an ops team"** once bookkeeping features exist | Clean CSV/PDF invoice + tx-hash proof export, graceful overpayment/wrong-memo handling, Slack/email webhook on settlement; otherwise sticks with Request Finance/shared sheet | [feedback-3.jpg](evidence/settleflow-feedback/feedback-3.jpg) |
+| 4 | Multi-chain agency | **Conditional yes** — "$19/month is an easy yes" if the flow is clean and clients need no unusual wallet steps | No chain/asset lock-in: clients also pay on Base or Solana, otherwise half the invoices stay in a spreadsheet | [feedback-4.jpg](evidence/settleflow-feedback/feedback-4.jpg) |
+| 5 | Low-volume crypto merchant/freelancer (3–6 invoices/month) | **No at $19 as-is** — flat $19 feels steep vs a free Stellar Expert check | Free up to 5 invoices, ~$5–$9/month, or a tiny % per settled invoice | [feedback-5.jpg](evidence/settleflow-feedback/feedback-5.jpg) |
+
+**Summary of stated WTP (n=5):** **2 conditional $19/month yes** (replies 1 and
+4); **3 price-sensitive / no at $19 as-is** (replies 2, 3 and 5). Two of those
+three explicitly ask for **$5–$9/month**-style lower tiers or usage-based
+pricing (replies 2 and 5: ~$5–$7, $5–$9, pay-per-invoice or % per settled
+invoice); reply 3 does not name a lower price but gates $19 on CSV/PDF +
+tx-hash exports, memo-error recovery and webhooks. Recurring requests:
+**fee tolerance, custom branding, CSV/PDF exports, webhooks, and cross-chain
+(Base/Solana) support**. Stated WTP is not revenue, signups, or usage.
+
 ## How it works — matching, status, reports
 
 A payment matches an invoice iff **all three** hold (deterministic, no AI):
@@ -441,9 +464,14 @@ deploy run skipped re-uploading. Testnet only, zero users, zero revenue.
 - **Testnet only.** Stellar testnet, Soroban testnet. No mainnet, no real
   funds. Never point this at real money without a full review.
 - **Zero users, zero revenue.** Nobody has signed up or paid anything.
-- **Pricing is an unvalidated hypothesis.** $19/$49 on `/pricing` are guesses,
-  labelled as such on the page and in the report. Customer (Solo) $19/month,
-  Business $49/month — unvalidated.
+- **Pricing is an unvalidated hypothesis; market feedback is stated WTP only.**
+  $19/$49 on `/pricing` are guesses, labelled as such on the page and in the
+  report. Customer (Solo) $19/month, Business $49/month — unvalidated. The 5
+  role-only replies in the **Market feedback** section above are informal
+  stated reactions (2 conditional yes at $19; 3 no at $19 as-is,
+  with 2 naming $5–$9-style lower/usage-based pricing and 1 gating $19 on
+  bookkeeping exports/webhooks). No one has paid, signed up, or become a user;
+  stated WTP is not revenue.
 - **Deterministic, not AI.** "Intelligence" = exact rules: memo + asset +
   wallet. No model, no training data, no machine learning anywhere.
 - **USDC is a testnet test token, acquired on testnet SDEX.** The Circle
