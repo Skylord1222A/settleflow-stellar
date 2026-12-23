@@ -1,53 +1,153 @@
-# SettleFlow Intelligence (Stellar Hacks)
+# SettleFlow Intelligence — stablecoin invoice reconciliation on Stellar testnet
 
-Stablecoin invoice reconciliation on **Stellar testnet**.
+**Hook:** send a stablecoin to a merchant wallet with the invoice's memo code —
+SettleFlow's deterministic watcher matches **memo + asset + wallet** on Stellar
+testnet, accumulates partials from different payers, tracks `UNPAID` /
+`PARTIAL` / `PAID` / `OVERPAID`, triages `UNMATCHED` payments, and exports
+settlement reports (JSON / CSV / printable HTML). No AI, no custody — exact
+rules and an on-chain attestation log.
 
-Merchants create invoices with a unique memo code (`SF-XXXXXX`). SettleFlow
-watches the merchant's wallet(s) via Horizon testnet payments, auto-matches
-incoming payments by **memo + asset + wallet**, accumulates partials from
-different payers, tracks settlement status, and exports settlement reports
-(JSON / CSV / printable HTML).
+## Judge in 30 seconds
 
-## Live demo & screenshots
-
-**Live demo:** **https://settleflow-stellar.onrender.com**  
-Health check: https://settleflow-stellar.onrender.com/api/health  
-Hosted on Render's free tier (Node 24.11.0, blueprint in `render.yaml`; spins
-down after ~15 min idle, so the first request may cold-start).
-
-Screenshots below are from the running server (headless Chrome against
-`http://localhost:3000`, the same app that is deployed at the live URL):
-
-| Dashboard (8 seeded testnet proof invoices) | Buyer payment page (`/pay/SF-KTBXNV`) |
+| What | Link |
 |---|---|
-| ![Dashboard](docs/screenshots/01-dashboard.png) | ![Buyer payment page](docs/screenshots/02-buyer-payment-page.png) |
+| **Live demo** (Render free tier; may cold-start after ~15 min idle) | **https://settleflow-stellar.onrender.com** |
+| Health check | https://settleflow-stellar.onrender.com/api/health |
+| Demo dashboard (8 seeded testnet proof invoices) | https://settleflow-stellar.onrender.com/ |
+| Demo buyer payment page (`SF-KTBXNV`) | https://settleflow-stellar.onrender.com/pay/SF-KTBXNV |
+| Settlement report (printable HTML) | https://settleflow-stellar.onrender.com/report.html |
+| Machine-readable report | https://settleflow-stellar.onrender.com/api/report.json · https://settleflow-stellar.onrender.com/api/report.csv |
+| Pricing hypothesis (labelled unvalidated) | https://settleflow-stellar.onrender.com/pricing |
+| **Soroban contract** (testnet) | `CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE` — [Stellar Expert testnet](https://stellar.expert/explorer/testnet/contract/CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE) |
+| Soroban deploy tx (testnet) | [`e5bfa12972445fece4acac08ab96bcc6cfdaeb5fbd0b89e92c089b2de645e25c`](https://stellar.expert/explorer/testnet/tx/e5bfa12972445fece4acac08ab96bcc6cfdaeb5fbd0b89e92c089b2de645e25c) |
+| Real exact-payment tx (testnet, XLM) | [`d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795`](https://horizon-testnet.stellar.org/transactions/d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795) |
 
-| Pricing — hypothesis, labelled unvalidated | Printable settlement report (`/report.html`) |
+**Testnet only. No mainnet. No real funds. Zero users. Zero revenue.**
+
+## Proof — true numbers, all Stellar testnet (offline where marked)
+
+| Proof | Result | Label | Evidence |
+|---|---|---|---|
+| Live payment matching through the real Horizon watcher | **7/7 passed** | **Stellar TESTNET**, asset **XLM (native)** — labelled XLM, not USDC | `proofs/proof-cases.json` |
+| Live USDC payments (exact `PAID`, partial `PARTIAL`, wrong memo `UNMATCHED`) | **0 run — faucet blocked**: Circle faucet returned `RECAPTCHA_ERROR` ("ReCaptcha verification failed"); **no USDC tx hashes exist** | Stellar TESTNET; USDC trustlines to issuer `GBBD47…FLA5` are live, USDC balance `0.0000000` | `proofs/circle-faucet-attempt.json`, `proofs/wallet-setup.json` |
+| Soroban on-chain attestation read-back (`SF-KTBXNV`) | **11/11 MATCH** | **Soroban TESTNET** | `proofs/onchain-registry.json` |
+| Seeded demo invoices | **8 invoices** (10 payments, 2 unmatched) | TESTNET proof state | `seed/demo-store.json` |
+| Automated tests — full suite | **341/341 passed, exit 0** | offline, no network | `npm test` |
+| Hard suite stress (309 hard tests: 9 + 100 + 200) | **x50 consecutive runs, all 50 exit 0, 0 failures** | offline | `test/hard*.test.js` |
+
+**Honest USDC line:** no live USDC transaction was ever submitted, so there
+are **no live USDC hashes to report**. The live hashes below are **XLM
+(testnet)** and are labelled as such — never relabelled as USDC. USDC +
+exact-issuer matching is proven by **offline unit tests only**. The 2026-12-23
+Circle faucet attempt discovered the real GraphQL API
+(`https://faucet.circle.com/api/graphql`, `RequestToken` with `blockchain=XLM`,
+`token=USDC`; Stellar Testnet is supported and USDC is listed), but it was
+rejected server-side by Google reCAPTCHA (`RECAPTCHA_ERROR`). Exact response
+is recorded verbatim in `proofs/circle-faucet-attempt.json`.
+
+## Real examples — live Stellar testnet transactions (asset: XLM)
+
+Every row is a real submitted Stellar **testnet** transaction, ingested by the
+real Horizon watcher (`scanWallets`) and asserted against the matching engine.
+Full machine-readable record: `proofs/proof-cases.json`.
+
+| # | Real example (testnet, XLM) | Engine result | Tx hash(es) |
+|---|---|---|---|
+| 1 | Exact payment, correct memo (`SF-KTBXNV`, 5.0 XLM) | `PAID` (5.0 received, 1 payment) | `d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795` |
+| 2 | Partial ×2 from different payers, then completion (7/8 → 8/8) | `PARTIAL` 7/8 → `PAID` 8/8, 3 payments, 2 payers | `1673d9bdd3165aacd9b0287247304cb514120c9db5f74b633514a07321873cd3`, `49466b8ebd380a2d0867eede937beef0f8da291129c494fe4de9fc4cb6c447fe`, `ddd377e5eec4383e11403c840c424cd75b5531facae9577bdb6400295645e840` |
+| 3 | Under-payment (9.9999999 of 10.0) | `PARTIAL` | `8edb05ef49cd96c05e3fe802454d44e23c292b48b46ba822c4aaa543d0c71a1e` |
+| 4 | Over-payment (2.0000001 of 2.0) | `OVERPAID` | `a757cf4bc80f68672e87dc65cf40ba4f8ddeb1a7b5fc9a86939a662ce1eff209` |
+| 5 | Duplicate tx re-observed from Horizon (cursor rewind + re-scan) | counted once — state unchanged, 1 duplicate skipped | `26db38ef26c4c6be771baeddbac8838670a95a04268dd9e7597f80ea51a2237a` |
+| 6 | Wrong memo (right wallet + asset) | `UNMATCHED`, invoice stays `UNPAID` | `b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe` |
+| 7 | Multi-wallet: invoice-A memo paid to wallet B, then correct memo to B | A stays `UNPAID`, first tx `UNMATCHED`; B `PAID` | `76c5069dcb5f60c673fd3352c5cbf38bcd4d947fd263baa491df1a93d140939f`, `f6041ff8fc9c27737b13292a1dbd0bff5ee068ef8f924394fa7218c6bcb7bd58` |
+| 8 | Soroban attestation of `SF-KTBXNV` (register invoice, record payment, commit invoice + report hashes) | read back **11/11 MATCH** (invoice hash `e1ebad15…ffb3`, report hash `c5d761a2…7851`) | `264c1ef2c8dd67cdf9b3b84f6a44837ef858c2d59cfb5b2f36cbac3128e2dc66`, `c2fbbae0c3513f8aef1da3730cac963caadd52f3baf8f6cd618a57faaaa6807e`, `810ca33a4fd81deaccd72fea3c6b9b0363e763fab97532beef79791e5b3b7a42`, `9ca17a4e81566ea120cc07cf4f89b2b88d76d7ee6439a802d4916972fdda3f1b` |
+
+## Who pays — pricing hypothesis ($19 / $49), zero users, zero revenue
+
+| Tier | Price (hypothesis) | Status |
+|---|---|---|
+| Customer / Solo | **$19 / month** | **Unvalidated hypothesis** — nobody has paid |
+| Business | **$49 / month** | **Unvalidated hypothesis** — nobody has paid |
+
+**Zero users. Zero revenue.** Nobody has signed up, nobody has paid $19 or $49,
+and no merchant has processed a real invoice. The `/pricing` page exists to
+state the hypothesis honestly and labels it **unvalidated** on the page and in
+the settlement report. $19/$49 are guesses, not validated market prices.
+
+## How it works — matching, status, reports
+
+A payment matches an invoice iff **all three** hold (deterministic, no AI):
+
+1. payment recipient `to` = the invoice's receiving wallet
+2. payment memo = the invoice memo code (`SF-XXXXXX`, 6-char unambiguous alphabet)
+3. payment asset = the invoice asset — **USDC with the exact testnet issuer**
+   (`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`) or **native XLM**
+
+Rules and statuses:
+
+- **Duplicate transactions** (same tx hash) are counted **once**, no matter how
+  often the watcher re-observes them (cursors + txId dedup, idempotent polls).
+- **Partial payments from different payers accumulate** toward the invoice total.
+- Invoice statuses: **`UNPAID`** / **`PARTIAL`** / **`PAID`** / **`OVERPAID`**.
+- Payments that match nothing are kept as **`UNMATCHED`** for triage.
+- Amounts are exact decimal strings handled as BigInt stroops (7 decimals) —
+  no floats in the money path.
+
+Reports (deterministic snapshot of reconciliation state):
+
+- `GET /api/report.json` → JSON with summary totals, invoices, payments,
+  unmatched payments, and explicit "TESTNET only / not AI" notes.
+- `GET /api/report.csv` → CSV (formula-injection neutralized, CRLF, quoted).
+- `GET /report.html` → printable HTML (escaped, mobile-friendly, print CSS).
+
+## Run, API, stack
+
+```bash
+cp .env.example .env   # optional; defaults are public testnet values
+npm install
+npm start              # http://localhost:3000
+```
+
+No `.env` is required to start — defaults are the public testnet endpoints.
+Secrets live only in `.env`, which is git-ignored and never printed or
+committed. Step 2 proof wallets hold testnet-only keys, generated by
+`npm run setup`.
+
+Step 2 / Step 3 scripts:
+
+```bash
+npm run setup            # create/fund 4 testnet wallets, USDC trustlines, Circle faucet attempt
+npm run proof            # run proof cases 1-7 live on Stellar testnet, record tx hashes
+npm run build:contract   # cargo build --target wasm32-unknown-unknown --release + copy wasm
+npm run deploy           # upload wasm + deploy settlement-registry to Soroban testnet
+npm run register         # register proof invoice + payments, commit hashes, read back + verify
+```
+
+`build:contract` needs a Rust toolchain with the `wasm32-unknown-unknown`
+target (`cargo`). The built wasm is committed at
+`contracts/settlement-registry/settlement_registry.wasm`, so `deploy`,
+`register`, and all tests run without Rust.
+
+### API
+
+- `POST /api/invoices` — `{customer, amount, asset: "USDC"|"XLM", dueDate, receivingWallet}`
+- `GET /api/invoices`, `GET /api/invoices/:memo`
+- `GET /api/pay/:memo` — limited buyer view
+- `GET/POST /api/wallets` — watched merchant wallets
+- `POST /api/scan` — poll Horizon for all watched wallets (also polled every 60s)
+- `GET /api/unmatched`, `GET /api/health`
+- `GET /api/report.json`, `GET /api/report.csv`, `GET /report.html`
+
+### Pages
+
+| Route | What it is |
 |---|---|
-| ![Pricing](docs/screenshots/03-pricing-hypothesis.png) | ![Settlement report](docs/screenshots/04-settlement-report.png) |
+| `/` | Merchant dashboard: create invoices, watch wallets, scan, unmatched view |
+| `/pay/SF-XXXXXX` | Buyer payment page (wallet, amount, asset, memo to include) |
+| `/pricing` | Pricing hypothesis, clearly labelled unvalidated |
+| `/report.html` | Printable settlement report |
 
-## Status of this milestone (honest limits)
-
-- **Step 1 (done):** scaffold + matching engine + tests.
-- **Step 2 (done):** live testnet proofs — 4 testnet wallets, Friendbot
-  funding, USDC trustlines, and 10 real payment transactions proving the
-  7 matching cases. Tx hashes recorded above and in `proofs/`.
-- **Step 3 (done):** Soroban `settlement-registry` contract built to wasm,
-  deployed to Soroban testnet, invoice + payment registered on-chain,
-  invoice hash + settlement report hash committed on-chain, read back and
-  verified to match the off-chain engine (11/11 checks). See Step 3 below.
-- **Testnet only.** No mainnet, no real funds.
-- **Zero users. Zero revenue.** The [pricing page](https://settleflow-stellar.onrender.com/pricing)
-  ($19 / $49) is an explicitly labelled, **unvalidated hypothesis**.
-- **Deterministic, not AI.** "Intelligence" = exact rule-based matching
-  (memo + asset + wallet). No machine learning anywhere.
-- **Hardened & stress-tested:** 341/341 tests pass (32 original + 9 hard +
-  100 + 200 new hard tests covering every part), including a hard suite run
-  x50 consecutively (309 hard tests: matching/duplicates/partials/noise,
-  reports, API errors, security/redaction, load, scripts/proofs/contract),
-  all with exit code 0.
-
-## Stack
+### Stack
 
 - Node 24.11.0 on Render (`engines: >=20` for local development); zero web
   framework (`http` + `@stellar/stellar-sdk` 17.5.0)
@@ -59,142 +159,49 @@ Screenshots below are from the running server (headless Chrome against
 - Soroban RPC: `https://soroban-testnet.stellar.org`
 - Testnet USDC issuer: `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`
 
-## Run
+### Tests
 
 ```bash
-cp .env.example .env   # optional; defaults are testnet values
-npm install
-npm start              # http://localhost:3000
+npm test                                                                  # full suite: 341/341, offline
+node --test test/matching.test.js test/hard.test.js test/hard100.test.js \
+  test/step2.test.js test/step3.test.js test/step4.test.js                # existing suite: 141/141
+node --test test/hard200.test.js                                          # 200 new hard tests: 200/200
+node --test test/hard.test.js test/hard100.test.js test/hard200.test.js   # hard suite: 309 tests
 ```
 
-No `.env` is required to start — defaults are the public testnet endpoints.
-Secrets live only in `.env`, which is git-ignored. Step 2 proof wallets hold
-testnet-only keys, generated by `npm run setup` and never printed.
+**Latest verified results (all exit code 0):**
 
-Step 2 scripts:
-
-```bash
-npm run setup   # create/fund 4 testnet wallets, USDC trustlines, Circle faucet attempt
-npm run proof   # run proof cases 1-7 live on testnet, record tx hashes
-```
-
-Step 3 scripts:
-
-```bash
-npm run build:contract   # cargo build --target wasm32-unknown-unknown --release + copy wasm
-npm run deploy           # upload wasm + deploy settlement-registry to Soroban testnet
-npm run register         # register proof invoice + payments, commit hashes, read back + verify
-```
-
-`build:contract` needs a Rust toolchain with the `wasm32-unknown-unknown`
-target (`cargo`). The built wasm is committed at
-`contracts/settlement-registry/settlement_registry.wasm`, so `deploy`,
-`register`, and all tests run without Rust.
-
-## Pages
-
-| Route | What it is |
-|---|---|
-| `/` | Merchant dashboard: create invoices, watch wallets, scan, unmatched view |
-| `/pay/SF-XXXXXX` | Buyer payment page (wallet, amount, asset, memo to include) |
-| `/pricing` | Pricing hypothesis, clearly labelled unvalidated |
-| `/report.html` | Printable settlement report |
-| `/api/report.json` `/api/report.csv` | Machine-readable reports |
-
-## API
-
-- `POST /api/invoices` — `{customer, amount, asset: "USDC"|"XLM", dueDate, receivingWallet}`
-- `GET /api/invoices`, `GET /api/invoices/:memo`
-- `GET /api/pay/:memo` — limited buyer view
-- `GET/POST /api/wallets` — watched merchant wallets
-- `POST /api/scan` — poll Horizon for all watched wallets (also polled every 60s)
-- `GET /api/unmatched`, `GET /api/health`
-
-## Matching rules (deterministic)
-
-A payment matches an invoice iff **all three** hold:
-
-1. payment recipient `to` = the invoice's receiving wallet
-2. payment memo = the invoice memo code (`SF-XXXXXX`)
-3. payment asset = the invoice asset (USDC with the exact testnet issuer, or native XLM)
-
-- Duplicate transactions (same tx hash) are counted **once**, no matter how
-  often the watcher re-observes them.
-- Partial payments from different payers **accumulate**.
-- Invoice statuses: `UNPAID` / `PARTIAL` / `PAID` / `OVERPAID`.
-- Payments that match nothing are kept as `UNMATCHED` for triage.
-
-## Tests
-
-```bash
-npm test                                                    # full suite: 341/341 tests, offline
-node --test test/hard.test.js test/hard100.test.js test/hard200.test.js   # hard suite alone (309 tests)
-```
-
-**Latest verified result:** `npm test` → **341/341 passed, exit 0**; the hard
-suite (`test/hard.test.js` + `test/hard100.test.js` + `test/hard200.test.js`,
-309 tests) was run **x50 consecutively** → all 50 runs **exit 0**.
+| Run | Tests | Pass | Fail | Exit code |
+|---|---|---|---|---|
+| Existing suite (original 32 + 9 + 100) | 141 | 141 | 0 | 0 |
+| New hard tests (`test/hard200.test.js`) | 200 | 200 | 0 | 0 |
+| Full suite (`npm test`) | 341 | 341 | 0 | 0 |
+| Hard suite (309 tests) × **50 consecutive runs** | 309 × 50 | 309 every run | 0 | 0 (all 50) |
 
 Coverage includes:
 
-- **100 new hard tests across every part:** money/stroops, matching engine,
-  invoice validation, store persistence, demo seed, Horizon normalization and
-  scan idempotency, reports/CSV/HTML escaping, config/.env, attestation hashes,
-  Stellar tx builders/fetch helpers, wallet provisioning, Soroban helpers,
-  committed wasm/contract/proof artifacts, package/Render/public/mobile/docs,
-  and extra HTTP API edge cases.
-- **200 more hard tests (round 3):** invoice validation edges (unicode,
-  scientific-notation numbers, century leap years), matching case-sensitivity,
-  memo/wallet/asset collisions and idempotency, Horizon failures (network
-  errors, 429, bad JSON) plus pagination, cursor rewind and 50-record pages,
-  report CSV parsing and formula-neutralization rules, attestation hash
-  properties (which fields do/don't affect a hash), config parsing, tx-builder
-  limits (28-byte memos), store/seed persistence, API bad input (wrong
-  methods, query strings, 1MB body boundaries, chunked bodies), security
-  (file-exposure 404s, XSS escaping end-to-end, prototype pollution,
-  redaction sweeps) and load (300 sequential + 150/100 concurrent + a
-  2000-payment engine stress).
-- **Matching & reconciliation x10 randomized rounds:** exact, partial ×2 from
-  different payers, under/over-payment, multi-wallet, wrong memo, wrong
-  asset/issuer, duplicate txIds, deterministic incremental vs full recompute.
-- **Edge/validation:** strict calendar dates (rejects `2026-02-30`), stroop
-  precision, malformed/non-object JSON bodies, body-size limit `413`,
-  case-insensitive memo lookup, extra path segments rejected.
-- **Horizon idempotency:** duplicate matched/unmatched records, re-poll
-  dedup, cursor advance past non-payment records (mocked fetch, no network).
-- **Reports:** JSON/CSV/HTML consistency x10 rounds, CSV escaping and formula
-  injection neutralization, HTML escaping, report totals.
-- **API errors:** bad JSON, invalid fields/dates/amounts/assets/wallets, 404s,
-  limited buyer view, static/mobile assets.
-- **Load:** 500 sequential requests + 100 concurrent invoice creates; unique
-  memo codes and consistent store/report/CSV state.
-- **Mobile:** viewport meta, single-column responsive grid, table scroll
-  wrappers, no fixed-width overflow.
+- **200 new hard tests (`test/hard200.test.js`):** money/stroops edges,
+  matching engine (partials, over/under, wrong memo/asset/wallet, duplicate
+  txIds, case-sensitivity, collisions, 2000-payment stress), invoice validation
+  (unicode, scientific notation, century leap years, strict dates), store
+  persistence, demo seed, Horizon/watcher failures (network errors, 429, bad
+  JSON, truncated bodies) + pagination/cursor rewind/50-record pages,
+  reports/CSV parsing/formula neutralization, attestation hash properties,
+  config/.env parsing, Stellar tx builders (28-byte memo limits), wallet
+  provisioning, Soroban helpers, committed artifacts, HTTP API bad input,
+  security (file-exposure 404s, XSS escaping end-to-end, prototype pollution,
+  redaction sweeps, chunked UTF-8 bodies) and load (300 sequential + 150/100
+  concurrent + 2000-payment engine stress).
+- **100 hard tests (`test/hard100.test.js`):** money, matching, invoice
+  validation, store, seed, Horizon normalization/idempotency, reports/CSV/HTML
+  escaping, config, attestation hashes, Stellar/Soroban helpers, committed
+  wasm/contract/proof artifacts, package/Render/public/mobile/docs, API edges.
+- **9 hard tests (`test/hard.test.js`)** + **original 32 tests**
+  (`matching`, `step2`, `step3`, `step4`): asset rules, determinism, randomized
+  matching rounds, Horizon fixtures, store persistence, Step 2/3 helpers,
+  contract wasm spec/integrity, seed/Render checks, honest labels.
 
-Existing scenarios also cover asset rules, determinism, Horizon normalization
-fixtures, store persistence, Step 2/3 helpers, contract wasm spec/integrity,
-seed/Render checks, and honest labels.
-
-## Layout
-
-```
-server/           config, money (stroops/BigInt), store, engine, horizon watcher, reports,
-                  seed.js (hosted demo seed), http server
-public/           dashboard, buyer payment page, pricing, styles
-scripts/          Step 2: setup-wallets.js, run-proofs.js (live testnet proofs)
-                  Step 3: deploy-contract.js, register-onchain.js, copy-wasm.js, lib/
-contracts/settlement-registry/   Soroban Rust contract (deployed to testnet), Cargo.lock,
-                                 settlement_registry.wasm (exact deployed artifact)
-seed/demo-store.json             public proof state loaded on hosted boot (DEMO_SEED=1)
-docs/screenshots/                dashboard, buyer page, pricing, report (PNG)
-render.yaml                      Render Blueprint (free plan, no card)
-test/             node:test suite (offline; 341 tests incl. 100 + 200 new hard + load/mobile suite)
-proofs/           wallet-setup.json, proof-cases.json, soroban-deploy.json,
-                  onchain-registry.json (public keys + tx hashes only)
-data/store.json   runtime state (git-ignored)
-```
-
-## Step 2 — live testnet proofs (2026-12-19)
+## Step 2 detail — live testnet proofs (2026-12-19, asset XLM)
 
 Wallets (public keys only; secrets live only in git-ignored `.env` and are
 never printed or committed):
@@ -209,9 +216,9 @@ never printed or committed):
 All four wallets were funded via Friendbot and given USDC trustlines to the
 testnet issuer `GBBD47…FLA5`.
 
-**Proof cases — all run LIVE on Stellar testnet, 7/7 passed.** Each payment
-was a real submitted transaction, ingested through the real Horizon watcher
-(scan), and asserted against the matching engine:
+**Proof cases — all run LIVE on Stellar testnet, 7/7 passed, asset XLM.**
+Each payment was a real submitted transaction, ingested through the real
+Horizon watcher (scan), and asserted against the matching engine:
 
 | # | Case | Result | Tx hash |
 |---|---|---|---|
@@ -227,14 +234,27 @@ Run them yourself: `npm run setup` then `npm run proof` (needs `.env`, which
 holds only testnet keys). Machine-readable records: `proofs/wallet-setup.json`
 and `proofs/proof-cases.json`.
 
-**Honest labelling (USDC):** we attempted the Circle testnet USDC faucet
-(two candidate endpoints returned 404; the faucet site exposes no discoverable
-Stellar API) — recorded verbatim in `proofs/wallet-setup.json`. **No testnet
-USDC was obtained.** USDC trustlines to the exact issuer were created live,
-but the live payment proofs above were made in **XLM**. USDC+issuer matching
-is proven only by the offline unit tests, not by live transactions.
+**Honest labelling (USDC) — live USDC proofs were NOT run.** Two Circle
+faucet attempts are on record:
 
-## Step 3 — Soroban `settlement-registry` on testnet (2026-12-19)
+- **2026-12-19** (`proofs/wallet-setup.json`): two candidate endpoints returned
+  404 and the faucet site exposed no discoverable Stellar API — **no USDC**.
+- **2026-12-23** (`proofs/circle-faucet-attempt.json`): the real Circle faucet
+  GraphQL API was discovered (`https://faucet.circle.com/api/graphql`,
+  mutation `RequestToken` with `blockchain=XLM`, `token=USDC` for Stellar
+  Testnet — Stellar Testnet is a supported chain and USDC is listed,
+  maintenance mode off), but the request was rejected server-side by Google
+  reCAPTCHA: `{"message":"ReCAPTCHA verification failed","extensions":{"code":"RECAPTCHA_ERROR"}}`.
+  PAYER1 was verified live on Horizon: funded (`9970.9999301 XLM`) with a USDC
+  trustline to the exact issuer `GBBD47…FLA5` and **USDC balance
+  `0.0000000`**.
+
+**No testnet USDC was obtained, so no live USDC payment was ever made and no
+USDC tx hash exists.** The live payment proofs above are **XLM** and are
+labelled XLM — never relabelled as USDC. USDC + exact-issuer matching is
+proven only by the offline unit tests, not by live transactions.
+
+## Step 3 detail — Soroban `settlement-registry` on testnet (2026-12-19)
 
 Contract built to wasm with `cargo build --target wasm32-unknown-unknown
 --release` (soroban-sdk 22, Rust 1.100.1), deployed via Soroban RPC with
@@ -287,6 +307,63 @@ left one extra instance at `CBHULFSVO4YIVKTBTD3UR4COHH4A36L57WKP7MNT4GEUI4WLZZR4
 also that earlier attempt that uploaded the wasm, which is why the recorded
 deploy run skipped re-uploading. Testnet only, zero users, zero revenue.
 
+## Honest limits
+
+- **Testnet only.** Stellar testnet, Soroban testnet. No mainnet, no real
+  funds. Never point this at real money without a full review.
+- **Zero users, zero revenue.** Nobody has signed up or paid anything.
+- **Pricing is an unvalidated hypothesis.** $19/$49 on `/pricing` are guesses,
+  labelled as such on the page and in the report. Customer (Solo) $19/month,
+  Business $49/month — unvalidated.
+- **Deterministic, not AI.** "Intelligence" = exact rules: memo + asset +
+  wallet. No model, no training data, no machine learning anywhere.
+- **USDC proofs are offline-only.** The Circle testnet faucet was unavailable
+  (2026-12-19: 404 endpoints) and later gated by reCAPTCHA (2026-12-23:
+  `RECAPTCHA_ERROR`), so no testnet USDC was obtained. The live payment proofs
+  and the on-chain attested invoice are in **XLM**. USDC trustlines exist on
+  all four wallets; USDC matching (exact issuer) is covered by unit tests only.
+- **On-chain registry is an attestation log, not custody.** The contract
+  stores invoice records, payment attestations, and hash commitments; it never
+  holds or moves funds. Attestations are submitted manually via
+  `npm run register` for one proof invoice, not automatically by the watcher.
+- **Hosted demo caveats:** the live demo at
+  https://settleflow-stellar.onrender.com runs on Render's free tier, spins
+  down when idle (~15 min), and has an ephemeral disk (demo data is re-seeded
+  from public proof state on boot; created invoices may reset). It runs Node
+  24.11.0 and holds no wallet secrets.
+
+## Screenshots
+
+Screenshots from the running server (headless Chrome against
+`http://localhost:3000`, the same app deployed at the live URL):
+
+| Dashboard (8 seeded testnet proof invoices) | Buyer payment page (`/pay/SF-KTBXNV`) |
+|---|---|
+| ![Dashboard](docs/screenshots/01-dashboard.png) | ![Buyer payment page](docs/screenshots/02-buyer-payment-page.png) |
+
+| Pricing — hypothesis, labelled unvalidated | Printable settlement report (`/report.html`) |
+|---|---|
+| ![Pricing](docs/screenshots/03-pricing-hypothesis.png) | ![Settlement report](docs/screenshots/04-settlement-report.png) |
+
+## Layout
+
+```
+server/           config, money (stroops/BigInt), store, engine, horizon watcher, reports,
+                  seed.js (hosted demo seed), http server
+public/           dashboard, buyer payment page, pricing, styles
+scripts/          Step 2: setup-wallets.js, run-proofs.js (live testnet proofs)
+                  Step 3: deploy-contract.js, register-onchain.js, copy-wasm.js, lib/
+contracts/settlement-registry/   Soroban Rust contract (deployed to testnet), Cargo.lock,
+                                 settlement_registry.wasm (exact deployed artifact)
+seed/demo-store.json             public proof state loaded on hosted boot (DEMO_SEED=1), 8 invoices
+docs/screenshots/                dashboard, buyer page, pricing, report (PNG)
+render.yaml                      Render Blueprint (free plan, no card)
+test/             node:test suite (offline; 341 tests: 32 original + 9 + 100 + 200 new hard)
+proofs/           wallet-setup.json, proof-cases.json, circle-faucet-attempt.json,
+                  soroban-deploy.json, onchain-registry.json (public keys + tx hashes only)
+data/store.json   runtime state (git-ignored)
+```
+
 ## Hosting on Render (free plan, no credit card)
 
 **Live service:** https://settleflow-stellar.onrender.com
@@ -318,28 +395,6 @@ Free-tier honest notes:
   Invoices you create on the hosted demo may disappear after a restart.
 - **No secrets on the host:** the server never signs anything, so Render
   gets no wallet keys — only public testnet config values.
-
-## Honest limits (all of them in one place)
-
-- **Testnet only.** Stellar testnet, Soroban testnet. No mainnet, no real funds.
-- **Zero users, zero revenue.** Nobody has signed up or paid anything.
-- **Pricing is an unvalidated hypothesis.** $19/$49 on `/pricing` are guesses,
-  labelled as such on the page and in the report.
-- **Deterministic, not AI.** "Intelligence" = exact rules: memo + asset +
-  wallet. No model, no training data.
-- **USDC proofs are offline-only.** The Circle testnet faucet was unavailable,
-  so the live payment proofs and the on-chain attested invoice are in XLM.
-  USDC trustlines exist on all four wallets; USDC matching (exact issuer) is
-  covered by unit tests only.
-- **On-chain registry is an attestation log, not custody.** The contract
-  stores invoice records, payment attestations, and hash commitments; it never
-  holds or moves funds. Attestations are submitted manually via
-  `npm run register` for one proof invoice, not automatically by the watcher.
-- **Hosted demo caveats:** the live demo at
-  https://settleflow-stellar.onrender.com runs on Render's free tier, spins
-  down when idle, and has an ephemeral disk (demo data is re-seeded from
-  public proof state on boot; created invoices may reset). It runs Node
-  24.11.0 and holds no wallet secrets.
 
 ## Next milestones (not done here)
 

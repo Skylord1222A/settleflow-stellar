@@ -1,0 +1,65 @@
+{
+  "runAt": "2026-12-22T23:45:47.733Z",
+  "network": "TESTNET",
+  "walletRole": "PAYER1",
+  "usdcObtained": false,
+  "conclusion": "Circle testnet faucet attempted live for Stellar Testnet USDC to PAYER1. The faucet's real GraphQL API was discovered (https://faucet.circle.com/api/graphql, mutation RequestToken with blockchain=XLM, token=USDC) and Stellar Testnet IS a supported chain with USDC listed, but the request was rejected server-side by Google reCAPTCHA (code RECAPTCHA_ERROR), which cannot be satisfied programmatically. Exact response recorded below. No testnet USDC obtained; PAYER1 USDC balance remains 0.0000000 (trustline to the exact issuer is live). Therefore live USDC payment proofs were NOT run; the existing live payment proofs remain XLM and are labelled XLM (never relabelled as USDC). USDC+issuer matching remains covered by offline unit tests only.",
+  "wallet": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+  "endpoint": "https://faucet.circle.com/api/graphql",
+  "steps": [
+    {
+      "label": "FaucetConfiguration",
+      "httpStatus": 200,
+      "body": {
+        "data": {
+          "faucetConfiguration": {
+            "currencies": [
+              "USDC",
+              "EURC",
+              "CIRBTC"
+            ],
+            "maintenanceMode": false
+          }
+        }
+      }
+    },
+    {
+      "label": "RequestToken(XLM, USDC)",
+      "httpStatus": 200,
+      "body": {
+        "errors": [
+          {
+            "message": "ReCAPTCHA verification failed",
+            "locations": [
+              {
+                "line": 2,
+                "column": 5
+              }
+            ],
+            "path": [
+              "requestToken"
+            ],
+            "extensions": {
+              "code": "RECAPTCHA_ERROR"
+            }
+          }
+        ],
+        "data": null
+      }
+    }
+  ],
+  "payer1HorizonStatus": {
+    "role": "PAYER1",
+    "wallet": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+    "httpStatus": 200,
+    "funded": true,
+    "xlmBalance": "9970.9999301",
+    "usdcTrustline": {
+      "issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "limit": "10000.0000000",
+      "balance": "0.0000000"
+    },
+    "usdcBalance": "0.0000000",
+    "sequence": "27168520005484551"
+  }
+}
