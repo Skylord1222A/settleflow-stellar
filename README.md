@@ -22,6 +22,7 @@ rules and an on-chain attestation log.
 | **CCTP V2 API** | `POST /api/crosschain/process` — see [CCTP V2 hook, judge, API](#cctp-v2-cross-chain-hook-judge-api) |
 | **Soroban contract** (single-operator constructor-auth contract, testnet) | `CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B` — [Stellar Expert testnet](https://stellar.expert/explorer/testnet/contract/CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B) |
 | Soroban deploy tx (testnet) | [`2edf4c02ddacd3ffbdb3abac95dc6558478153ed43b1cfd55e80dbed6e062f9a`](https://stellar.expert/explorer/testnet/tx/2edf4c02ddacd3ffbdb3abac95dc6558478153ed43b1cfd55e80dbed6e062f9a) |
+| **Auto-attestation (Phase 3)** | new invoices registered and matched payments attested by the watcher when `SOROBAN_OPERATOR_SECRET` is set; idempotent receipts, retries, "Verify on Stellar" links on dashboard + buyer page (hosted demo has no operator key, so writes stay disabled there) |
 | **Legacy Soroban contract** (superseded no-auth `CDZ3…QUEE`, historical proofs only) | `CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE` — see `proofs/soroban-deploy-legacy-cdz3.json` · `proofs/onchain-registry-legacy-cdz3.json` |
 | Legacy auth-contract instance (superseded `CAON…JZBE`, historical proofs only) | `CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE` — see `proofs/soroban-deploy-legacy-caon.json` · `proofs/onchain-registry-legacy-caon.json` |
 | Legacy constructor-auth instance (superseded `CAPQW…TQH7`, historical proofs only) | `CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7` — see `proofs/soroban-deploy-legacy-capq.json` · `proofs/onchain-registry-legacy-capq.json` |
@@ -57,7 +58,9 @@ rules and an on-chain attestation log.
 | `test/volume2.test.js` — Volume 2 planners + simulations | **4/4 passed, exit 0** | offline, no network | `test/volume2.test.js` |
 | `test/dedup-identity.test.js` — operation-id/paging-token dedup | **6/6 passed, exit 0** | offline, no network | `test/dedup-identity.test.js` |
 | `test/auth-persistence.test.js` — merchant token auth + tenant isolation + atomic persistence/recovery | **25/25 passed, exit 0** | offline, no network | `test/auth-persistence.test.js` |
-| **Full suite — total** (`npm test`: original 32 + hard 9 + hard100 100 + hard200 200 + agent 16 + agentpay 16 + crosschain 17 + endpoints 17 + volume2 4 + dedup identity 6 + auth/persistence 25) | **442/442 passed, 0 failed, exit 0** | offline, no network | `npm test` |
+| `test/freighter.test.js` — Freighter pay-button flow (Prepare/Submit API + pay-page UI) | **19/19 passed, exit 0** | offline, mocked wallet/Horizon | `test/freighter.test.js` |
+| `test/attestation.test.js` — auto-attestation, watcher sync, retries, verify links | **23/23 passed, exit 0** | offline, mocked Soroban invoke | `test/attestation.test.js` |
+| **Full suite — total** (`npm test`: 442 baseline + 19 Freighter + 23 auto-attestation) | **484/484 passed, 0 failed, exit 0** | offline, no network | `npm test` |
 
 **Honest USDC line:** the Circle testnet faucet is gated by Google reCAPTCHA
 (`RECAPTCHA_ERROR` — exact response in `proofs/circle-faucet-attempt.json`),
@@ -306,10 +309,13 @@ target (`cargo`). The built wasm is committed at
 
 ### API
 
-- `POST /api/invoices` — `{customer, amount, asset: "USDC"|"XLM", dueDate, receivingWallet}`
-- `GET /api/invoices`, `GET /api/invoices/:memo`
+- `POST /api/invoices` — `{customer, amount, asset: "USDC"|"XLM", dueDate, receivingWallet}`;
+  response includes `invoice.attestation` + `invoice.verifyUrl`
+- `GET /api/invoices`, `GET /api/invoices/:memo` — include `attestation`
+  summary and `verifyUrl` (registration tx when attested, else contract link)
 - `GET /api/pay/:memo[?token=…]` — buyer view: **memo + status only** without
-  the private token; full (still limited) view with it
+  the private token (no `verifyUrl`/`attestation`); full (still limited) view
+  with it includes `verifyUrl`
 - `GET /api/agent/:memo?token=…[&source=XLM|USDC]` — **agent invoice link**:
   JSON invoice + exact payment instructions + a **signed payment intent**
   (HMAC-SHA256); 403 without a valid private token
@@ -325,8 +331,8 @@ target (`cargo`). The built wasm is committed at
 
 | Route | What it is |
 |---|---|
-| `/` | Merchant dashboard: create invoices, watch wallets, scan, unmatched view |
-| `/pay/SF-XXXXXX[?token=…]` | Buyer payment page: **private link** (memo/status only until the token); with token: choose XLM or USDC, live path quote, memo to include |
+| `/` | Merchant dashboard: create invoices, watch wallets, scan, unmatched view, per-invoice "Verify on Stellar" link |
+| `/pay/SF-XXXXXX[?token=…]` | Buyer payment page: **private link** (memo/status only until the token); with token: choose XLM or USDC, live path quote, memo to include, "Verify on Stellar" link |
 | `/pricing` | Pricing hypothesis, clearly labelled unvalidated |
 | `/report.html` | Printable settlement report |
 
@@ -347,7 +353,7 @@ target (`cargo`). The built wasm is committed at
 ### Tests
 
 ```bash
-npm test                                                                  # full suite: 442/442, offline
+npm test                                                                  # full suite: 484/484, offline
 node --test test/matching.test.js test/hard.test.js test/hard100.test.js \
   test/step2.test.js test/step3.test.js test/step4.test.js                # existing suite: 141/141
 node --test test/hard200.test.js                                          # 200 new hard tests: 200/200
@@ -358,6 +364,8 @@ node --test test/endpoints.test.js                                        # 17 e
 node --test test/volume2.test.js                                          # 4 Volume 2 planner/simulation tests: 4/4
 node --test test/dedup-identity.test.js                                   # 6 operation-identity dedup tests: 6/6
 node --test test/auth-persistence.test.js                                 # 25 merchant auth/tenant/persistence tests: 25/25
+node --test test/freighter.test.js                                        # 19 Freighter pay-button tests: 19/19
+node --test test/attestation.test.js                                      # 23 auto-attestation tests: 23/23
 node --test test/hard.test.js test/hard100.test.js test/hard200.test.js   # hard suite: 309 tests
 cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 8 Soroban contract tests: 8/8
 ```
@@ -375,12 +383,25 @@ cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 8 So
 | Volume 2 planner/simulation tests (`test/volume2.test.js`) | 4 | 4 | 0 | 0 |
 | Operation-identity dedup tests (`test/dedup-identity.test.js`) | 6 | 6 | 0 | 0 |
 | Merchant auth / tenant isolation / persistence (`test/auth-persistence.test.js`) | 25 | 25 | 0 | 0 |
+| Freighter pay-button tests (`test/freighter.test.js`) | 19 | 19 | 0 | 0 |
+| Auto-attestation tests (`test/attestation.test.js`) | 23 | 23 | 0 | 0 |
 | Soroban contract tests (`cargo test`) | 8 | 8 | 0 | 0 |
-| Full suite (`npm test`) | 442 | 442 | 0 | 0 |
+| Earlier full-suite baseline (before Phase 2/3 additions) | 442 | 442 | 0 | 0 — **442/442 passed** |
+| Full suite (`npm test`) | 484 | 484 | 0 | 0 |
 | Hard suite (309 tests) × **50 consecutive runs** (historical baseline, not rerun after auth edits) | 309 × 50 | 309 every run | 0 | 0 (all 50, earlier commit) |
 
 Coverage includes:
 
+- **23 auto-attestation tests (`test/attestation.test.js`):** registration and
+  payment-attestation args (amount stroops, asset enum, due date, operator),
+  persisted receipts, no double-write on re-sync/concurrent calls, retry of
+  failed registrations/payments, `InvoiceAlreadyExists`/`DuplicatePayment`
+  recovery, disabled-service behavior, watcher integration, verify-link
+  exposure/privacy on API + UI, and secret non-leakage. Soroban invoke is
+  mocked; no live Phase 3 transaction is claimed.
+- **19 Freighter pay-button tests (`test/freighter.test.js`):** prepare/submit
+  endpoints, XLM/USDC/path payments with automatic memo, network/balance/
+  trustline errors, and pay-page status updates without refresh.
 - **25 merchant auth / tenant isolation / persistence tests (`test/auth-persistence.test.js`):** fail-closed 401 on dashboard/report/merchant API without a token, wrong-token rejection across Bearer / `X-Merchant-Token` / query / cookie, valid auth carriers, HttpOnly `sf_merchant` cookie from `/?token=`, tenant-scoped invoices/wallets/scan/unmatched/reports/CSV/HTML between two token tenants, public/gated buyer routes, new-vs-legacy Soroban proof artifacts, Rust auth/operation-identity source checks, atomic save rotation, `.bak` recovery after corrupt/missing main, restart reload, and corrupt-without-backup SyntaxError.
 - **8 Soroban Rust tests (`cargo test`):** trusted operator stored by `__constructor`; attacker with their own signature rejected with `Unauthorized` on every write; register requires operator auth and stores the merchant as data without a merchant signature; payment/hash commits require operator auth; duplicate operation attestations rejected; duplicate legacy tx ids rejected; two distinct operations in one transaction both count and replay is rejected; legacy tx-id fallback after a modern operation in the same tx is rejected.
 - **6 operation-identity dedup tests (`test/dedup-identity.test.js`):**
@@ -653,6 +674,40 @@ transaction rejected.
 
 Testnet only, zero users, zero revenue.
 
+## Automatic on-chain attestation (Phase 3)
+
+When `SETTLEMENT_CONTRACT_ID` is the canonical contract and the secret
+`SOROBAN_OPERATOR_SECRET` is set (environment or git-ignored `.env`; never
+logged, returned, or committed), the server attests automatically:
+
+- **New invoices:** `POST /api/invoices` calls `register_invoice` with the
+  operator public key, merchant = receiving wallet, memo, customer, amount in
+  stroops, asset enum and due date. Invoice creation still succeeds if the
+  contract call fails; the failure is persisted and retried.
+- **Matched payments:** after the Horizon watcher (manual scan, Freighter
+  submit scan, or the 60s background poll) matches payments, it calls
+  `record_payment` for each matched payment operation using operation identity
+  (`operationId`, then `pagingToken`, then legacy `txId`).
+- **Never double-write:** receipts are persisted in `data/store.json` under
+  `attestations`. Already `REGISTERED` / `ATTESTED` entries are skipped, work
+  is serialized through a per-process mutex, and contract duplicate errors
+  (`InvoiceAlreadyExists` / `Error(Contract, #1)` and `DuplicatePayment` /
+  `Error(Contract, #3)`) are treated as success so lost responses or crashes
+  after on-chain confirmation do not double-write.
+- **Retries:** failed registrations/payments are persisted as `FAILED` with a
+  truncated error and retried by `processPending()` on startup, on manual
+  `POST /api/scan`, and on every background watcher cycle.
+- **Verify links:** dashboard rows and the buyer page (full private-token view
+  only) show **Verify on Stellar** pointing to Stellar Expert testnet — the
+  registration transaction when available, otherwise the contract page. The
+  minimal private buyer view without the token hides the link.
+- **Disabled by default:** blank/unset `SOROBAN_OPERATOR_SECRET` disables
+  automatic writes; verify links still resolve to the public contract. The
+  hosted Render demo configures no operator key, so it remains read-only.
+- **Honest scope:** Phase 3 was tested offline with a mocked Soroban client;
+  no live automatic-attestation transaction is claimed. `npm run register`
+  remains the manual proof script.
+
 ## Merchant auth, tenant isolation & persistence
 
 - **Simple merchant token auth (fail closed).** `MERCHANT_TOKENS` is a
@@ -716,8 +771,12 @@ Testnet only, zero users, zero revenue.
   unknown-op intents but has no further spending policy.
 - **On-chain registry is an attestation log, not custody.** The contract
   stores invoice records, payment attestations, and hash commitments; it never
-  holds or moves funds. Attestations are submitted manually via
-  `npm run register` for one proof invoice, not automatically by the watcher.
+  holds or moves funds. Phase 3 adds automatic registration/attestation from
+  the server when `SOROBAN_OPERATOR_SECRET` is configured (persisted receipts,
+  serialized writes, duplicate-error recovery, retry on startup/scan/watcher).
+  Offline tests mock the Soroban invoke, and the hosted demo sets no operator
+  key, so its writes stay disabled; only the manual `npm run register` proof
+  run has live on-chain transactions recorded.
   The canonical contract was redeployed on 2026-12-23 (`CCYB…P53A2B`): the
   trusted operator is stored at deploy time by `__constructor`, every write
   calls `require_operator` (returning `Unauthorized` for any other address
@@ -736,7 +795,8 @@ Testnet only, zero users, zero revenue.
   https://settleflow-stellar.onrender.com runs on Render's free tier, spins
   down when idle (~15 min), and has an ephemeral disk (demo data is re-seeded
   from public proof state on boot; created invoices may reset). It runs Node
-  24.11.0 and holds no wallet secrets. Open the dashboard with
+  24.11.0 and holds no wallet or operator keys, so auto-attestation stays
+  disabled there. Open the dashboard with
   `/?token=demo-merchant-token` (the public demo token configured in
   `render.yaml`); this token is visible in the repo and is not a secret.
 
@@ -757,9 +817,10 @@ Screenshots from the running server (headless Chrome against
 
 ```
 server/           config, money (stroops/BigInt), store (atomic JSON + .bak recovery,
-                  tenant scoping), auth.js (MERCHANT_TOKENS bearer auth), engine,
+                  tenant scoping, attestation receipts), auth.js (MERCHANT_TOKENS bearer auth), engine,
                   payment-identity (operation id / paging token dedup), horizon
-                  watcher, reports, crosschain.js (CCTP V2 attestation + hook +
+                  watcher, attestation.js (auto Soroban registration/payment attestation +
+                  verify URLs), reports, crosschain.js (CCTP V2 attestation + hook +
                   mint_and_forward), agent.js (any-asset payment instructions +
                   path quotes), intent.js (signed payment intents, HMAC), seed.js,
                   http server
@@ -775,10 +836,11 @@ contracts/settlement-registry/   Soroban Rust contract (deployed to testnet), Ca
 seed/demo-store.json             public proof state loaded on hosted boot (DEMO_SEED=1), 8 invoices
 docs/screenshots/                dashboard, buyer page, pricing, report (PNG)
 render.yaml                      Render Blueprint (free plan, no card)
-test/             node:test suite (offline; 442 tests: 32 original + 9 + 100 + 200 new hard
+test/             node:test suite (offline; 484 tests: 32 original + 9 + 100 + 200 new hard
                   + 16 any-asset + 16 agent auto-pay/private link + 17 CCTP cross-chain
                   + 17 endpoint audit/regression + 4 Volume 2 planner/simulation
-                  + 6 operation-identity dedup + 25 merchant auth/tenant/persistence)
+                  + 6 operation-identity dedup + 25 merchant auth/tenant/persistence
+                  + 19 Freighter pay-button + 23 auto-attestation)
 proofs/           wallet-setup.json, proof-cases.json, circle-faucet-attempt.json,
                   usdc-sdex-quote.json, usdc-sdex-acquire.json, usdc-proof-cases.json,
                   volume-run.json, volume2.json, path-convert.json, agent-pay.json,
@@ -822,17 +884,19 @@ Free-tier honest notes:
   `DEMO_SEED=1` the server reloads the bundled public proof state
   (`seed/demo-store.json`: the 8 Step 2 testnet proof invoices) on boot.
   Invoices you create on the hosted demo may disappear after a restart.
-- **No wallet secrets on the host:** the server never signs payments, so Render
-  gets no wallet keys — only public testnet config values. The `MERCHANT_TOKENS`
-  value in `render.yaml` is a public demo bearer token; replace it with real
-  tokens in Render's secret env for any non-demo use.
+- **No signing keys in this blueprint:** the hosted demo never signs payments
+  and gets no operator key (`SOROBAN_OPERATOR_SECRET`), so automatic on-chain
+  attestation stays disabled and dashboard/buyer "Verify on Stellar" links
+  point at the public contract. Only public testnet config values are in
+  `render.yaml`. The `MERCHANT_TOKENS` value is a public demo bearer token;
+  replace it with real tokens in Render's secret env for any non-demo use, and
+  put any operator key in Render secret env too (never in git).
 
 ## Next milestones (not done here)
 
-1. Have the Horizon watcher submit `record_payment` attestations automatically
-   (today `npm run register` does it for one proof invoice).
-2. Stream (SSE) instead of 60s polling.
-3. Mainnet readiness review (real USDC issuer, fees, key management) — not started.
+1. Stream (SSE) instead of 60s polling.
+2. Mainnet readiness review (real USDC issuer, fees, key management) — not started.
+3. Phase 4–6 roadmap items (pay from Base, real merchants, quality) — not started.
 
 ## Licence
 

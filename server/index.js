@@ -17,6 +17,7 @@ const { preparePayment, submitSignedPayment } = require('./freighter');
 const { toStroops, fromStroops } = require('./money');
 const { loadOrCreateSecret, buildIntent, signIntent, tokensMatch } = require('./intent');
 const { processCrosschainBurn, normalizeBurnTxHash } = require('./crosschain');
+const { AttestationService } = require('./attestation');
 const { seedIfEmpty } = require('./seed');
 const { paymentKeys, hasOperationIdentity } = require('./payment-identity');
 const { parseMerchantTokens, authenticateRequest, matchToken } = require('./auth');
@@ -55,6 +56,7 @@ function buildTenantReport(store, tenantId) {
 }
 
 function buyerPayView(invoice) {
+  const { verifyUrl } = attestation.viewFor(invoice);
   return {
     memoCode: invoice.memoCode,
     customer: invoice.customer,
@@ -65,13 +67,31 @@ function buyerPayView(invoice) {
     status: invoice.status,
     receivedAmount: invoice.receivedAmount,
     usdcIssuer: invoice.asset.issuer || config.USDC_ISSUER,
+    verifyUrl,
   };
+}
+
+function invoiceView(invoice) {
+  return { ...invoice, ...attestation.viewFor(invoice) };
 }
 
 const MAX_BODY_BYTES = 1e6;
 
 const store = new Store(STORE_PATH);
 const MERCHANT_TOKENS = parseMerchantTokens(config.MERCHANT_TOKENS);
+
+// Automatic on-chain attestation. In tests, only an explicitly injected
+// process.env.SOROBAN_OPERATOR_SECRET enables it (a local .env key cannot
+// trigger outbound Soroban calls from the offline test suite).
+const ATTESTATION_OPERATOR_SECRET = process.env.SOROBAN_OPERATOR_SECRET
+  || (config.isTest ? '' : config.SOROBAN_OPERATOR_SECRET);
+const attestation = new AttestationService({
+  store,
+  contractId: config.SETTLEMENT_CONTRACT_ID,
+  rpcUrl: config.SOROBAN_RPC_URL,
+  operatorSecret: ATTESTATION_OPERATOR_SECRET,
+  logger: console,
+});
 
 // Intent signing key for agent auto-pay. Order: process.env (tests),
 // .env, auto-generated + appended to .env; ephemeral if not writable.
@@ -236,7 +256,7 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/invoices') {
-    return sendJson(res, 200, { invoices: store.listInvoices(tenantId) });
+    return sendJson(res, 200, { invoices: store.listInvoices(tenantId).map(invoiceView) });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/invoices') {
@@ -245,8 +265,14 @@ async function handleApi(req, res, url) {
       return sendJson(res, 400, { error: 'request body must be a JSON object', details: ['request body must be a JSON object'] });
     }
     const invoice = createInvoice(store, body, { usdcIssuer: config.USDC_ISSUER, tenantId });
+    try {
+      await attestation.registerInvoice(invoice);
+    } catch (err) {
+      console.error(`[attest] register_invoice ${invoice.memoCode}: ${err.message}`);
+    }
+    const saved = store.getInvoiceByMemo(invoice.memoCode, tenantId) || invoice;
     return sendJson(res, 201, {
-      invoice,
+      invoice: invoiceView(saved),
       payUrl: `/pay/${invoice.memoCode}`,
       privateToken: invoice.privateToken,
       privatePayUrl: `/pay/${invoice.memoCode}?token=${invoice.privateToken}`,
@@ -256,7 +282,7 @@ async function handleApi(req, res, url) {
   if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'invoices' && parts[2] && parts.length === 3) {
     const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]), tenantId);
     if (!invoice) return sendJson(res, 404, { error: 'invoice not found' });
-    return sendJson(res, 200, { invoice });
+    return sendJson(res, 200, { invoice: invoiceView(invoice) });
   }
 
   // Buyer payment page data. PRIVATE INVOICE LINK: without the invoice's
@@ -322,6 +348,7 @@ async function handleApi(req, res, url) {
         horizonUrl: config.HORIZON_URL,
         wallets: [invoice.receivingWallet],
         logger: null,
+        attestation,
       });
       const updated = store.getInvoiceByMemo(invoice.memoCode) || invoice;
       return sendJson(res, 200, { ...result, invoice: buyerPayView(updated) });
@@ -405,7 +432,16 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'POST' && url.pathname === '/api/scan') {
-    const summary = await scanWallets(store, { horizonUrl: config.HORIZON_URL, wallets: store.listWallets(tenantId) });
+    const summary = await scanWallets(store, {
+      horizonUrl: config.HORIZON_URL,
+      wallets: store.listWallets(tenantId),
+      attestation,
+    });
+    try {
+      await attestation.processPending();
+    } catch (err) {
+      console.error(`[attest] retry pass: ${err.message}`);
+    }
     return sendJson(res, 200, { summary });
   }
 
@@ -511,16 +547,28 @@ server.listen(PORT, () => {
   console.log(`SettleFlow Intelligence (testnet scaffold) running at http://localhost:${PORT}`);
   console.log(`  Horizon:  ${config.HORIZON_URL}`);
   console.log(`  Soroban:  ${config.SOROBAN_RPC_URL}${config.SETTLEMENT_CONTRACT_ID ? ` (registry: ${config.SETTLEMENT_CONTRACT_ID})` : ' (no registry configured)'}`);
+  console.log(`  Auto-attestation: ${attestation.enabled ? 'enabled (operator key configured)' : `disabled (${attestation.disabledReason})`}`);
   console.log(`  Merchant auth: ${MERCHANT_TOKENS.size > 0 ? `${MERCHANT_TOKENS.size} token(s) configured` : 'NOT CONFIGURED - dashboard/API fail closed'}`);
   console.log(`  Watching ${store.listWallets().length} wallet(s). POST /api/scan to poll Horizon.`);
 });
 
 // Background watcher: poll Horizon for all watched wallets every 60s.
-// Read-only. Disable in tests.
+// Matched payments are attested on-chain; pending failures are retried on
+// every cycle. Disable in tests.
 if (!config.isTest) {
+  if (attestation.enabled) {
+    attestation.processPending().catch((err) => {
+      console.error(`[attest] startup retry: ${err.message}`);
+    });
+  }
   setInterval(async () => {
     try {
-      const summary = await scanWallets(store, { horizonUrl: config.HORIZON_URL, logger: null });
+      const summary = await scanWallets(store, {
+        horizonUrl: config.HORIZON_URL,
+        logger: null,
+        attestation,
+      });
+      await attestation.processPending();
       if (summary.applied || summary.unmatched) {
         console.log(`[watcher] applied=${summary.applied} unmatched=${summary.unmatched} dup=${summary.duplicates}`);
       }

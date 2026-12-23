@@ -81,7 +81,10 @@ async function fetchWalletPayments(horizonUrl, wallet, cursor) {
 
 // Scan every watched wallet once, reconcile everything new, persist.
 // Returns a summary { checked, applied, unmatched, duplicates, errors }.
-async function scanWallets(store, { horizonUrl, logger = console, wallets } = {}) {
+// When an `attestation` service is supplied, invoices with newly matched
+// payments are synced on-chain (registration + payment attestation); failures
+// are persisted by the service and retried on later scans, never silently lost.
+async function scanWallets(store, { horizonUrl, logger = console, wallets, attestation } = {}) {
   const summary = { checked: 0, applied: 0, unmatched: 0, duplicates: 0, errors: [] };
 
   for (const wallet of wallets || store.listWallets()) {
@@ -132,6 +135,19 @@ async function scanWallets(store, { horizonUrl, logger = console, wallets } = {}
         summary.applied += outcome.applied.length;
         summary.unmatched += outcome.unmatched.length;
         summary.duplicates += outcome.duplicates.length;
+
+        if (attestation && outcome.applied.length > 0) {
+          const memos = [...new Set(outcome.applied.map((p) => p.memo))];
+          for (const memo of memos) {
+            const invoice = store.getInvoiceByMemo(memo);
+            if (!invoice) continue;
+            try {
+              await attestation.syncInvoice(invoice);
+            } catch (err) {
+              if (logger) logger.error(`[attest] invoice ${memo}: ${err.message}`);
+            }
+          }
+        }
       }
 
       // Advance past the last record in the page, even if it was a

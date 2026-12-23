@@ -1,0 +1,402 @@
+'use strict';
+// Automatic on-chain attestation for the Soroban settlement registry.
+//
+// New invoices call register_invoice; payments matched by the Horizon watcher
+// call record_payment. The operator secret comes from SOROBAN_OPERATOR_SECRET
+// (environment / git-ignored .env) and is never logged or persisted.
+//
+// Idempotency ("never double-write"):
+//   - persisted receipts skip already-registered invoices and already-attested
+//     payment operations (operation id / paging token / legacy tx id);
+//   - a mutex serializes registration/attestation work across concurrent scans;
+//   - duplicate contract errors (InvoiceAlreadyExists / DuplicatePayment) are
+//     treated as success, recovering from a lost transaction response or a
+//     crash between on-chain confirmation and local persistence.
+// Failures are persisted on the invoice/payment record and retried by
+// processPending() on subsequent watcher cycles.
+
+const sdk = require('@stellar/stellar-sdk');
+const { toStroops } = require('./money');
+const { dueDateToUnix } = require('../scripts/lib/attest');
+const { clientFromContractId, invoke } = require('../scripts/lib/soroban');
+
+const EXPLORER_BASE = 'https://stellar.expert/explorer/testnet';
+const TX_HASH_RE = /^[0-9a-f]{64}$/i;
+const CONTRACT_ID_RE = /^C[A-Z2-7]{55}$/;
+
+function assetArg(asset) {
+  return asset && asset.code === 'XLM' ? { tag: 'NativeXlm' } : { tag: 'Usdc' };
+}
+
+function operationIdentity(payment) {
+  if (!payment) throw new Error('missing payment');
+  const raw = payment.operationId || payment.pagingToken || payment.txId;
+  if (raw === undefined || raw === null || String(raw) === '') {
+    throw new Error('payment has no operation identity');
+  }
+  return String(raw);
+}
+
+function errorText(err) {
+  if (!err) return String(err);
+  const parts = [err.message, err.code, err.name];
+  try { parts.push(String(err)); } catch { /* ignore */ }
+  if (err.cause) parts.push(err.cause.message || String(err.cause));
+  return parts.filter(Boolean).join(' ');
+}
+
+function isContractError(err, code, name) {
+  const text = errorText(err);
+  if (name && new RegExp(name, 'i').test(text)) return true;
+  return new RegExp(`Error\\(Contract,\\s*#${code}\\)`).test(text);
+}
+
+function isAlreadyRegistered(err) {
+  return isContractError(err, 1, 'InvoiceAlreadyExists');
+}
+
+function isDuplicatePayment(err) {
+  return isContractError(err, 3, 'DuplicatePayment');
+}
+
+function safeError(err) {
+  const message = (err && err.message) ? String(err.message) : String(err || 'unknown error');
+  return message.length > 300 ? `${message.slice(0, 300)}…` : message;
+}
+
+function explorerContractUrl(contractId) {
+  return typeof contractId === 'string' && CONTRACT_ID_RE.test(contractId)
+    ? `${EXPLORER_BASE}/contract/${contractId}`
+    : null;
+}
+
+function explorerTxUrl(txHash) {
+  return typeof txHash === 'string' && TX_HASH_RE.test(txHash)
+    ? `${EXPLORER_BASE}/tx/${txHash}`
+    : null;
+}
+
+function buildVerifyUrl({ contractId, attestation } = {}) {
+  const txUrl = explorerTxUrl(attestation && attestation.registerTxHash);
+  if (txUrl) return txUrl;
+  const id = (attestation && CONTRACT_ID_RE.test(attestation.contractId || ''))
+    ? attestation.contractId
+    : contractId;
+  return explorerContractUrl(id);
+}
+
+function summarizeAttestation(record, contractId) {
+  const entries = record && record.payments ? Object.values(record.payments) : [];
+  const count = (status) => entries.filter((p) => p && p.status === status).length;
+  const status = record ? record.status : (contractId ? 'NOT_REGISTERED' : 'DISABLED');
+  return {
+    status,
+    contractId: (record && record.contractId) || contractId || null,
+    registerTxHash: (record && record.registerTxHash) || null,
+    attempts: record ? Number(record.attempts || 0) : 0,
+    lastError: record ? record.lastError || null : null,
+    payments: {
+      attested: count('ATTESTED'),
+      pending: count('PENDING'),
+      failed: count('FAILED'),
+    },
+    verifyUrl: buildVerifyUrl({ contractId, attestation: record }),
+  };
+}
+
+class AttestationService {
+  constructor({
+    store,
+    contractId,
+    rpcUrl,
+    operatorSecret,
+    logger = console,
+    createClient = null,
+    invokeFn = null,
+    now = () => new Date().toISOString(),
+  } = {}) {
+    if (!store) throw new Error('AttestationService requires a store');
+    this.store = store;
+    this.contractId = typeof contractId === 'string' ? contractId.trim() : '';
+    this.rpcUrl = rpcUrl || 'https://soroban-testnet.stellar.org';
+    this.logger = logger || null;
+    this.createClient = createClient;
+    this.invokeFn = invokeFn || invoke;
+    this.now = now;
+    this.keypair = null;
+    this.publicKey = null;
+    this.enabled = false;
+    this.disabledReason = '';
+    this.client = null;
+    this.tail = Promise.resolve();
+
+    if (!this.contractId) {
+      this.disabledReason = 'SETTLEMENT_CONTRACT_ID not configured';
+    } else if (!CONTRACT_ID_RE.test(this.contractId)) {
+      this.disabledReason = 'SETTLEMENT_CONTRACT_ID is not a valid contract id';
+    } else if (!operatorSecret) {
+      this.disabledReason = 'SOROBAN_OPERATOR_SECRET not configured';
+    } else {
+      try {
+        this.keypair = sdk.Keypair.fromSecret(operatorSecret);
+        this.publicKey = this.keypair.publicKey();
+        this.enabled = true;
+      } catch {
+        this.disabledReason = 'SOROBAN_OPERATOR_SECRET is not a valid Stellar secret key';
+        if (this.logger) this.logger.error(`[attest] automatic attestation disabled: ${this.disabledReason}`);
+      }
+    }
+  }
+
+  enqueue(fn) {
+    const run = this.tail.then(() => fn());
+    this.tail = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  async getClient() {
+    if (this.client) return this.client;
+    if (this.createClient) {
+      this.client = await this.createClient({
+        contractId: this.contractId,
+        rpcUrl: this.rpcUrl,
+        publicKey: this.publicKey,
+      });
+      return this.client;
+    }
+    this.client = await clientFromContractId(this.contractId, {
+      rpcUrl: this.rpcUrl,
+      networkPassphrase: sdk.Networks.TESTNET,
+      publicKey: this.publicKey,
+      allowHttp: false,
+    });
+    return this.client;
+  }
+
+  async invokeMethod(method, args) {
+    const client = await this.getClient();
+    const out = await this.invokeFn(client, method, args, { keypair: this.keypair });
+    if (!out || !out.txHash) {
+      throw new Error(`attestation ${method} returned no transaction hash`);
+    }
+    return out;
+  }
+
+  getOrCreateRecord(invoice) {
+    let record = this.store.getAttestation(invoice.memoCode);
+    if (record && record.contractId && record.contractId !== this.contractId) {
+      record = null;
+    }
+    if (!record) {
+      record = {
+        contractId: this.contractId,
+        network: 'TESTNET',
+        status: 'PENDING',
+        attempts: 0,
+        lastError: null,
+        lastAttemptAt: null,
+        registeredAt: null,
+        registerTxHash: null,
+        payments: {},
+      };
+    }
+    if (!record.payments || typeof record.payments !== 'object' || Array.isArray(record.payments)) {
+      record.payments = {};
+    }
+    if (!record.contractId) record.contractId = this.contractId;
+    if (!record.network) record.network = 'TESTNET';
+    return record;
+  }
+
+  // Caller holds the mutex.
+  async ensureRegistered(invoice) {
+    const record = this.getOrCreateRecord(invoice);
+    if (record.status === 'REGISTERED') {
+      return { record, registered: true };
+    }
+
+    record.attempts = Number(record.attempts || 0) + 1;
+    record.lastAttemptAt = this.now();
+    try {
+      const args = {
+        operator: this.publicKey,
+        merchant: invoice.receivingWallet,
+        memo_code: invoice.memoCode,
+        customer: invoice.customer,
+        amount_stroops: toStroops(invoice.amount),
+        asset: assetArg(invoice.asset),
+        due_date: dueDateToUnix(invoice.dueDate),
+      };
+      const out = await this.invokeMethod('register_invoice', args);
+      record.status = 'REGISTERED';
+      record.registerTxHash = out.txHash;
+      record.registeredAt = this.now();
+      record.lastError = null;
+      record.alreadyOnChain = false;
+    } catch (err) {
+      if (isAlreadyRegistered(err)) {
+        record.status = 'REGISTERED';
+        record.registeredAt = record.registeredAt || this.now();
+        record.lastError = null;
+        record.alreadyOnChain = true;
+      } else {
+        record.status = 'FAILED';
+        record.lastError = safeError(err);
+        if (this.logger) this.logger.error(`[attest] register_invoice ${invoice.memoCode} failed: ${record.lastError}`);
+      }
+    }
+    this.store.setAttestation(invoice.memoCode, record);
+    return { record, registered: record.status === 'REGISTERED' };
+  }
+
+  // Caller holds the mutex.
+  async attestPayment(invoice, payment) {
+    const { record, registered } = await this.ensureRegistered(invoice);
+    if (!registered) {
+      return { record, status: record.status, skipped: false, txHash: null };
+    }
+
+    const identity = operationIdentity(payment);
+    let entry = record.payments[identity];
+    if (!entry) {
+      entry = {
+        operationId: identity,
+        txId: String(payment.txId ?? ''),
+        status: 'PENDING',
+        attempts: 0,
+        lastError: null,
+        lastAttemptAt: null,
+        attestedAt: null,
+        attestTxHash: null,
+      };
+      record.payments[identity] = entry;
+    }
+    if (entry.status === 'ATTESTED') {
+      return { record, status: 'ATTESTED', skipped: true, txHash: entry.attestTxHash || null };
+    }
+
+    entry.attempts = Number(entry.attempts || 0) + 1;
+    entry.lastAttemptAt = this.now();
+    try {
+      const out = await this.invokeMethod('record_payment', {
+        operator: this.publicKey,
+        memo_code: invoice.memoCode,
+        payment: {
+          tx_id: String(payment.txId ?? ''),
+          operation_id: identity,
+          from: String(payment.from ?? ''),
+          amount_stroops: toStroops(payment.amount),
+          asset: assetArg(payment.asset || invoice.asset),
+        },
+      });
+      entry.status = 'ATTESTED';
+      entry.attestTxHash = out.txHash;
+      entry.attestedAt = this.now();
+      entry.lastError = null;
+      entry.alreadyOnChain = false;
+    } catch (err) {
+      if (isDuplicatePayment(err)) {
+        entry.status = 'ATTESTED';
+        entry.attestedAt = entry.attestedAt || this.now();
+        entry.lastError = null;
+        entry.alreadyOnChain = true;
+      } else {
+        entry.status = 'FAILED';
+        entry.lastError = safeError(err);
+        if (this.logger) this.logger.error(`[attest] record_payment ${invoice.memoCode} ${identity} failed: ${entry.lastError}`);
+      }
+    }
+    this.store.setAttestation(invoice.memoCode, record);
+    return { record, status: entry.status, skipped: false, txHash: entry.attestTxHash || null };
+  }
+
+  // Caller holds the mutex.
+  async syncInvoiceUnlocked(invoice) {
+    const { record, registered } = await this.ensureRegistered(invoice);
+    if (!registered) {
+      return { registered: false, attested: 0, skipped: 0, failed: 0, record };
+    }
+    let attested = 0;
+    let skipped = 0;
+    let failed = 0;
+    for (const payment of invoice.payments || []) {
+      let identity;
+      try {
+        identity = operationIdentity(payment);
+      } catch (err) {
+        failed++;
+        if (this.logger) this.logger.error(`[attest] ${invoice.memoCode}: ${err.message}`);
+        continue;
+      }
+      const existing = record.payments[identity];
+      if (existing && existing.status === 'ATTESTED') {
+        skipped++;
+        continue;
+      }
+      const res = await this.attestPayment(invoice, payment);
+      if (res.status === 'ATTESTED') attested++;
+      else failed++;
+    }
+    return { registered: true, attested, skipped, failed, record };
+  }
+
+  // Caller holds the mutex.
+  async processPendingUnlocked() {
+    const out = { processed: 0, registered: 0, payments: 0, failures: 0 };
+    for (const invoice of this.store.listInvoices()) {
+      const record = this.store.getAttestation(invoice.memoCode);
+      if (!record) continue;
+      out.processed++;
+      const wasRegistered = record.status === 'REGISTERED';
+      const res = await this.syncInvoiceUnlocked(invoice);
+      if (!wasRegistered && res.registered) out.registered++;
+      out.payments += res.attested;
+      out.failures += res.failed;
+      if (!res.registered) out.failures++;
+    }
+    return out;
+  }
+
+  async registerInvoice(invoice) {
+    if (!this.enabled) return { skipped: true, reason: this.disabledReason };
+    return this.enqueue(async () => {
+      const { record, registered } = await this.ensureRegistered(invoice);
+      return {
+        skipped: false,
+        status: record.status,
+        registered,
+        txHash: record.registerTxHash || null,
+      };
+    });
+  }
+
+  async syncInvoice(invoice) {
+    if (!this.enabled) return { skipped: true, reason: this.disabledReason };
+    return this.enqueue(() => this.syncInvoiceUnlocked(invoice));
+  }
+
+  async processPending() {
+    if (!this.enabled) {
+      return { skipped: true, reason: this.disabledReason, processed: 0, registered: 0, payments: 0, failures: 0 };
+    }
+    return this.enqueue(() => this.processPendingUnlocked());
+  }
+
+  viewFor(invoice) {
+    const record = this.store.getAttestation(invoice.memoCode);
+    const summary = summarizeAttestation(record, this.contractId || null);
+    return { attestation: summary, verifyUrl: summary.verifyUrl };
+  }
+}
+
+module.exports = {
+  AttestationService,
+  EXPLORER_BASE,
+  buildVerifyUrl,
+  summarizeAttestation,
+  explorerContractUrl,
+  explorerTxUrl,
+  operationIdentity,
+  isAlreadyRegistered,
+  isDuplicatePayment,
+};

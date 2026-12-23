@@ -24,7 +24,7 @@ async function refreshInvoices() {
     const { invoices } = await api('/api/invoices');
     const tbody = $('#invoice-table tbody');
     if (invoices.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7"><em>No invoices yet. Create one above.</em></td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8"><em>No invoices yet. Create one above.</em></td></tr>';
       return;
     }
     tbody.innerHTML = invoices.map((inv) => `
@@ -36,6 +36,9 @@ async function refreshInvoices() {
         <td>${badge(inv.status)}</td>
         <td>${inv.dueDate}</td>
         <td><a href="/pay/${inv.memoCode}" target="_blank">/pay/${inv.memoCode} ↗</a></td>
+        <td>${inv.verifyUrl
+          ? `<a href="${escapeHtml(inv.verifyUrl)}" target="_blank" rel="noopener">Verify on Stellar ↗</a>`
+          : '<em>not attested</em>'}</td>
       </tr>`).join('');
   } catch (err) {
     $('#scan-msg').textContent = err.message;

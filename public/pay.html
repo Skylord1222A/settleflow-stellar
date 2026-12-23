@@ -56,6 +56,9 @@
     </div>
     <p class="msg" id="quote-error" hidden></p>
     <p class="msg" id="status-line"></p>
+    <p class="msg" id="verify-line" hidden>
+      <a id="verify-link" href="#" target="_blank" rel="noopener">Verify on Stellar ↗</a>
+    </p>
     <div class="callout" id="freighter-card" hidden>
       <h3>Pay with Freighter</h3>
       <p>Connect your Freighter wallet on <strong>TESTNET</strong> and sign one
@@ -121,6 +124,7 @@ function renderInvoice(inv) {
     const freighterCard = document.getElementById('freighter-card');
     if (freighterCard) freighterCard.hidden = true;
     document.getElementById('status-line').textContent = `Status: ${inv.status} — details hidden (private invoice)`;
+    renderVerifyLink(null);
     stopStatusPolling();
     return;
   }
@@ -134,6 +138,7 @@ function renderInvoice(inv) {
   document.getElementById('memo-box').textContent = inv.memoCode;
   document.getElementById('status-line').textContent =
     `Status: ${inv.status} — received ${inv.receivedAmount} ${inv.asset.code} of ${inv.amount}`;
+  renderVerifyLink(inv.verifyUrl);
   const freighterCard = document.getElementById('freighter-card');
   if (freighterCard) freighterCard.hidden = false;
   const freighterMemo = document.getElementById('freighter-memo');
@@ -141,6 +146,20 @@ function renderInvoice(inv) {
   updatePayButton();
   wireSourceChooser(inv.asset.code === 'XLM', currentToken);
   if (inv.status === 'PAID' || inv.status === 'OVERPAID') stopStatusPolling();
+}
+
+function renderVerifyLink(url) {
+  const line = document.getElementById('verify-line');
+  const link = document.getElementById('verify-link');
+  if (!line || !link) return;
+  if (typeof url === 'string' && url) {
+    link.href = url;
+    link.textContent = 'Verify on Stellar ↗';
+    line.hidden = false;
+  } else {
+    if (typeof link.removeAttribute === 'function') link.removeAttribute('href');
+    line.hidden = true;
+  }
 }
 
 // Any-asset payment: choose XLM or the invoice asset; XLM fetches a live

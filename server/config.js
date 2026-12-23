@@ -15,6 +15,10 @@ const DEFAULTS = {
   SEED_FILE: 'seed/demo-store.json',
   // Public value (contract address), set by `npm run deploy` in .env / Render env.
   SETTLEMENT_CONTRACT_ID: '',
+  // Secret key of the contract's trusted operator for automatic on-chain
+  // attestation. Read from the environment / git-ignored .env only; never
+  // logged. Blank disables automatic writes (read-only Verify links remain).
+  SOROBAN_OPERATOR_SECRET: '',
   // HMAC key for signed payment intents (agent auto-pay). Auto-provisioned
   // into git-ignored .env when missing; tests inject it via process.env.
   INTENT_SECRET: '',

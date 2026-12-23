@@ -20,6 +20,7 @@ const EMPTY = {
   wallets: [], // merchant wallet public keys being watched (global union)
   tenantWallets: {}, // wallet public key -> [tenantId] ownership
   cursors: {}, // wallet -> last Horizon paging cursor
+  attestations: {}, // memoCode -> on-chain registration/payment attestation state
 };
 
 function fsyncDir(dir) {
@@ -70,6 +71,9 @@ class Store {
       ...parsed,
       cursors: parsed.cursors || {},
       tenantWallets: parsed.tenantWallets || {},
+      attestations: parsed.attestations && typeof parsed.attestations === 'object' && !Array.isArray(parsed.attestations)
+        ? parsed.attestations
+        : {},
     };
   }
 
@@ -209,6 +213,33 @@ class Store {
       }
     }
     return out;
+  }
+
+  // --- on-chain attestation state ---
+
+  attestationKey(memoCode) {
+    return typeof memoCode === 'string' ? memoCode.trim().toUpperCase() : '';
+  }
+
+  getAttestation(memoCode) {
+    const code = this.attestationKey(memoCode);
+    if (!code || !this.data.attestations) return null;
+    return this.data.attestations[code] || null;
+  }
+
+  setAttestation(memoCode, record) {
+    const code = this.attestationKey(memoCode);
+    if (!code) throw new Error('memoCode required');
+    if (!this.data.attestations || typeof this.data.attestations !== 'object') {
+      this.data.attestations = {};
+    }
+    this.data.attestations[code] = record;
+    this.save();
+    return record;
+  }
+
+  listAttestations() {
+    return this.data.attestations || {};
   }
 
   // --- wallets ---

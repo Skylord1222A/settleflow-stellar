@@ -7,8 +7,12 @@
 #   - plan: free (spins down after ~15 min idle; cold start on next request)
 #   - ephemeral disk: data/store.json resets on every deploy/restart, so
 #     DEMO_SEED=1 loads the bundled public proof state on boot
-#   - no wallet secrets are needed at runtime: the server never signs payments.
-#     Wallet secrets from `npm run setup` stay in local .env only.
+#   - no signing key is configured in this blueprint: the hosted demo never
+#     signs payments or contract writes. Automatic on-chain attestation stays
+#     disabled (the server never receives an operator key here), while buyer
+#     and dashboard "Verify on Stellar" links point at the public testnet
+#     contract. Wallet keys stay in local .env only; an operator key for real
+#     automatic attestation belongs in Render's secret env, never in git.
 #   - MERCHANT_TOKENS below is a PUBLIC demo bearer token for the hosted demo
 #     (not a secret; do not reuse for real data). Real tokens belong in Render's
 #     dashboard secret env, never in git.
