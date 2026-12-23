@@ -1360,7 +1360,7 @@ test('artifacts: soroban-deploy.json contract/tx/wasm fields are consistent', ()
   assert.match(deploy.supersededInstance.contractId, /^C[A-Z2-7]{55}$/);
   assert.match(deploy.supersededInstance.deployTxHash, TX_RE);
   assert.notEqual(deploy.supersededInstance.contractId, deploy.contractId);
-  assert.match(deploy.uploadNote, /already installed|skipped/i);
+  assert.match(deploy.uploadNote, /uploaded new wasm|already installed|skipped/i);
 });
 
 test('artifacts: onchain-registry.json matches contract, 18/18 checks, seed hashes and proof tx', () => {
@@ -1443,7 +1443,7 @@ test('package: scripts, engines, main/type and stellar-sdk dependency match lock
   assert.equal(pkg.main, 'server/index.js');
   assert.equal(pkg.type, 'commonjs');
   assert.equal(pkg.scripts.start, 'node server/index.js');
-  assert.equal(pkg.scripts.test, 'node --test test/');
+  assert.equal(pkg.scripts.test, 'node --test test/*.test.js');
   for (const s of ['setup', 'proof', 'build:contract', 'deploy', 'register']) assert.ok(pkg.scripts[s], s);
   assert.match(pkg.engines.node, />=22\.12/);
   assert.match(pkg.dependencies['@stellar/stellar-sdk'], /17\.5\.0/);
@@ -1563,9 +1563,10 @@ test('docs: README has live URL/Node 24/contract+tx proof/honest limits/test cou
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   assert.ok(readme.includes('https://settleflow-stellar.onrender.com'));
   assert.match(readme, /Node 24\.11\.0/);
+  assert.ok(readme.includes('CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7'));
   assert.ok(readme.includes('CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE'));
   assert.ok(readme.includes('CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE'));
-  assert.ok(readme.includes('328b7040289df1ef8fbc3a7ba8eda0cc4a6f498326185040867e5ea89e013af4'));
+  assert.ok(readme.includes('0efb9bbb321c19a59b4dba8980907fbe4a86133e5edb4449e90c9d176e4abd99'));
   assert.ok(readme.includes('d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795'));
   assert.ok(readme.includes('e5bfa12972445fece4acac08ab96bcc6cfdaeb5fbd0b89e92c089b2de645e25c'));
   assert.match(readme, /18\/18 MATCH/);

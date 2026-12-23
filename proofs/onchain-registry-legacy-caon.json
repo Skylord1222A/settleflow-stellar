@@ -1,0 +1,145 @@
+{
+  "legacy": true,
+  "label": "LEGACY - on-chain proof from superseded contract CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE; kept for historical proofs only",
+  "runAt": "2026-12-23T04:32:43.678Z",
+  "network": "TESTNET",
+  "contractId": "CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE",
+  "invoice": {
+    "memoCode": "SF-KTBXNV",
+    "customer": "Exact Co",
+    "amount": "5.0",
+    "asset": "XLM",
+    "status": "PAID",
+    "receivedAmount": "5.0",
+    "paymentTxIds": [
+      "d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795"
+    ],
+    "paymentOperationIds": [
+      "d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795"
+    ],
+    "merchant": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E"
+  },
+  "commitments": {
+    "invoiceHash": "e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3",
+    "reportHash": "c5d761a276daedf6df363d2678007f77a74e20e3dad49d823062abed54f87851"
+  },
+  "transactions": {
+    "registerInvoice": "dc1d1fa1b1ee4d97dfd5ba76c4b0e011e7d9407df6845b54a07ca594d91d3e7a",
+    "recordPayment": [
+      "a25af67b6a424ce9e764bad5a4d4c4a76110d2fe0273c780245826e537bde695"
+    ],
+    "recordInvoiceHash": "033bb82e1c6e954de15407690d32e05303655ea6504f1a4f3330b388a74a5bad",
+    "recordReportHash": "363021c2f23a707c4e3da3887f6992246b3a56df364ee2cecfaa4521dfb5690a"
+  },
+  "checks": [
+    {
+      "name": "memo_code",
+      "actual": "SF-KTBXNV",
+      "expected": "SF-KTBXNV",
+      "ok": true
+    },
+    {
+      "name": "customer",
+      "actual": "Exact Co",
+      "expected": "Exact Co",
+      "ok": true
+    },
+    {
+      "name": "merchant",
+      "actual": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "expected": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "ok": true
+    },
+    {
+      "name": "amount_stroops",
+      "actual": "50000000",
+      "expected": "50000000",
+      "ok": true
+    },
+    {
+      "name": "received_stroops",
+      "actual": "50000000",
+      "expected": "50000000",
+      "ok": true
+    },
+    {
+      "name": "payment_count",
+      "actual": "1",
+      "expected": "1",
+      "ok": true
+    },
+    {
+      "name": "payment_tx_id[0]",
+      "actual": "d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795",
+      "expected": "d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795",
+      "ok": true
+    },
+    {
+      "name": "payment_operation_count",
+      "actual": "1",
+      "expected": "1",
+      "ok": true
+    },
+    {
+      "name": "payment_operation_id[0]",
+      "actual": "d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795",
+      "expected": "d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795",
+      "ok": true
+    },
+    {
+      "name": "status",
+      "actual": "PAID",
+      "expected": "PAID",
+      "ok": true
+    },
+    {
+      "name": "invoice_hash",
+      "actual": "e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3",
+      "expected": "e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3",
+      "ok": true
+    },
+    {
+      "name": "report_hash",
+      "actual": "c5d761a276daedf6df363d2678007f77a74e20e3dad49d823062abed54f87851",
+      "expected": "c5d761a276daedf6df363d2678007f77a74e20e3dad49d823062abed54f87851",
+      "ok": true
+    },
+    {
+      "name": "invoice_hash (recomputed)",
+      "actual": "e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3",
+      "expected": "e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3",
+      "ok": true
+    },
+    {
+      "name": "report_hash (recomputed)",
+      "actual": "c5d761a276daedf6df363d2678007f77a74e20e3dad49d823062abed54f87851",
+      "expected": "c5d761a276daedf6df363d2678007f77a74e20e3dad49d823062abed54f87851",
+      "ok": true
+    },
+    {
+      "name": "duplicate_attestation_rejected",
+      "actual": "true",
+      "expected": "true",
+      "ok": true
+    },
+    {
+      "name": "unauthorized_operator_rejected",
+      "actual": "true",
+      "expected": "true",
+      "ok": true
+    },
+    {
+      "name": "received_unchanged_after_rejections",
+      "actual": "50000000",
+      "expected": "50000000",
+      "ok": true
+    },
+    {
+      "name": "payment_count_unchanged_after_rejections",
+      "actual": "1",
+      "expected": "1",
+      "ok": true
+    }
+  ],
+  "allMatch": true
+}

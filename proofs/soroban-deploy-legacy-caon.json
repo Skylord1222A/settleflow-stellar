@@ -1,0 +1,36 @@
+{
+  "legacy": true,
+  "label": "LEGACY - superseded contract CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE; kept for historical proofs only",
+  "runAt": "2026-12-23T04:31:41.903Z",
+  "network": "TESTNET",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "wasmSha256": "703f2f44fb63b7e3e7ec125f5a2ec4e319e96deef5be89ebefb8fadb6bf49c4c",
+  "deployer": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+  "uploadTxHash": "af257e342759809a5dc23b5c828ee954d0839d3888af75819bb812e36204c8cb",
+  "uploadNote": "already installed (skipped); uploadTxHash is the original upload of this wasm",
+  "deployTxHash": "328b7040289df1ef8fbc3a7ba8eda0cc4a6f498326185040867e5ea89e013af4",
+  "deployLedger": 6395242,
+  "contractId": "CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE",
+  "supersededInstance": {
+    "contractId": "CADTGIJHXBBVKR2ZES4223L7ZPMZXBRM2ORF2MMZQXA5LR5ETHGLLZXR",
+    "deployTxHash": "941f192ed429e5d1f2448daffe61ca5ab089caf371f4c541e83e157e1f7ef9f9",
+    "deployLedger": 6395169,
+    "uploadTxHash": "af257e342759809a5dc23b5c828ee954d0839d3888af75819bb812e36204c8cb",
+    "wasmSha256": "703f2f44fb63b7e3e7ec125f5a2ec4e319e96deef5be89ebefb8fadb6bf49c4c",
+    "legacyProof": "proofs/soroban-deploy-legacy-cadt.json",
+    "note": "Previous deployed instance, superseded by this deploy; kept as legacy proof (proofs/soroban-deploy-legacy-cadt.json) for historical transaction records only. The canonical instance is contractId above."
+  },
+  "legacyProofs": [
+    {
+      "contractId": "CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE",
+      "deployProof": "proofs/soroban-deploy-legacy-cdz3.json",
+      "onchainProof": "proofs/onchain-registry-legacy-cdz3.json",
+      "note": "LEGACY - old contract without operator/merchant require_auth and without operation-level payment identity; kept for historical proofs only."
+    },
+    {
+      "contractId": "CADTGIJHXBBVKR2ZES4223L7ZPMZXBRM2ORF2MMZQXA5LR5ETHGLLZXR",
+      "deployProof": "proofs/soroban-deploy-legacy-cadt.json",
+      "note": "LEGACY - earlier deploy of the auth contract whose proof run was aborted after a transient network failure; superseded by contractId above."
+    }
+  ]
+}

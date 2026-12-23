@@ -73,11 +73,11 @@ async function uploadWasm({ rpcUrl, keypair, wasmPath }) {
 
 // Deploy a custom contract from an installed wasm hash. Returns
 // { contractId, txHash, client }.
-async function deployContract({ rpcUrl, keypair, wasmPath }) {
+async function deployContract({ rpcUrl, keypair, wasmPath, constructorArgs = null }) {
   const server = rpcServer(rpcUrl);
   const { wasmHash: hash, txHash: uploadTxHash, alreadyInstalled } = await uploadWasm({ rpcUrl, keypair, wasmPath });
 
-  const deployTx = await sdk.contract.Client.deploy(null, {
+  const deployTx = await sdk.contract.Client.deploy(constructorArgs, {
     wasmHash: hash,
     format: 'hex',
     address: keypair.publicKey(),

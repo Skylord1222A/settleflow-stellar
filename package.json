@@ -7,7 +7,7 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --test test/",
+    "test": "node --test test/*.test.js",
     "setup": "node scripts/setup-wallets.js",
     "proof": "node scripts/run-proofs.js",
     "build:contract": "cargo build --manifest-path contracts/settlement-registry/Cargo.toml --target wasm32-unknown-unknown --release && node scripts/copy-wasm.js",

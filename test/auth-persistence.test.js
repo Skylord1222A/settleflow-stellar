@@ -401,6 +401,10 @@ test('soroban proof: canonical deployment/proof use the new auth contract and 18
 
 test('soroban source: auth, operation identity and duplicate attestation protections are present', () => {
   const src = fs.readFileSync(path.join(ROOT, 'contracts', 'settlement-registry', 'src', 'lib.rs'), 'utf8');
+  assert.match(src, /pub fn __constructor\(env: Env, operator: Address\)/);
+  assert.match(src, /fn require_operator\(env: &Env, operator: &Address\) -> Result<\(\), Error>/);
+  assert.match(src, /Unauthorized = 6/);
+  assert.match(src, /require_operator\(&env, &operator\)\?/);
   assert.match(src, /operator\.require_auth\(\)/);
   assert.match(src, /merchant\.require_auth\(\)/);
   assert.match(src, /invoice\.merchant\.require_auth\(\)/);
@@ -408,6 +412,7 @@ test('soroban source: auth, operation identity and duplicate attestation protect
   assert.match(src, /payment_operation_ids/);
   assert.match(src, /DuplicatePayment/);
   for (const testName of [
+    'attacker_with_own_signature_cannot_record_payment',
     'register_requires_operator_and_merchant_auth',
     'record_payment_and_hash_commits_require_auth',
     'duplicate_operation_attestation_rejected',

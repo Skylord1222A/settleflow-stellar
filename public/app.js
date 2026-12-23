@@ -82,13 +82,19 @@ $('#create-form').addEventListener('submit', async (ev) => {
   const form = ev.target;
   try {
     const body = Object.fromEntries(new FormData(form).entries());
-    const { invoice, payUrl } = await api('/api/invoices', {
+    const { invoice, privatePayUrl } = await api('/api/invoices', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
+    const link = location.origin + privatePayUrl;
     msg.className = 'msg ok';
-    msg.textContent = `Created ${invoice.memoCode} — buyer page: ${payUrl}`;
+    msg.textContent = `Created ${invoice.memoCode}: ${link} `;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Copy link';
+    btn.onclick = () => navigator.clipboard.writeText(link);
+    msg.appendChild(btn);
     form.reset();
     await Promise.all([refreshInvoices(), refreshWallets()]);
   } catch (err) {

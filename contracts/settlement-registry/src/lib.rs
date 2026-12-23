@@ -35,6 +35,8 @@ pub enum Error {
     AssetMismatch = 4,
     /// Amount not positive.
     InvalidAmount = 5,
+    /// Caller is not the trusted registry operator or lacks authorization.
+    Unauthorized = 6,
 }
 
 #[contracttype]
@@ -92,6 +94,13 @@ pub struct SettlementRegistry;
 
 #[contractimpl]
 impl SettlementRegistry {
+    /// Store the trusted registry operator at deploy time.
+    pub fn __constructor(env: Env, operator: Address) {
+        env.storage()
+            .instance()
+            .set(&Symbol::new(&env, "operator"), &operator);
+    }
+
     /// Register an invoice. Both operator and merchant must authorize.
     /// Fails if the memo code is taken.
     pub fn register_invoice(
@@ -104,7 +113,7 @@ impl SettlementRegistry {
         asset: Asset,
         due_date: u64,
     ) -> Result<Invoice, Error> {
-        operator.require_auth();
+        require_operator(&env, &operator)?;
         merchant.require_auth();
         if amount_stroops == 0 {
             return Err(Error::InvalidAmount);
@@ -138,7 +147,7 @@ impl SettlementRegistry {
         memo_code: String,
         payment: Payment,
     ) -> Result<Invoice, Error> {
-        operator.require_auth();
+        require_operator(&env, &operator)?;
         let key = invoice_key(&env, &memo_code);
         let mut invoice: Invoice = env
             .storage()
@@ -212,7 +221,7 @@ impl SettlementRegistry {
         memo_code: String,
         invoice_hash: String,
     ) -> Result<(), Error> {
-        operator.require_auth();
+        require_operator(&env, &operator)?;
         let invoice = load_invoice(&env, &memo_code)?;
         invoice.merchant.require_auth();
         env.storage()
@@ -237,7 +246,7 @@ impl SettlementRegistry {
         memo_code: String,
         report_hash: String,
     ) -> Result<(), Error> {
-        operator.require_auth();
+        require_operator(&env, &operator)?;
         let invoice = load_invoice(&env, &memo_code)?;
         invoice.merchant.require_auth();
         env.storage()
@@ -253,6 +262,19 @@ impl SettlementRegistry {
             .get(&report_hash_key(&env, &memo_code))
             .unwrap_or_else(|| String::from_str(&env, ""))
     }
+}
+
+fn require_operator(env: &Env, operator: &Address) -> Result<(), Error> {
+    let trusted: Address = env
+        .storage()
+        .instance()
+        .get(&Symbol::new(env, "operator"))
+        .ok_or(Error::Unauthorized)?;
+    if trusted != *operator {
+        return Err(Error::Unauthorized);
+    }
+    operator.require_auth();
+    Ok(())
 }
 
 fn load_invoice(env: &Env, memo_code: &String) -> Result<Invoice, Error> {
@@ -296,9 +318,9 @@ mod tests {
 
     fn setup() -> (Env, Address, SettlementRegistryClient<'static>, Address, Address) {
         let env = Env::default();
-        let contract_id = env.register(SettlementRegistry, ());
-        let client = SettlementRegistryClient::new(&env, &contract_id);
         let operator = Address::generate(&env);
+        let contract_id = env.register(SettlementRegistry, (operator.clone(),));
+        let client = SettlementRegistryClient::new(&env, &contract_id);
         let merchant = Address::generate(&env);
         (env, contract_id, client, operator, merchant)
     }
@@ -353,9 +375,9 @@ mod tests {
     #[test]
     fn register_requires_operator_and_merchant_auth() {
         let env = Env::default();
-        let contract_id = env.register(SettlementRegistry, ());
-        let client = SettlementRegistryClient::new(&env, &contract_id);
         let operator = Address::generate(&env);
+        let contract_id = env.register(SettlementRegistry, (operator.clone(),));
+        let client = SettlementRegistryClient::new(&env, &contract_id);
         let merchant = Address::generate(&env);
         let memo = String::from_str(&env, "SF-AUTH02");
         let args = register_args(&env, &operator, &merchant, &memo);
@@ -540,5 +562,27 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.unwrap(), Error::DuplicatePayment);
         assert_eq!(client.get_invoice(&memo).received_stroops, 400);
+    }
+
+    #[test]
+    fn attacker_with_own_signature_cannot_record_payment() {
+        let (env, _cid, client, operator, merchant) = setup();
+        env.mock_all_auths();
+        let memo = String::from_str(&env, "SF-ATK001");
+        client.register_invoice(
+            &operator, &merchant, &memo, &String::from_str(&env, "Attack Co"),
+            &1000u128, &Asset::NativeXlm, &1_800_000_000u64,
+        );
+
+        // The attacker controls and signs with their own address, but it is
+        // not the constructor-configured operator.
+        let attacker = Address::generate(&env);
+        let err = client
+            .try_record_payment(&attacker, &memo, &pay(&env, "tx-atk", "op-atk", 500))
+            .unwrap_err();
+        assert_eq!(err.unwrap(), Error::Unauthorized);
+        let inv = client.get_invoice(&memo);
+        assert_eq!(inv.received_stroops, 0);
+        assert_eq!(inv.payment_operation_ids.len(), 0);
     }
 }

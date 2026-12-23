@@ -49,6 +49,7 @@ async function main() {
     rpcUrl: config.SOROBAN_RPC_URL,
     keypair,
     wasmPath: WASM_PATH,
+    constructorArgs: { operator: keypair.publicKey() },
   });
 
   console.log(`  wasm upload: ${deployed.alreadyInstalled ? 'already installed (skipped)' : `tx ${deployed.uploadTxHash}`}`);
