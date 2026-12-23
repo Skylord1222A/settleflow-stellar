@@ -15,6 +15,9 @@ const DEFAULTS = {
   SEED_FILE: 'seed/demo-store.json',
   // Public value (contract address), set by `npm run deploy` in .env / Render env.
   SETTLEMENT_CONTRACT_ID: '',
+  // HMAC key for signed payment intents (agent auto-pay). Auto-provisioned
+  // into git-ignored .env when missing; tests inject it via process.env.
+  INTENT_SECRET: '',
 };
 
 function readEnv() {

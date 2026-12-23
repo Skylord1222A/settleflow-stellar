@@ -14,6 +14,7 @@ const { reconcileAll } = require('./engine');
 const { buildReport, buildCsv, buildHtml } = require('./report');
 const { buildPaymentInstructions, quoteXlmPath } = require('./agent');
 const { toStroops, fromStroops } = require('./money');
+const { loadOrCreateSecret, buildIntent, signIntent, tokensMatch } = require('./intent');
 const { seedIfEmpty } = require('./seed');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -21,6 +22,10 @@ const STORE_PATH = path.resolve(__dirname, '..', config.DATA_DIR, config.STORE_F
 const MAX_BODY_BYTES = 1e6;
 
 const store = new Store(STORE_PATH);
+
+// Intent signing key for agent auto-pay. Order: process.env (tests),
+// .env, auto-generated + appended to .env; ephemeral if not writable.
+const INTENT_SECRET = config.INTENT_SECRET || loadOrCreateSecret(path.join(process.cwd(), '.env'));
 
 // Hosted demo (e.g. Render free, ephemeral disk): seed public proof data on
 // first boot when DEMO_SEED=1 and the store is empty.
@@ -148,7 +153,12 @@ async function handleApi(req, res, url) {
       return sendJson(res, 400, { error: 'request body must be a JSON object', details: ['request body must be a JSON object'] });
     }
     const invoice = createInvoice(store, body, { usdcIssuer: config.USDC_ISSUER });
-    return sendJson(res, 201, { invoice, payUrl: `/pay/${invoice.memoCode}` });
+    return sendJson(res, 201, {
+      invoice,
+      payUrl: `/pay/${invoice.memoCode}`,
+      privateToken: invoice.privateToken,
+      privatePayUrl: `/pay/${invoice.memoCode}?token=${invoice.privateToken}`,
+    });
   }
 
   if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'invoices' && parts[2] && parts.length === 3) {
@@ -157,10 +167,21 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { invoice });
   }
 
-  // Buyer payment page data: intentionally limited view for the payer.
+  // Buyer payment page data. PRIVATE INVOICE LINK: without the invoice's
+  // private token only memo + status are exposed; with the token the buyer
+  // gets the full (still limited) view. Intentionally no payments/id ever.
   if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'pay' && parts[2] && parts.length === 3) {
     const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));
     if (!invoice) return sendJson(res, 404, { error: 'invoice not found' });
+    const token = url.searchParams.get('token') || '';
+    if (!invoice.privateToken || !tokensMatch(token, invoice.privateToken)) {
+      return sendJson(res, 200, {
+        memoCode: invoice.memoCode,
+        status: invoice.status,
+        private: true,
+        note: 'private invoice: amount, customer and wallet are hidden - open the private payment link (with token) the merchant sent you',
+      });
+    }
     return sendJson(res, 200, {
       memoCode: invoice.memoCode,
       customer: invoice.customer,
@@ -174,13 +195,19 @@ async function handleApi(req, res, url) {
     });
   }
 
-  // Agent invoice link: fetch an invoice plus exact payment instructions.
-  // GET /api/agent/:memo            -> pay in the invoice's own asset
-  // GET /api/agent/:memo?source=XLM -> pay a USDC invoice from XLM via a
-  //                                    quoted strict-receive path (SDEX convert)
+  // Agent invoice link (PRIVATE): fetch an invoice plus exact payment
+  // instructions AND a signed payment intent. Requires the invoice's private
+  // token. GET /api/agent/:memo?token=..&source=XLM|USDC
   if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'agent' && parts[2] && parts.length === 3) {
     const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));
     if (!invoice) return sendJson(res, 404, { error: 'invoice not found' });
+    if (!invoice.privateToken) {
+      return sendJson(res, 403, { error: 'invoice has no private token (legacy or seeded invoice) - create a new invoice to get one' });
+    }
+    const token = url.searchParams.get('token') || '';
+    if (!tokensMatch(token, invoice.privateToken)) {
+      return sendJson(res, 403, { error: 'invalid or missing private token' });
+    }
     const source = (url.searchParams.get('source') || invoice.asset.code).trim().toUpperCase();
     let payment;
     try {
@@ -196,6 +223,8 @@ async function handleApi(req, res, url) {
     } catch (err) {
       return sendJson(res, err.statusCode || 500, { error: err.message });
     }
+    const intent = buildIntent(payment);
+    const { algorithm, signature } = signIntent(intent, INTENT_SECRET);
     return sendJson(res, 200, {
       network: 'TESTNET',
       invoice: {
@@ -209,6 +238,9 @@ async function handleApi(req, res, url) {
         receivedAmount: invoice.receivedAmount,
       },
       payment,
+      intent,
+      signature,
+      signatureAlgorithm: algorithm,
     });
   }
 

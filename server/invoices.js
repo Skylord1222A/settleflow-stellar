@@ -3,6 +3,7 @@
 // the store/engine.
 
 const { StrKey } = require('@stellar/stellar-sdk');
+const crypto = require('crypto');
 const { generateMemoCode, normalizeAsset } = require('./engine');
 const { toStroops, fromStroops } = require('./money');
 const { newId } = require('./store');
@@ -75,6 +76,9 @@ function createInvoice(store, input, { usdcIssuer } = {}) {
     asset,
     dueDate,
     receivingWallet,
+    // Private payment link token: the merchant shares /pay/SF-XXXXXX?token=...
+    // with the buyer. Public views show memo + status only until this token.
+    privateToken: crypto.randomBytes(24).toString('hex'),
     createdAt: new Date().toISOString(),
     payments: [],
     receivedAmount: fromStroops(0n),

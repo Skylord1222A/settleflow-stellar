@@ -1711,7 +1711,19 @@ test('api: wallet POST validation, duplicate idempotency and GET list', async ()
 });
 
 test('api: buyer pay view is limited (no payments/id) and unknown memo is 404', async () => {
-  const r = await httpReq(`/api/pay/${sampleMemo}`);
+  // Private invoice link: without the token only memo + status are exposed.
+  const minimal = await httpReq(`/api/pay/${sampleMemo}`);
+  assert.equal(minimal.status, 200);
+  assert.equal(minimal.json.private, true);
+  assert.equal(minimal.json.memoCode, sampleMemo);
+  assert.equal(minimal.json.status, 'UNPAID');
+  assert.equal(minimal.json.amount, undefined);
+  assert.equal(minimal.json.customer, undefined);
+  assert.equal(minimal.json.receivingWallet, undefined);
+  const token = (await httpReq(`/api/invoices/${sampleMemo}`)).json.invoice.privateToken;
+  assert.match(token, /^[0-9a-f]{48}$/);
+  // With the private token the buyer gets the full (still limited) view.
+  const r = await httpReq(`/api/pay/${sampleMemo}?token=${token}`);
   assert.equal(r.status, 200);
   assert.equal(r.json.memoCode, sampleMemo);
   assert.equal(r.json.customer, 'API Co');
@@ -1723,7 +1735,7 @@ test('api: buyer pay view is limited (no payments/id) and unknown memo is 404', 
   assert.equal(r.json.payments, undefined);
   assert.equal(r.json.id, undefined);
   assert.equal(r.json.createdAt, undefined);
-  assert.equal((await httpReq(`/api/pay/${sampleMemo.toLowerCase()}`)).status, 200);
+  assert.equal((await httpReq(`/api/pay/${sampleMemo.toLowerCase()}?token=${token}`)).status, 200);
   assert.equal((await httpReq('/api/pay/SF-NOPE22')).status, 404);
 });
 

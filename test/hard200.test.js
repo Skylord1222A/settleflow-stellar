@@ -1679,7 +1679,7 @@ test('config: keys outside DEFAULTS are ignored', () => {
     assert.equal(cfg.PORT, '4321');
     assert.equal(cfg.UNKNOWN_KEY, undefined);
     for (const key of Object.keys(cfg)) {
-      if (key !== 'isTest') assert.ok(CONFIG_ENV_KEYS.includes(key) || key === 'SEED_FILE', `unexpected key ${key}`);
+      if (key !== 'isTest') assert.ok(CONFIG_ENV_KEYS.includes(key) || key === 'SEED_FILE' || key === 'INTENT_SECRET', `unexpected key ${key}`);
     }
   });
 });
@@ -2266,7 +2266,14 @@ test('api: merchant view includes payments, buyer pay view does not', async () =
 test('api: buyer pay view for an XLM invoice reports the configured issuer', async () => {
   const created = await httpReq('/api/invoices', { method: 'POST', body: JSON.stringify(goodInvoice({ asset: 'XLM' })) });
   const memo = created.json.invoice.memoCode;
-  const r = await httpReq(`/api/pay/${memo}`);
+  const token = created.json.privateToken;
+  // without the private token the view is minimal (memo + status only)
+  const minimal = await httpReq(`/api/pay/${memo}`);
+  assert.equal(minimal.status, 200);
+  assert.equal(minimal.json.private, true);
+  assert.equal(minimal.json.asset, undefined);
+  // with the token the full buyer view reports the configured issuer
+  const r = await httpReq(`/api/pay/${memo}?token=${token}`);
   assert.equal(r.status, 200);
   assert.deepEqual(r.json.asset, XLM);
   assert.equal(r.json.usdcIssuer, USDC_ISSUER);
@@ -2479,12 +2486,18 @@ test('security: JSON content-type on all API JSON responses (no HTML sniffing)',
 test('security: the pay view never discloses other invoices or payers', async () => {
   const a = await httpReq('/api/invoices', { method: 'POST', body: JSON.stringify(goodInvoice({ customer: 'Alpha Secret' })) });
   const b = await httpReq('/api/invoices', { method: 'POST', body: JSON.stringify(goodInvoice({ customer: 'Beta Secret', receivingWallet: WALLET_B })) });
-  const payView = await httpReq(`/api/pay/${b.json.invoice.memoCode}`);
+  const token = b.json.privateToken;
+  const payView = await httpReq(`/api/pay/${b.json.invoice.memoCode}?token=${token}`);
   const text = JSON.stringify(payView.json);
   assert.ok(!text.includes('Alpha Secret'), 'another customer leaked into a buyer view');
+  assert.ok(!text.includes(token), 'the private token itself leaked in the buyer view');
   assert.equal(payView.json.customer, 'Beta Secret');
   assert.equal(payView.json.payments, undefined);
   assert.equal(payView.json.id, undefined);
+  // and without the token even the own customer stays hidden
+  const minimal = await httpReq(`/api/pay/${b.json.invoice.memoCode}`);
+  assert.equal(minimal.json.private, true);
+  assert.equal(minimal.json.customer, undefined);
 });
 
 // --- P. load (8) ---

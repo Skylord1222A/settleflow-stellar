@@ -33,10 +33,11 @@ rules and an on-chain attestation log.
 | **Live volume run — 100 testnet USDC payments** (0.05–0.10 each; mix `PAID` 50 / `PARTIAL` 20 / `OVERPAID` 15 / `UNMATCHED` 15) | **100/100 passed** — spent **`7.6715741` USDC** total (PAYER1 `36.3000000 → 28.6284259`); all 100 tx hashes saved in proof file | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `proofs/volume-run.json` |
 | **Simulated volume — 1000 engine cases** (exact 150 / partial 150 / over 150 / under 150 / wrong-memo 150 / duplicate 150 / multi-wallet 100) | **1000/1000 passed, 0 failures** | **simulated** (offline engine, seeded, no network) | `proofs/volume-run.json` |
 | **Any-asset invoice payment (innovation) — 10 live path-convert cases** (buyer holds **XLM only**; live Horizon strict-receive quote; `pathPaymentStrictReceive` with the invoice memo converts XLM → exact USDC on testnet SDEX) | **10/10 passed** (2026-12-23) — `PAID` 6 / `PARTIAL` 2 / `UNMATCHED` 2; spent **`1.8650976` XLM** (incl. fees), delivered **`3.95` USDC**; e.g. tx `990481f0e36ac98ef3a7d0b96147736cb1413bec1675e251fb69cfe29fde188f`; all 10 tx hashes in proof file | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** delivered, paid from **XLM (native, testnet)** | `proofs/path-convert.json` |
+| **Agent auto-pay + private invoice link (innovation 2) — 10 live end-to-end cases** (merchant API → private token → signed intent → demo agent verifies HMAC + pays → server watcher reconciles) | **10/10 passed** (2026-12-23) — `PAID` 6 (5 USDC via XLM path, 1 XLM direct) / `PARTIAL` 2 / `UNMATCHED` 2; every intent signature verified before paying; privacy enforced on all 10 (minimal public view, agent link 403 without token); spent `3.1637874` XLM; e.g. tx `860895ecf7778cfd974e7fe7340ba6316110632d74ffc9129e6631c0b47e3116`; all 10 tx hashes in proof file | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** + **XLM (native, testnet)** | `proofs/agent-pay.json` |
 | Live XLM payment matching through the real Horizon watcher | **7/7 passed** | **Stellar TESTNET**, asset **XLM (native)** — labelled XLM, not USDC | `proofs/proof-cases.json` |
 | Soroban on-chain attestation read-back (`SF-KTBXNV`) | **11/11 MATCH** | **Soroban TESTNET** | `proofs/onchain-registry.json` |
 | Seeded demo invoices | **8 invoices** (10 payments, 2 unmatched) — seeded proof state, not live | TESTNET proof state | `seed/demo-store.json` |
-| Automated tests — full suite | **357/357 passed, exit 0** | offline, no network | `npm test` |
+| Automated tests — full suite | **373/373 passed, exit 0** | offline, no network | `npm test` |
 | Hard suite stress (309 hard tests: 9 + 100 + 200) | **x50 consecutive runs, all 50 exit 0, 0 failures** | offline | `test/hard*.test.js` |
 
 **Honest USDC line:** the Circle testnet faucet is gated by Google reCAPTCHA
@@ -70,6 +71,8 @@ Machine-readable records: `proofs/usdc-proof-cases.json`,
 | U2 | Partial payment (1.2 of 3.0) | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `PARTIAL` | `3750d40bab2de9d6ddbf3d36c9fb35ca55f2faf1f822c5d3bc9ea126e9357fe8` |
 | U3 | Wrong memo (right wallet + asset) | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `UNMATCHED`, invoice stays `UNPAID` | `72c846be3084c0f8aac0b86b936c10a78c404281e43302537e59b4320f849dfa` |
 | PC-1 | **Any-asset path payment**: buyer holds XLM only; Horizon quote `0.1416441 XLM → 0.3 USDC`, `pathPaymentStrictReceive` (sendMax `0.1487277`, direct SDEX path) with the invoice memo — the watcher reconciles the USDC invoice to `PAID` | **XLM (native, testnet) → testnet USDC (test token via SDEX)** | `PAID` (0.3 USDC delivered) | `990481f0e36ac98ef3a7d0b96147736cb1413bec1675e251fb69cfe29fde188f` |
+| AP-1 | **Agent auto-pay**: demo agent fetched the **signed intent** for a private invoice link (HMAC-SHA256 verified), paid `0.3 USDC` via XLM→USDC path conversion; server watcher reconciled `PAID` | **XLM (native, testnet) → testnet USDC (test token via SDEX)** | `PAID` (0.3 USDC delivered, intent verified) | `860895ecf7778cfd974e7fe7340ba6316110632d74ffc9129e6631c0b47e3116` |
+| AP-2 | **Agent auto-pay, XLM invoice**: signed intent (op `payment`), agent paid `1.0 XLM` directly with the invoice memo | **XLM (native, testnet)** | `PAID` (1.0 XLM delivered, intent verified) | `066ef78698ffff5ce93dd81f208c0819dbf7c47c123baa99481857bd009ffb46` |
 | 1 | Exact payment, correct memo (`SF-KTBXNV`, 5.0) | **XLM (native, testnet)** | `PAID` (5.0 received, 1 payment) | `d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795` |
 | 2 | Partial ×2 from different payers, then completion (7/8 → 8/8) | **XLM (native, testnet)** | `PARTIAL` 7/8 → `PAID` 8/8, 3 payments, 2 payers | `1673d9bdd3165aacd9b0287247304cb514120c9db5f74b633514a07321873cd3`, `49466b8ebd380a2d0867eede937beef0f8da291129c494fe4de9fc4cb6c447fe`, `ddd377e5eec4383e11403c840c424cd75b5531facae9577bdb6400295645e840` |
 | 3 | Under-payment (9.9999999 of 10.0) | **XLM (native, testnet)** | `PARTIAL` | `8edb05ef49cd96c05e3fe802454d44e23c292b48b46ba822c4aaa543d0c71a1e` |
@@ -122,6 +125,25 @@ payment and the deterministic matcher reconciles the invoice — exact → `PAID
 under → `PARTIAL`, wrong memo → `UNMATCHED` — exactly like a direct USDC
 payment (proven live, see the path-convert proof rows).
 
+**Agent auto-pay with signed intents + private invoice links (innovation 2):**
+
+- **Private invoice link:** every invoice gets a random private token at
+  creation. The public buyer view (`GET /api/pay/:memo`, `/pay/SF-XXXXXX`)
+  shows **memo + status only**; amount, customer and wallet are hidden until
+  the token is supplied (`/pay/SF-XXXXXX?token=…`, `?token=` on the API).
+  The merchant receives `privateToken` + `privatePayUrl` in the
+  `POST /api/invoices` response and shares the private link out-of-band.
+- **Signed payment intent:** `GET /api/agent/:memo?token=…&source=XLM|USDC`
+  (403 without a valid token) returns the invoice, exact payment instructions
+  and a **signed intent** — the canonical intent JSON (op, source, memo,
+  destination, dest asset/amount, sendMax, path, expiry) HMAC-SHA256-signed
+  with `INTENT_SECRET` (git-ignored `.env`; auto-generated when missing).
+- **Demo agent** (`scripts/agent-autopay.js`): fetches the intent over the
+  private link, **verifies the signature and expiry**, then pays on testnet
+  (direct payment or XLM→USDC path conversion); the Horizon watcher reconciles
+  the invoice to `PAID`. Refuses tampered, mis-signed, expired or unknown-op
+  intents. Proven end-to-end live (see the agent-pay proof row).
+
 Reports (deterministic snapshot of reconciliation state):
 
 - `GET /api/report.json` → JSON with summary totals, invoices, payments,
@@ -161,10 +183,11 @@ target (`cargo`). The built wasm is committed at
 
 - `POST /api/invoices` — `{customer, amount, asset: "USDC"|"XLM", dueDate, receivingWallet}`
 - `GET /api/invoices`, `GET /api/invoices/:memo`
-- `GET /api/pay/:memo` — limited buyer view
-- `GET /api/agent/:memo[?source=XLM|USDC]` — **agent invoice link**: JSON
-  invoice + exact payment instructions (direct payment, or a live-quoted
-  `pathPaymentStrictReceive` for paying a USDC invoice from XLM)
+- `GET /api/pay/:memo[?token=…]` — buyer view: **memo + status only** without
+  the private token; full (still limited) view with it
+- `GET /api/agent/:memo?token=…[&source=XLM|USDC]` — **agent invoice link**:
+  JSON invoice + exact payment instructions + a **signed payment intent**
+  (HMAC-SHA256); 403 without a valid private token
 - `GET/POST /api/wallets` — watched merchant wallets
 - `POST /api/scan` — poll Horizon for all watched wallets (also polled every 60s)
 - `GET /api/unmatched`, `GET /api/health`
@@ -175,7 +198,7 @@ target (`cargo`). The built wasm is committed at
 | Route | What it is |
 |---|---|
 | `/` | Merchant dashboard: create invoices, watch wallets, scan, unmatched view |
-| `/pay/SF-XXXXXX` | Buyer payment page: choose XLM or USDC, live path quote, memo to include |
+| `/pay/SF-XXXXXX[?token=…]` | Buyer payment page: **private link** (memo/status only until the token); with token: choose XLM or USDC, live path quote, memo to include |
 | `/pricing` | Pricing hypothesis, clearly labelled unvalidated |
 | `/report.html` | Printable settlement report |
 
@@ -195,11 +218,12 @@ target (`cargo`). The built wasm is committed at
 ### Tests
 
 ```bash
-npm test                                                                  # full suite: 357/357, offline
+npm test                                                                  # full suite: 373/373, offline
 node --test test/matching.test.js test/hard.test.js test/hard100.test.js \
   test/step2.test.js test/step3.test.js test/step4.test.js                # existing suite: 141/141
 node --test test/hard200.test.js                                          # 200 new hard tests: 200/200
 node --test test/agent.test.js                                            # 16 any-asset payment tests: 16/16
+node --test test/agentpay.test.js                                         # 16 agent auto-pay/private link tests: 16/16
 node --test test/hard.test.js test/hard100.test.js test/hard200.test.js   # hard suite: 309 tests
 ```
 
@@ -210,11 +234,18 @@ node --test test/hard.test.js test/hard100.test.js test/hard200.test.js   # hard
 | Existing suite (original 32 + 9 + 100) | 141 | 141 | 0 | 0 |
 | New hard tests (`test/hard200.test.js`) | 200 | 200 | 0 | 0 |
 | Any-asset payment tests (`test/agent.test.js`) | 16 | 16 | 0 | 0 |
-| Full suite (`npm test`) | 357 | 357 | 0 | 0 |
+| Agent auto-pay / private link tests (`test/agentpay.test.js`) | 16 | 16 | 0 | 0 |
+| Full suite (`npm test`) | 373 | 373 | 0 | 0 |
 | Hard suite (309 tests) × **50 consecutive runs** | 309 × 50 | 309 every run | 0 | 0 (all 50) |
 
 Coverage includes:
 
+- **16 agent auto-pay / private link tests (`test/agentpay.test.js`):** intent
+  canonical JSON + HMAC signing/verification (tamper, wrong-secret, malformed
+  signatures, 600s expiry), token gating on `/api/pay` + `/api/agent`
+  (403/minimal views, full view with token, legacy invoices), report privacy
+  (no token leak), buyer pay-page private notice, and the demo agent script
+  (verified fetch, tampered/expired/HTTP-error refusals, unknown-op refusal).
 - **16 any-asset payment tests (`test/agent.test.js`):** quote math
   (×1.05 rounded UP at stroop precision), instruction builder (direct /
   path / settled / unsupported-source errors), Horizon strict-receive quote
@@ -392,6 +423,16 @@ deploy run skipped re-uploading. Testnet only, zero users, zero revenue.
   XLM). Live USDC proofs now exist: exact `PAID`, partial `PARTIAL`, wrong
   memo `UNMATCHED` (2026-12-23, `proofs/usdc-proof-cases.json`). Test token
   only — no mainnet, no real funds, no value.
+- **Agent auto-pay / private link limits (scaffold).** The private token is a
+  bearer secret in the link (anyone holding the link can view/pay). Intent
+  signatures are symmetric HMAC-SHA256 with a shared `INTENT_SECRET` (no
+  asymmetric PKI); the hosted demo auto-generates an ephemeral key per boot,
+  so signatures verify within that boot only. Merchant endpoints
+  (`/api/invoices`, reports, dashboard) are **not authenticated** — the
+  privacy gating applies to the buyer-facing `/api/pay`, `/api/agent` and
+  `/pay` page, not to a full multi-tenant auth system. The demo agent is a
+  testnet script using the testnet PAYER1 wallet; it refuses tampered, expired
+  or unknown-op intents but has no further spending policy.
 - **On-chain registry is an attestation log, not custody.** The contract
   stores invoice records, payment attestations, and hash commitments; it never
   holds or moves funds. Attestations are submitted manually via
@@ -420,21 +461,22 @@ Screenshots from the running server (headless Chrome against
 ```
 server/           config, money (stroops/BigInt), store, engine, horizon watcher, reports,
                   agent.js (any-asset payment instructions + path quotes),
-                  seed.js (hosted demo seed), http server
+                  intent.js (signed payment intents, HMAC), seed.js, http server
 public/           dashboard, buyer payment page, pricing, styles
 scripts/          Step 2: setup-wallets.js, run-proofs.js (live testnet proofs)
                   Step 3: deploy-contract.js, register-onchain.js, copy-wasm.js, lib/
+                  agent-autopay.js (demo agent: fetch + verify signed intents, pay testnet)
 contracts/settlement-registry/   Soroban Rust contract (deployed to testnet), Cargo.lock,
                                  settlement_registry.wasm (exact deployed artifact)
 seed/demo-store.json             public proof state loaded on hosted boot (DEMO_SEED=1), 8 invoices
 docs/screenshots/                dashboard, buyer page, pricing, report (PNG)
 render.yaml                      Render Blueprint (free plan, no card)
-test/             node:test suite (offline; 357 tests: 32 original + 9 + 100 + 200 new hard
-                  + 16 any-asset payment/agent tests)
+test/             node:test suite (offline; 373 tests: 32 original + 9 + 100 + 200 new hard
+                  + 16 any-asset + 16 agent auto-pay/private link tests)
 proofs/           wallet-setup.json, proof-cases.json, circle-faucet-attempt.json,
                   usdc-sdex-quote.json, usdc-sdex-acquire.json, usdc-proof-cases.json,
-                  volume-run.json, path-convert.json, soroban-deploy.json,
-                  onchain-registry.json (public keys + tx hashes only)
+                  volume-run.json, path-convert.json, agent-pay.json,
+                  soroban-deploy.json, onchain-registry.json (public keys + tx hashes only)
 LICENSE           MIT (Copyright Adeniyi Adebayo)
 data/store.json   runtime state (git-ignored)
 ```

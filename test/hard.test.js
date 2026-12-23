@@ -467,7 +467,14 @@ test('API happy path + reports + static/mobile assets', async () => {
   assert.equal(lower.status, 200);
   assert.equal(lower.json.invoice.memoCode, inv.memoCode);
 
-  const pay = await httpReq(`/api/pay/${inv.memoCode.toLowerCase()}`);
+  const payMinimal = await httpReq(`/api/pay/${inv.memoCode.toLowerCase()}`);
+  assert.equal(payMinimal.status, 200);
+  assert.equal(payMinimal.json.private, true);
+  assert.equal(payMinimal.json.memoCode, inv.memoCode);
+  assert.equal(payMinimal.json.amount, undefined);
+  assert.equal(payMinimal.json.customer, undefined);
+
+  const pay = await httpReq(`/api/pay/${inv.memoCode.toLowerCase()}?token=${inv.privateToken}`);
   assert.equal(pay.status, 200);
   assert.equal(pay.json.memoCode, inv.memoCode);
   assert.equal(pay.json.payments, undefined);

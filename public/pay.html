@@ -14,7 +14,13 @@
 <main style="grid-template-columns: 1fr; max-width: 40rem; margin: 0 auto;">
   <section class="card" id="invoice-card" hidden>
     <h2>Invoice <span id="memo" class="mono"></span></h2>
-    <dl class="pay-details">
+    <div class="callout" id="private-notice" hidden>
+      <p><strong>Private invoice.</strong> The amount, customer and wallet are
+         hidden until you open the private payment link the merchant sent you
+         (<span class="mono">/pay/SF-XXXXXX?token=…</span>). Current status is
+         shown below.</p>
+    </div>
+    <dl class="pay-details" id="pay-details">
       <dt>Pay to (merchant wallet)</dt><dd id="wallet" class="mono"></dd>
       <dt>Amount</dt><dd id="amount" class="num"></dd>
       <dt>Asset</dt><dd id="asset"></dd>
@@ -27,7 +33,7 @@
       <p>Payments without the exact memo, exact asset, and exact receiving wallet
          will not be auto-matched to this invoice.</p>
     </div>
-    <h3 style="margin-top:1.2rem;">Pay with</h3>
+    <h3 style="margin-top:1.2rem;" id="source-heading">Pay with</h3>
     <label class="inline" for="source-select">
       <select id="source-select" aria-label="Choose the asset you pay with">
         <option value="">Invoice asset (direct payment)</option>
@@ -68,12 +74,23 @@
 let memoCode = location.pathname.split('/').pop();
 try { memoCode = decodeURIComponent(memoCode); } catch { /* keep raw segment */ }
 async function load() {
+  const token = new URLSearchParams(location.search).get('token') || '';
   try {
-    const res = await fetch(`/api/pay/${encodeURIComponent(memoCode)}`);
+    const res = await fetch(`/api/pay/${encodeURIComponent(memoCode)}${token ? `?token=${encodeURIComponent(token)}` : ''}`);
     if (!res.ok) throw new Error();
     const inv = await res.json();
     document.getElementById('invoice-card').hidden = false;
     document.getElementById('memo').textContent = inv.memoCode;
+    if (inv.private) {
+      // Private invoice link: memo + status only until the token unlocks it.
+      document.getElementById('private-notice').hidden = false;
+      document.getElementById('pay-details').hidden = true;
+      document.getElementById('memo-box').parentElement.parentElement.hidden = true;
+      document.getElementById('source-heading').hidden = true;
+      document.getElementById('source-select').hidden = true;
+      document.getElementById('status-line').textContent = `Status: ${inv.status} — details hidden (private invoice)`;
+      return;
+    }
     document.getElementById('wallet').textContent = inv.receivingWallet;
     document.getElementById('amount').textContent = inv.amount;
     document.getElementById('asset').textContent =

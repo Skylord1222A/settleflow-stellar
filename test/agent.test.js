@@ -184,7 +184,7 @@ test('api agent: default source returns the invoice plus direct payment instruct
   const inv = await createInvoice(serverStore, {
     customer: 'Agent Direct Co', amount: '12.50', asset: 'USDC', dueDate: '2026-12-31', receivingWallet: WALLET_A,
   }, { usdcIssuer: USDC_ISSUER });
-  const r = await httpReq(`/api/agent/${inv.memoCode}`);
+  const r = await httpReq(`/api/agent/${inv.memoCode}?token=${inv.privateToken}`);
   assert.equal(r.status, 200);
   assert.equal(r.json.network, 'TESTNET');
   assert.equal(r.json.invoice.memoCode, inv.memoCode);
@@ -205,7 +205,7 @@ test('api agent: ?source=XLM returns live-quoted pathPaymentStrictReceive instru
     json: async () => ({ _embedded: { records: [
       { source_asset_type: 'native', source_amount: '4.7', destination_amount: '10.0', path: [] },
     ] } }),
-  }), () => httpReq(`/api/agent/${inv.memoCode}?source=XLM`));
+  }), () => httpReq(`/api/agent/${inv.memoCode}?token=${inv.privateToken}&source=XLM`));
   assert.equal(r.status, 200);
   const p = r.json.payment;
   assert.equal(p.op, 'pathPaymentStrictReceive');
@@ -223,7 +223,7 @@ test('api agent: ?source=XLM with no available path is a clean 502', async () =>
     customer: 'Agent NoPath Co', amount: '5.00', asset: 'USDC', dueDate: '2026-12-31', receivingWallet: WALLET_A,
   }, { usdcIssuer: USDC_ISSUER });
   const r = await withHorizonMock(async () => ({ ok: true, status: 200, json: async () => ({ _embedded: { records: [] } }) }),
-    () => httpReq(`/api/agent/${inv.memoCode}?source=XLM`));
+    () => httpReq(`/api/agent/${inv.memoCode}?token=${inv.privateToken}&source=XLM`));
   assert.equal(r.status, 502);
   assert.match(r.json.error, /no conversion path/i);
 });
@@ -232,8 +232,8 @@ test('api agent: unsupported source asset is 400; source is case-insensitive', a
   const inv = await createInvoice(serverStore, {
     customer: 'Agent Case Co', amount: '3.00', asset: 'USDC', dueDate: '2026-12-31', receivingWallet: WALLET_A,
   }, { usdcIssuer: USDC_ISSUER });
-  assert.equal((await httpReq(`/api/agent/${inv.memoCode}?source=EURC`)).status, 400);
-  const r = await httpReq(`/api/agent/${inv.memoCode}?source=usdc`);
+  assert.equal((await httpReq(`/api/agent/${inv.memoCode}?token=${inv.privateToken}&source=EURC`)).status, 400);
+  const r = await httpReq(`/api/agent/${inv.memoCode}?token=${inv.privateToken}&source=usdc`);
   assert.equal(r.status, 200);
   assert.equal(r.json.payment.op, 'payment');
 });
@@ -248,7 +248,7 @@ test('api agent: a settled invoice returns 409, a partial invoice asks for the r
   live.status = 'PAID';
   live.payments = [{ txId: 'tx-agent-settled', from: 'PAYER', amount: '8.0', asset: USDC, memo: inv.memoCode, ledgerCreatedAt: null }];
   serverStore.save();
-  const r409 = await httpReq(`/api/agent/${inv.memoCode}`);
+  const r409 = await httpReq(`/api/agent/${inv.memoCode}?token=${inv.privateToken}`);
   assert.equal(r409.status, 409);
   assert.match(r409.json.error, /already settled/i);
 
@@ -263,7 +263,7 @@ test('api agent: a settled invoice returns 409, a partial invoice asks for the r
     json: async () => ({ _embedded: { records: [
       { source_asset_type: 'native', source_amount: '1.9', destination_amount: '4.0', path: [] },
     ] } }),
-  }), () => httpReq(`/api/agent/${part.memoCode}?source=XLM`));
+  }), () => httpReq(`/api/agent/${part.memoCode}?token=${part.privateToken}&source=XLM`));
   assert.equal(r.status, 200);
   assert.equal(r.json.payment.destAmount, '4.0'); // remainder, not the full 9.0
   assert.equal(r.json.payment.sendMax, '1.995'); // 1.9 * 1.05
@@ -273,8 +273,8 @@ test('api agent: an XLM invoice cannot be path-converted from USDC', async () =>
   const inv = await createInvoice(serverStore, {
     customer: 'Agent Xlm Co', amount: '7.00', asset: 'XLM', dueDate: '2026-12-31', receivingWallet: WALLET_A,
   }, { usdcIssuer: USDC_ISSUER });
-  assert.equal((await httpReq(`/api/agent/${inv.memoCode}?source=USDC`)).status, 400);
-  const r = await httpReq(`/api/agent/${inv.memoCode}`);
+  assert.equal((await httpReq(`/api/agent/${inv.memoCode}?token=${inv.privateToken}&source=USDC`)).status, 400);
+  const r = await httpReq(`/api/agent/${inv.memoCode}?token=${inv.privateToken}`);
   assert.equal(r.status, 200);
   assert.equal(r.json.payment.op, 'payment');
   assert.equal(r.json.payment.asset.code, 'XLM');
