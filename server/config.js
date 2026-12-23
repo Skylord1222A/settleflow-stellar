@@ -13,6 +13,9 @@ const DEFAULTS = {
   // public demo state (Step 2 proof invoices). Off by default.
   DEMO_SEED: '',
   SEED_FILE: 'seed/demo-store.json',
+  // Durable Postgres snapshot storage (e.g. Neon Free). Blank keeps the local
+  // JSON store. Secret connection string: env only, never logged or committed.
+  DATABASE_URL: '',
   // Public value (contract address), set by `npm run deploy` in .env / Render env.
   SETTLEMENT_CONTRACT_ID: '',
   // Secret key of the contract's trusted operator for automatic on-chain

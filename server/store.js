@@ -62,6 +62,9 @@ function writeAtomic(filePath, content, { sync = true } = {}) {
 class Store {
   constructor(filePath) {
     this.filePath = filePath;
+    this.remote = null;
+    this._remoteTail = Promise.resolve();
+    this._pendingRemote = null;
     this.data = this.load();
   }
 
@@ -75,6 +78,42 @@ class Store {
         ? parsed.attestations
         : {},
     };
+  }
+
+  // Replace in-memory state with a durable snapshot loaded before boot.
+  hydrate(parsed) {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    this.data = this.normalize(parsed);
+    return true;
+  }
+
+  // Attach a durable snapshot adapter (e.g. Postgres). Every save enqueues an
+  // ordered async snapshot write; await flush() before responding to callers.
+  attachRemote(remote) {
+    this.remote = remote || null;
+  }
+
+  _queueRemoteSave() {
+    const snapshot = structuredClone(this.data);
+    const run = () => this.remote.save(snapshot);
+    const attempt = this._remoteTail.then(run, run);
+    this._remoteTail = attempt.then(() => {}, () => {});
+    const tracked = attempt.then(
+      () => ({ ok: true }),
+      (error) => ({ ok: false, error })
+    );
+    this._pendingRemote = tracked;
+  }
+
+  // Wait until all snapshots enqueued so far (including ones added while
+  // waiting) are committed. Throws if the latest snapshot write failed.
+  async flush() {
+    while (this._pendingRemote) {
+      const pending = this._pendingRemote;
+      const result = await pending;
+      if (this._pendingRemote === pending) this._pendingRemote = null;
+      if (!result.ok) throw result.error;
+    }
   }
 
   load() {
@@ -112,6 +151,7 @@ class Store {
       } catch { /* old main was not valid JSON - do not overwrite good backup */ }
     } catch { /* no existing main file yet */ }
     writeAtomic(this.filePath, content);
+    if (this.remote) this._queueRemoteSave();
   }
 
   // --- tenancy ---

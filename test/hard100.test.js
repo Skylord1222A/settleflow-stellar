@@ -818,7 +818,7 @@ test('report: buildHtml has mobile viewport/responsive CSS, badges and summary c
 const CONFIG_ENV_KEYS = [
   'HORIZON_URL', 'SOROBAN_RPC_URL', 'USDC_ISSUER', 'PORT', 'WATCH_WALLETS',
   'DATA_DIR', 'STORE_FILE', 'DEMO_SEED', 'SEED_FILE', 'SETTLEMENT_CONTRACT_ID', 'NODE_ENV',
-  'SOROBAN_OPERATOR_SECRET', 'INTENT_SECRET', 'MERCHANT_TOKENS',
+  'SOROBAN_OPERATOR_SECRET', 'INTENT_SECRET', 'MERCHANT_TOKENS', 'DATABASE_URL',
 ];
 
 function withFreshConfig(setup, check) {

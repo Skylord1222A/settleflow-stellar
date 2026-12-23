@@ -1,7 +1,9 @@
 'use strict';
 // Simple merchant token auth. Format of MERCHANT_TOKENS:
 //   token=tenantId,token2=tenantId2
-// Tokens are compared in constant time and never logged.
+// One active token per merchant tenant: a later entry for the same tenant
+// rotates/replaces the earlier token. Tokens are compared in constant time
+// and never logged.
 
 const crypto = require('crypto');
 
@@ -15,6 +17,10 @@ function parseMerchantTokens(spec) {
     const token = entry.slice(0, eq).trim();
     const tenantId = entry.slice(eq + 1).trim();
     if (!token || !tenantId) continue;
+    tokens.delete(token);
+    for (const [existingToken, existingTenant] of tokens) {
+      if (existingTenant === tenantId) tokens.delete(existingToken);
+    }
     tokens.set(token, tenantId);
   }
   return tokens;

@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const config = require('./config');
 const { Store } = require('./store');
+const { PostgresSnapshotStore } = require('./pg-store');
 const { createInvoice } = require('./invoices');
 const { scanWallets, isValidPublicKey } = require('./horizon');
 const { reconcileAll } = require('./engine');
@@ -80,6 +81,8 @@ const MAX_BODY_BYTES = 1e6;
 
 const store = new Store(STORE_PATH);
 const MERCHANT_TOKENS = parseMerchantTokens(config.MERCHANT_TOKENS);
+const DATABASE_URL = process.env.DATABASE_URL || (config.isTest ? '' : config.DATABASE_URL);
+let snapshotStore = null;
 
 // Concurrent requests for the same burn in the same scope (tenant or buyer
 // invoice) share one in-flight pipeline, so a retried/resumed request cannot
@@ -114,18 +117,19 @@ const attestation = new AttestationService({
 const INTENT_SECRET = config.INTENT_SECRET || loadOrCreateSecret(path.join(process.cwd(), '.env'));
 
 // Hosted demo (e.g. Render free, ephemeral disk): seed public proof data on
-// first boot when DEMO_SEED=1 and the store is empty.
-if (config.DEMO_SEED === '1') {
-  const seedPath = path.join(__dirname, '..', config.SEED_FILE);
-  const seeded = seedIfEmpty(store, seedPath);
-  if (seeded.seeded) {
-    console.log(`[seed] demo state loaded: ${seeded.invoices} invoices (public testnet proof data)`);
+// first boot when DEMO_SEED=1 and the store is empty (including empty Postgres).
+function initializeStoreData() {
+  if (config.DEMO_SEED === '1') {
+    const seedPath = path.join(__dirname, '..', config.SEED_FILE);
+    const seeded = seedIfEmpty(store, seedPath);
+    if (seeded.seeded) {
+      console.log(`[seed] demo state loaded: ${seeded.invoices} invoices (public testnet proof data)`);
+    }
   }
-}
-
-// Optional seed wallets from .env WATCH_WALLETS (comma-separated).
-for (const w of (config.WATCH_WALLETS || '').split(',').map((s) => s.trim()).filter(Boolean)) {
-  if (isValidPublicKey(w)) store.addWallet(w);
+  // Optional seed wallets from .env WATCH_WALLETS (comma-separated).
+  for (const w of (config.WATCH_WALLETS || '').split(',').map((s) => s.trim()).filter(Boolean)) {
+    if (isValidPublicKey(w)) store.addWallet(w);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -140,10 +144,21 @@ const MIME = {
   '.ico': 'image/x-icon',
 };
 
-function sendJson(res, status, body) {
+function writeJson(res, status, body) {
   const data = JSON.stringify(body, null, 2);
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(data);
+}
+
+async function sendJson(res, status, body) {
+  try {
+    await store.flush();
+  } catch (err) {
+    console.error(`[storage] snapshot save failed (${err.code || err.name || 'error'})`);
+    if (!res.headersSent) writeJson(res, 503, { error: 'persistence unavailable' });
+    return;
+  }
+  writeJson(res, status, body);
 }
 
 function readBody(req) {
@@ -238,7 +253,7 @@ function sendMerchantPageAuthRequired(res, isHtml) {
       + '(or send Authorization: Bearer YOUR_TOKEN for API calls).</p></body></html>');
     return;
   }
-  sendJson(res, 401, { error: 'merchant authentication required' });
+  writeJson(res, 401, { error: 'merchant authentication required' });
 }
 
 // ---------------------------------------------------------------------------
@@ -626,7 +641,7 @@ const server = http.createServer(async (req, res) => {
     res.end('Not found');
   } catch (err) {
     if (res.headersSent) return res.end();
-    sendJson(res, err.statusCode || 500, { error: err.message, details: err.details });
+    return sendJson(res, err.statusCode || 500, { error: err.message, details: err.details });
   }
 });
 
@@ -634,13 +649,40 @@ server.keepAliveTimeout = 65_000;
 server.headersTimeout = 66_000;
 
 const PORT = Number(config.PORT);
-server.listen(PORT, () => {
-  console.log(`SettleFlow Intelligence (testnet scaffold) running at http://localhost:${PORT}`);
-  console.log(`  Horizon:  ${config.HORIZON_URL}`);
-  console.log(`  Soroban:  ${config.SOROBAN_RPC_URL}${config.SETTLEMENT_CONTRACT_ID ? ` (registry: ${config.SETTLEMENT_CONTRACT_ID})` : ' (no registry configured)'}`);
-  console.log(`  Auto-attestation: ${attestation.enabled ? 'enabled (operator key configured)' : `disabled (${attestation.disabledReason})`}`);
-  console.log(`  Merchant auth: ${MERCHANT_TOKENS.size > 0 ? `${MERCHANT_TOKENS.size} token(s) configured` : 'NOT CONFIGURED - dashboard/API fail closed'}`);
-  console.log(`  Watching ${store.listWallets().length} wallet(s). POST /api/scan to poll Horizon.`);
+function listen() {
+  server.listen(PORT, () => {
+    console.log(`SettleFlow Intelligence (testnet scaffold) running at http://localhost:${PORT}`);
+    console.log(`  Horizon:  ${config.HORIZON_URL}`);
+    console.log(`  Soroban:  ${config.SOROBAN_RPC_URL}${config.SETTLEMENT_CONTRACT_ID ? ` (registry: ${config.SETTLEMENT_CONTRACT_ID})` : ' (no registry configured)'}`);
+    console.log(`  Persistence: ${snapshotStore ? 'Postgres snapshot (durable)' : 'local JSON file'}`);
+    console.log(`  Auto-attestation: ${attestation.enabled ? 'enabled (operator key configured)' : `disabled (${attestation.disabledReason})`}`);
+    console.log(`  Merchant auth: ${MERCHANT_TOKENS.size > 0 ? `${MERCHANT_TOKENS.size} merchant token(s) configured` : 'NOT CONFIGURED - dashboard/API fail closed'}`);
+    console.log(`  Watching ${store.listWallets().length} wallet(s). POST /api/scan to poll Horizon.`);
+  });
+}
+
+let storageReady;
+if (DATABASE_URL) {
+  storageReady = (async () => {
+    snapshotStore = new PostgresSnapshotStore({ connectionString: DATABASE_URL });
+    const persisted = await snapshotStore.load();
+    if (persisted) store.hydrate(persisted);
+    store.attachRemote(snapshotStore);
+    initializeStoreData();
+    listen();
+  })().catch((err) => {
+    console.error(`[storage] Postgres initialization failed (${err.code || err.name || 'error'})`);
+    if (!config.isTest) process.exit(1);
+    throw err;
+  });
+} else {
+  initializeStoreData();
+  storageReady = Promise.resolve();
+  listen();
+}
+
+server.on('close', () => {
+  if (snapshotStore) snapshotStore.close().catch(() => {});
 });
 
 // Background watcher: poll Horizon for all watched wallets every 60s.
@@ -669,4 +711,4 @@ if (!config.isTest) {
   }, 60_000).unref();
 }
 
-module.exports = { server, store };
+module.exports = { server, store, storageReady };

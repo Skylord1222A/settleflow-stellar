@@ -21,6 +21,7 @@ rules and an on-chain attestation log.
 | **CCTP V2 proofs** (3 live cases + 20 live cases) | `proofs/crosschain.json` · `proofs/crosschain2.json` |
 | **CCTP V2 API** | `POST /api/crosschain/process` and buyer-token routes `POST /api/pay/:memo/base/prepare` · `POST /api/pay/:memo/base/process` — see [CCTP V2 hook, judge, API](#cctp-v2-cross-chain-hook-judge-api) |
 | **Pay from Base (Phase 4)** | `pay.html` browser-wallet flow on Base Sepolia USDC via CCTP V2 with fee-aware burn plan, step progress and localStorage resume; offline mocked tests only — no live browser-wallet Base burn claimed yet |
+| **Real merchants + durable storage (Phase 5)** | one active private bearer token per merchant tenant via secret `MERCHANT_TOKENS`; tenant isolation tested; optional **Neon Free Postgres** snapshot persistence (`pg`, secret `DATABASE_URL`, $0 plan) with local JSON fallback — offline-tested with a fake pool, no live Neon database connected yet; hosted demo stays ephemeral until `DATABASE_URL` is added in Render secret env |
 | **Soroban contract** (single-operator constructor-auth contract, testnet) | `CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B` — [Stellar Expert testnet](https://stellar.expert/explorer/testnet/contract/CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B) |
 | Soroban deploy tx (testnet) | [`2edf4c02ddacd3ffbdb3abac95dc6558478153ed43b1cfd55e80dbed6e062f9a`](https://stellar.expert/explorer/testnet/tx/2edf4c02ddacd3ffbdb3abac95dc6558478153ed43b1cfd55e80dbed6e062f9a) |
 | **Auto-attestation (Phase 3)** | new invoices registered and matched payments attested by the watcher when `SOROBAN_OPERATOR_SECRET` is set; idempotent receipts, retries, "Verify on Stellar" links on dashboard + buyer page (hosted demo has no operator key, so writes stay disabled there) |
@@ -60,9 +61,10 @@ rules and an on-chain attestation log.
 | `test/volume2.test.js` — Volume 2 planners + simulations | **4/4 passed, exit 0** | offline, no network | `test/volume2.test.js` |
 | `test/dedup-identity.test.js` — operation-id/paging-token dedup | **6/6 passed, exit 0** | offline, no network | `test/dedup-identity.test.js` |
 | `test/auth-persistence.test.js` — merchant token auth + tenant isolation + atomic persistence/recovery | **25/25 passed, exit 0** | offline, no network | `test/auth-persistence.test.js` |
+| `test/merchant-pg.test.js` — Phase 5: one active token per merchant tenant, ordered Postgres snapshot queue, redeploy simulation, HTTP wait/fail-closed on 503 | **9/9 passed, exit 0** | offline, fake `pg` pool + ephemeral server — no live Neon database claimed | `test/merchant-pg.test.js` |
 | `test/freighter.test.js` — Freighter pay-button flow (Prepare/Submit API + pay-page UI) | **19/19 passed, exit 0** | offline, mocked wallet/Horizon | `test/freighter.test.js` |
 | `test/attestation.test.js` — auto-attestation, watcher sync, retries, verify links | **23/23 passed, exit 0** | offline, mocked Soroban invoke | `test/attestation.test.js` |
-| **Full suite — total** (`npm test`: 442 baseline + 19 Freighter + 23 auto-attestation + 28 Base pay) | **512/512 passed, 0 failed, exit 0** | offline, no network | `npm test` |
+| **Full suite — total** (`npm test`: 512 baseline + 9 Phase 5) | **521/521 passed, 0 failed, exit 0** | offline, no network | `npm test` |
 
 **Honest USDC line:** the Circle testnet faucet is gated by Google reCAPTCHA
 (`RECAPTCHA_ERROR` — exact response in `proofs/circle-faucet-attempt.json`),
@@ -394,9 +396,11 @@ target (`cargo`). The built wasm is committed at
 - Node 24.11.0 on Render; `engines: >=22.12` for local development
   (**Node 24 recommended**) — zero web framework
   (`http` + `@stellar/stellar-sdk` 17.5.0 + `viem` 2.58.15 for Base Sepolia
-  proof burns and fee-aware CCTP payment plans)
+  proof burns and fee-aware CCTP payment plans + optional `pg` for Neon
+  Postgres snapshot persistence)
 - Static dashboard served by the same Node server (`npm start`)
-- JSON file store at `data/store.json` (runtime state, git-ignored)
+- JSON file store at `data/store.json` (runtime state, git-ignored); optional
+  durable Postgres snapshot storage when secret `DATABASE_URL` is set
 - Soroban Rust contract in `contracts/settlement-registry` → deployed to
   Soroban testnet in Step 3 (contract ID below)
 - Horizon: `https://horizon-testnet.stellar.org`
@@ -406,7 +410,7 @@ target (`cargo`). The built wasm is committed at
 ### Tests
 
 ```bash
-npm test                                                                  # full suite: 512/512, offline
+npm test                                                                  # full suite: 521/521, offline
 node --test test/matching.test.js test/hard.test.js test/hard100.test.js \
   test/step2.test.js test/step3.test.js test/step4.test.js                # existing suite: 141/141
 node --test test/hard200.test.js                                          # 200 new hard tests: 200/200
@@ -417,6 +421,7 @@ node --test test/endpoints.test.js                                        # 17 e
 node --test test/volume2.test.js                                          # 4 Volume 2 planner/simulation tests: 4/4
 node --test test/dedup-identity.test.js                                   # 6 operation-identity dedup tests: 6/6
 node --test test/auth-persistence.test.js                                 # 25 merchant auth/tenant/persistence tests: 25/25
+node --test test/merchant-pg.test.js                                      # 9 Phase 5 token + Postgres snapshot tests: 9/9
 node --test test/freighter.test.js                                        # 19 Freighter pay-button tests: 19/19
 node --test test/attestation.test.js                                      # 23 auto-attestation tests: 23/23
 node --test test/base-pay.test.js                                         # 28 Base Sepolia browser-wallet tests: 28/28
@@ -437,16 +442,25 @@ cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 8 So
 | Volume 2 planner/simulation tests (`test/volume2.test.js`) | 4 | 4 | 0 | 0 |
 | Operation-identity dedup tests (`test/dedup-identity.test.js`) | 6 | 6 | 0 | 0 |
 | Merchant auth / tenant isolation / persistence (`test/auth-persistence.test.js`) | 25 | 25 | 0 | 0 |
+| Phase 5 tokens + Postgres snapshot persistence (`test/merchant-pg.test.js`) | 9 | 9 | 0 | 0 |
 | Freighter pay-button tests (`test/freighter.test.js`) | 19 | 19 | 0 | 0 |
 | Auto-attestation tests (`test/attestation.test.js`) | 23 | 23 | 0 | 0 |
 | Base Sepolia browser-wallet tests (`test/base-pay.test.js`) | 28 | 28 | 0 | 0 |
 | Soroban contract tests (`cargo test`) | 8 | 8 | 0 | 0 |
-| Earlier full-suite baseline (before Phase 2/3/4 additions) | 442 | 442 | 0 | 0 — **442/442 passed** |
-| Full suite (`npm test`) | 512 | 512 | 0 | 0 |
+| Earlier full-suite baseline (before Phase 2/3/4/5 additions) | 442 | 442 | 0 | 0 — **442/442 passed** |
+| Full suite (`npm test`) | 521 | 521 | 0 | 0 |
 | Hard suite (309 tests) × **50 consecutive runs** (historical baseline, not rerun after auth edits) | 309 × 50 | 309 every run | 0 | 0 (all 50, earlier commit) |
 
 Coverage includes:
 
+- **9 Phase 5 tests (`test/merchant-pg.test.js`):** one active token per
+  merchant tenant (later entry rotates the earlier token), Postgres snapshot
+  adapter schema/round-trip with a fake `pg` pool, ordered remote snapshot
+  queue + flush waiting for the newest state, failed snapshot rejection and
+  recovery, redeploy simulation (empty local disk hydrated from the durable
+  snapshot, tenant isolation preserved), invalid snapshot rejection, and HTTP
+  mutations waiting for snapshot commit or returning `503 persistence
+  unavailable` without leaking database details.
 - **28 Base Sepolia browser-wallet tests (`test/base-pay.test.js`):** minimal
   fee gross-up across targets and fee rates, 6-decimal formatting, invoice
   remainder/settled/XLM/precision rejection, decoded `approve` +
@@ -777,22 +791,54 @@ logged, returned, or committed), the server attests automatically:
 ## Merchant auth, tenant isolation & persistence
 
 - **Simple merchant token auth (fail closed).** `MERCHANT_TOKENS` is a
-  comma-separated list of `token=tenantId` pairs. When unset/empty, the
-  dashboard, `/report.html` and every merchant API route return 401; only
-  `/api/health`, static buyer assets, `/pricing`, `/pay/:memo` and the
-  private-token-gated buyer routes `GET /api/pay/:memo` and
+  comma-separated list of `token=tenantId` pairs. **One active private token
+  per merchant tenant**: if the same tenant appears twice, the later token
+  replaces the earlier one (same for a repeated token), so rotation is done by
+  editing the secret env value and restarting/redeploying. Real tokens belong
+  in `.env` locally or the host's secret environment variables — never in git.
+  When unset/empty, the dashboard, `/report.html` and every merchant API route
+  return 401; only `/api/health`, static buyer assets, `/pricing`, `/pay/:memo`
+  and the private-token-gated buyer routes `GET /api/pay/:memo` and
   `GET /api/agent/:memo` stay public. Accepted carriers:
   `Authorization: Bearer <token>`, `X-Merchant-Token: <token>`, `?token=<token>`
   (API or `/?token=`), or the HttpOnly `sf_merchant` cookie that `/` sets
   after validating `?token=`. Tokens are compared in constant time and never
-  logged or echoed.
+  logged or echoed. This is static bearer-token auth, not a full account
+  system: no user accounts, sessions, RBAC, rotation UI or password reset.
 - **Tenant isolation.** Invoices carry `tenantId`; tokens map to a tenant.
   Invoice list/create/get, watched wallets, scan targets, unmatched payments,
   report JSON/CSV/HTML and cross-chain processing are scoped to the
   authenticated tenant. Legacy/seeded data without `tenantId` (and unowned
   legacy wallets/payments) map to the `default` tenant. Create requests cannot
   override their token's tenant via the request body.
-- **Atomic JSON + restart recovery.** `server/store.js` writes a unique temp
+- **Durable Postgres snapshots (Phase 5 — Neon Free selected, $0/month).**
+  Because Render's free web service has an ephemeral disk, Phase 5 adds an
+  optional durable snapshot store (`server/pg-store.js`, `pg` dependency)
+  activated only when the secret **`DATABASE_URL`** env var is set. Neon's
+  Free plan (checked 2026-12-23) is permanent, no credit card: **1 GB Postgres
+  storage per project, 20 GB account total, 100 CU-hours per project/month,
+  scales to zero after 5 minutes idle**. The adapter creates one table
+  `settleflow_store` and keeps the whole store as a single JSONB row
+  (`id='default'`); the connection string is never logged or committed, and
+  `render.yaml` does not contain it.
+  - **Boot:** when `DATABASE_URL` is set the server loads the snapshot before
+    listening, hydrates the in-memory `Store`, attaches the remote adapter and
+    only then applies `DEMO_SEED=1` (seed runs only when the durable store is
+    empty). On failure to initialize, production exits instead of silently
+    starting ephemeral.
+  - **Writes:** every `store.save()` still writes the local atomic JSON file
+    (with `.bak` recovery) and enqueues an ordered Postgres snapshot write.
+    API responses await `store.flush()` before finishing; if the latest
+    snapshot commit fails, the response is `503 {error:"persistence
+    unavailable"}` without exposing database details. A later successful save
+    recovers. No `DATABASE_URL` means the original local JSON-only behavior.
+  - **Tests:** `test/merchant-pg.test.js` (9/9, offline) simulates a redeploy
+    with an empty local disk hydrated from a fake-pool snapshot and verifies
+    HTTP responses wait for commit/fail closed. **No live Neon database has
+    been created or connected in this repo yet**, so real Neon connectivity
+    and the hosted demo's durability stay pending until `DATABASE_URL` is added
+    in Render's secret env.
+- **Atomic JSON + restart recovery (local fallback).** `server/store.js` writes a unique temp
   file, fsyncs, renames over the main file and fsyncs the directory (where
   supported), keeping the previous valid main as `store.json.bak`. On load, a
   corrupt or missing main file is recovered from a valid `.bak` and rewritten
@@ -827,7 +873,8 @@ logged, returned, or committed), the server attests automatically:
   XLM). Live USDC proofs now exist: exact `PAID`, partial `PARTIAL`, wrong
   memo `UNMATCHED` (2026-12-23, `proofs/usdc-proof-cases.json`). Test token
   only — no mainnet, no real funds, no value.
-- **Simple token auth, not a full account system.** Merchant dashboard, reports and merchant API routes now require a configured `MERCHANT_TOKENS` token and fail closed when none is set; tenant isolation scopes invoices, wallets, scans, unmatched payments, reports and cross-chain processing per token tenant. This is still a scaffold: static shared bearer tokens with no user accounts, sessions, RBAC, rotation UI or password reset, and the hosted demo uses a public demo token (`demo-merchant-token`) for judge access. Buyer routes keep their separate private-link token; `CROSSCHAIN_RELAYER_SECRET` still gates live CCTP minting.
+- **Simple token auth, not a full account system.** Merchant dashboard, reports and merchant API routes now require a configured `MERCHANT_TOKENS` token and fail closed when none is set; one active token per merchant tenant, with tenant isolation scoping invoices, wallets, scans, unmatched payments, reports and cross-chain processing per token tenant. Token rotation means replacing the token in the secret env and restarting/redeploying (no rotation UI). This is still a scaffold: static shared bearer tokens with no user accounts, sessions, RBAC or password reset, and the hosted demo uses a public demo token (`demo-merchant-token`) for judge access. Buyer routes keep their separate private-link token; `CROSSCHAIN_RELAYER_SECRET` still gates live CCTP minting.
+- **Durable storage is optional and offline-tested only here.** Phase 5 adds Neon Free Postgres snapshot persistence (`pg`, secret `DATABASE_URL`) because Render's free web service disk is ephemeral. The free plan is $0/month with 1 GB Postgres storage per project, 20 GB account total and 100 CU-hours/project/month (neon.com/pricing, checked 2026-12-23; provider terms can change). No live Neon database was created or connected in this pass; tests use a fake `pg` pool. Without `DATABASE_URL` the server keeps the local JSON store and the hosted Render demo stays ephemeral. The snapshot model is single-row last-write-wins intended for this single Render instance, not a multi-instance relational schema or backup/HA solution.
 - **Agent auto-pay / private link limits (scaffold).** The private token is a
   bearer secret in the link (anyone holding the link can view/pay). Intent
   signatures are symmetric HMAC-SHA256 with a shared `INTENT_SECRET` (no
@@ -875,8 +922,10 @@ logged, returned, or committed), the server attests automatically:
   tests. Testnet only.
 - **Hosted demo caveats:** the live demo at
   https://settleflow-stellar.onrender.com runs on Render's free tier, spins
-  down when idle (~15 min), and has an ephemeral disk (demo data is re-seeded
-  from public proof state on boot; created invoices may reset). It runs Node
+  down when idle (~15 min), and has an ephemeral disk. With `DEMO_SEED=1` it
+  re-seeds the bundled public proof state on boot, and created invoices may
+  reset **unless the service is configured with the Phase 5 secret
+  `DATABASE_URL`** in Render's secret env (not in `render.yaml`). It runs Node
   24.11.0 and holds no wallet or operator keys, so auto-attestation stays
   disabled there. Open the dashboard with
   `/?token=demo-merchant-token` (the public demo token configured in
@@ -899,7 +948,10 @@ Screenshots from the running server (headless Chrome against
 
 ```
 server/           config, money (stroops/BigInt), store (atomic JSON + .bak recovery,
-                  tenant scoping, attestation receipts), auth.js (MERCHANT_TOKENS bearer auth), engine,
+                  tenant scoping, attestation receipts, ordered remote snapshot
+                  queue), pg-store.js (optional Neon/Postgres JSONB snapshot),
+                  auth.js (MERCHANT_TOKENS bearer auth, one active token per
+                  merchant tenant), engine,
                   payment-identity (operation id / paging token dedup), horizon
                   watcher, attestation.js (auto Soroban registration/payment attestation +
                   verify URLs), reports, crosschain.js (CCTP V2 attestation + hook +
@@ -919,11 +971,12 @@ contracts/settlement-registry/   Soroban Rust contract (deployed to testnet), Ca
 seed/demo-store.json             public proof state loaded on hosted boot (DEMO_SEED=1), 8 invoices
 docs/screenshots/                dashboard, buyer page, pricing, report (PNG)
 render.yaml                      Render Blueprint (free plan, no card)
-test/             node:test suite (offline; 512 tests: 32 original + 9 + 100 + 200 new hard
+test/             node:test suite (offline; 521 tests: 32 original + 9 + 100 + 200 new hard
                   + 16 any-asset + 16 agent auto-pay/private link + 17 CCTP cross-chain
                   + 17 endpoint audit/regression + 4 Volume 2 planner/simulation
                   + 6 operation-identity dedup + 25 merchant auth/tenant/persistence
-                  + 19 Freighter pay-button + 23 auto-attestation + 28 Base pay)
+                  + 9 Phase 5 token/Postgres snapshot + 19 Freighter pay-button
+                  + 23 auto-attestation + 28 Base pay)
 proofs/           wallet-setup.json, proof-cases.json, circle-faucet-attempt.json,
                   usdc-sdex-quote.json, usdc-sdex-acquire.json, usdc-proof-cases.json,
                   volume-run.json, volume2.json, path-convert.json, agent-pay.json,
@@ -967,6 +1020,15 @@ Free-tier honest notes:
   `DEMO_SEED=1` the server reloads the bundled public proof state
   (`seed/demo-store.json`: the 8 Step 2 testnet proof invoices) on boot.
   Invoices you create on the hosted demo may disappear after a restart.
+- **Durable data (Phase 5, optional, $0):** create a free Neon project
+  (neon.com, no card; Free plan: 1 GB/project, 20 GB account, 100 CU-hours per
+  project/month, scales to zero), copy its Postgres connection string, and add
+  it to the Render service as a **secret** env var `DATABASE_URL` (Render
+  Dashboard → Environment → Add Environment Variable; do not put it in
+  `render.yaml` or git). On the next boot the server restores the snapshot
+  before listening and commits every mutation before responding; created
+  invoices then survive Render restarts and redeploys. Leave `DATABASE_URL`
+  unset to keep the local JSON store.
 - **No signing keys in this blueprint:** the hosted demo never signs payments
   and gets no operator key (`SOROBAN_OPERATOR_SECRET`), so automatic on-chain
   attestation stays disabled and dashboard/buyer "Verify on Stellar" links
@@ -979,7 +1041,7 @@ Free-tier honest notes:
 
 1. Stream (SSE) instead of 60s polling.
 2. Mainnet readiness review (real USDC issuer, fees, key management) — not started.
-3. Phase 4 is implemented as an offline-tested browser-wallet flow (no live browser-wallet Base proof claimed yet); Phase 5–6 roadmap items (real merchants, quality) — not started.
+3. Phase 4 is implemented as an offline-tested browser-wallet flow (no live browser-wallet Base proof claimed yet). Phase 5 is implemented: one active private token per merchant tenant with tenant isolation tested, plus optional Neon Free Postgres snapshot persistence (offline-tested; add secret `DATABASE_URL` to activate). Phase 6 (quality: GitHub Actions, route modules, README cleanup) — not started.
 
 ## Licence
 
