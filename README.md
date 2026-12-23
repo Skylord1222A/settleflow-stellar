@@ -41,11 +41,11 @@ Screenshots below are from the running server (headless Chrome against
   ($19 / $49) is an explicitly labelled, **unvalidated hypothesis**.
 - **Deterministic, not AI.** "Intelligence" = exact rule-based matching
   (memo + asset + wallet). No machine learning anywhere.
-- **Hardened & stress-tested:** 141/141 tests pass (32 original + 9 hard +
-  100 new hard tests covering every part), including a hard suite run x10
-  consecutively (matching/duplicates/partials/noise, reports, API errors,
-  500 sequential + 100 concurrent load, mobile, scripts/proofs/contract), all
-  with exit code 0.
+- **Hardened & stress-tested:** 341/341 tests pass (32 original + 9 hard +
+  100 + 200 new hard tests covering every part), including a hard suite run
+  x50 consecutively (309 hard tests: matching/duplicates/partials/noise,
+  reports, API errors, security/redaction, load, scripts/proofs/contract),
+  all with exit code 0.
 
 ## Stack
 
@@ -127,13 +127,13 @@ A payment matches an invoice iff **all three** hold:
 ## Tests
 
 ```bash
-npm test                                              # full suite: 141/141 tests, offline
-node --test test/hard.test.js test/hard100.test.js    # hard suite alone (109 tests)
+npm test                                                    # full suite: 341/341 tests, offline
+node --test test/hard.test.js test/hard100.test.js test/hard200.test.js   # hard suite alone (309 tests)
 ```
 
-**Latest verified result:** `npm test` → **141/141 passed, exit 0**; the hard
-suite (`test/hard.test.js` + `test/hard100.test.js`) was run **x10
-consecutively** → all 10 runs **exit 0**.
+**Latest verified result:** `npm test` → **341/341 passed, exit 0**; the hard
+suite (`test/hard.test.js` + `test/hard100.test.js` + `test/hard200.test.js`,
+309 tests) was run **x50 consecutively** → all 50 runs **exit 0**.
 
 Coverage includes:
 
@@ -143,6 +143,17 @@ Coverage includes:
   Stellar tx builders/fetch helpers, wallet provisioning, Soroban helpers,
   committed wasm/contract/proof artifacts, package/Render/public/mobile/docs,
   and extra HTTP API edge cases.
+- **200 more hard tests (round 3):** invoice validation edges (unicode,
+  scientific-notation numbers, century leap years), matching case-sensitivity,
+  memo/wallet/asset collisions and idempotency, Horizon failures (network
+  errors, 429, bad JSON) plus pagination, cursor rewind and 50-record pages,
+  report CSV parsing and formula-neutralization rules, attestation hash
+  properties (which fields do/don't affect a hash), config parsing, tx-builder
+  limits (28-byte memos), store/seed persistence, API bad input (wrong
+  methods, query strings, 1MB body boundaries, chunked bodies), security
+  (file-exposure 404s, XSS escaping end-to-end, prototype pollution,
+  redaction sweeps) and load (300 sequential + 150/100 concurrent + a
+  2000-payment engine stress).
 - **Matching & reconciliation x10 randomized rounds:** exact, partial ×2 from
   different payers, under/over-payment, multi-wallet, wrong memo, wrong
   asset/issuer, duplicate txIds, deterministic incremental vs full recompute.
@@ -177,7 +188,7 @@ contracts/settlement-registry/   Soroban Rust contract (deployed to testnet), Ca
 seed/demo-store.json             public proof state loaded on hosted boot (DEMO_SEED=1)
 docs/screenshots/                dashboard, buyer page, pricing, report (PNG)
 render.yaml                      Render Blueprint (free plan, no card)
-test/             node:test suite (offline; 141 tests incl. 100 new hard + load/mobile suite)
+test/             node:test suite (offline; 341 tests incl. 100 + 200 new hard + load/mobile suite)
 proofs/           wallet-setup.json, proof-cases.json, soroban-deploy.json,
                   onchain-registry.json (public keys + tx hashes only)
 data/store.json   runtime state (git-ignored)

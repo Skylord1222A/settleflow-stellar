@@ -55,7 +55,9 @@ function sendJson(res, status, body) {
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
-    let raw = '';
+    // Accumulate raw Buffers and decode once at the end: decoding per chunk
+    // would corrupt multi-byte UTF-8 sequences split across chunk boundaries.
+    const chunks = [];
     let size = 0;
     let settled = false;
     const fail = (statusCode, message) => {
@@ -75,18 +77,19 @@ function readBody(req) {
       if (settled) return;
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
-        raw = '';
+        chunks.length = 0;
         fail(413, 'body too large');
         return;
       }
-      raw += chunk;
+      chunks.push(chunk);
     });
     req.on('end', () => {
       if (settled) return;
-      if (!raw) {
+      if (size === 0) {
         settled = true;
         return resolve({});
       }
+      const raw = Buffer.concat(chunks).toString('utf8');
       try {
         const parsed = JSON.parse(raw);
         settled = true;

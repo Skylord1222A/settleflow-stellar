@@ -1559,7 +1559,7 @@ test('docs: README has live URL/Node 24/contract+tx proof/honest limits/test cou
   assert.match(readme, /Honest limits/);
   assert.match(readme, /Testnet only/i);
   assert.match(readme, /Zero users/i);
-  assert.match(readme, /141\/141|100 new hard tests/i);
+  assert.match(readme, /341\/341|200 new hard tests/i);
   for (const name of ['01-dashboard.png', '02-buyer-payment-page.png', '03-pricing-hypothesis.png', '04-settlement-report.png']) {
     const buf = fs.readFileSync(path.join(ROOT, 'docs', 'screenshots', name));
     assert.ok(buf.length > 1000, name);
