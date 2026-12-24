@@ -939,7 +939,7 @@ function runBasePage({
     'freighter-pay-btn', 'freighter-status', 'base-card', 'base-pay-btn', 'base-resume-btn',
     'base-steps', 'base-step-wallet', 'base-step-approve', 'base-step-burn',
     'base-step-attest', 'base-status', 'manual-pay-card', 'manual-wallet',
-    'manual-amount', 'manual-asset', 'manual-issuer', 'manual-memo',
+    'manual-amount', 'manual-asset', 'manual-issuer-dt', 'manual-issuer', 'manual-memo',
     'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
     'copy-issuer-btn', 'copy-memo-btn', 'sep7-card', 'sep7-uri', 'sep7-qr',
     'sep7-qr-note', 'sep7-open-link', 'copy-sep7-btn', 'sep7-copy-status',
@@ -1069,7 +1069,7 @@ test('pay page: Base card shows only for full USDC invoices and stays hidden for
   await flush();
   assert.equal(usdcRun.elements.get('base-card').hidden, false);
   assert.equal(usdcRun.elements.get('base-pay-btn').disabled, false);
-  assert.equal(usdcRun.elements.get('base-pay-btn').textContent, 'Pay from Base Sepolia');
+  assert.equal(usdcRun.elements.get('base-pay-btn').textContent, 'Pay from Base MetaMask');
   assert.equal(usdcRun.elements.get('base-resume-btn').hidden, true);
 });
 
@@ -1124,7 +1124,7 @@ test('pay page: an unverified Stellar result never shows PAID and keeps the burn
   assert.doesNotMatch(run.elements.get('base-status').textContent, /Invoice status: PAID/);
   assert.match(run.elements.get('status-line').textContent, /^Status: UNPAID/);
   assert.notEqual(run.elements.get('base-step-attest').className, 'done');
-  assert.equal(run.elements.get('base-pay-btn').textContent, 'Pay from Base Sepolia');
+  assert.equal(run.elements.get('base-pay-btn').textContent, 'Pay from Base MetaMask');
   const saved = JSON.parse(run.storage.getItem('settleflow:base-pending:SF-ABCDEF'));
   assert.equal(saved.burnTxHash, BURN_HASH_PAGE);
   assert.equal(run.elements.get('base-resume-btn').hidden, false);

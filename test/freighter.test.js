@@ -190,6 +190,31 @@ test('pay page: Varial (formerly Freighter) label, self-hosted SDK and license n
   assert.match(notice, /MIT License/);
 });
 
+test('pay page: payment cards are ordered manual, SEP-7, Base with desktop Varial kept prominent', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'public', 'pay.html'), 'utf8');
+  const manual = html.indexOf('id="manual-pay-card"');
+  const sep7 = html.indexOf('id="sep7-card"');
+  const base = html.indexOf('id="base-card"');
+  const freighter = html.indexOf('id="freighter-card"');
+  assert.ok(manual > 0, 'manual payment card must exist');
+  assert.ok(manual < sep7, 'manual payment must come before SEP-7');
+  assert.ok(sep7 < base, 'SEP-7 must come before Base');
+  assert.ok(base < freighter, 'desktop extension card must remain in the markup');
+  assert.match(html, /<div class="pay-methods">/);
+  assert.match(html, /<h3>Pay manually from phone wallet<\/h3>/);
+  assert.match(html, /<h3>Try open in Stellar wallet app \(SEP-7\)<\/h3>/);
+  assert.match(html, /<h3>Pay from Base MetaMask \(USDC\)<\/h3>/);
+  assert.match(html, /<h3>Pay with Varial \(formerly Freighter\)<\/h3>/);
+  assert.match(html, /opens blank\/black or does not load[\s\S]*?use the manual payment above/i);
+  assert.match(html, /Amount shown is the remaining balance/i);
+  assert.match(html, /dashboard will show PARTIAL, PAID or OVERPAID/i);
+  assert.match(html, /id="trustline-status"/);
+
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
+  assert.match(css, /@media \(min-width: 721px\) \{[\s\S]*?\.pay-methods #freighter-card \{ order: -1; \}/);
+  assert.match(css, /\.manual-steps \{/);
+});
+
 test('freighter prepare: missing USDC trustline is a clear NO_TRUSTLINE error', async () => {
   const inv = fixtureInvoice({ amount: '10.00' });
   await withOutboundMock(
@@ -697,7 +722,7 @@ function runPayPage({
     'quote-error', 'instr-op', 'instr-sendmax', 'instr-dest', 'instr-path',
     'instr-dest-wallet', 'instr-note', 'freighter-card', 'freighter-memo',
     'freighter-pay-btn', 'freighter-status', 'manual-pay-card', 'manual-wallet',
-    'manual-amount', 'manual-asset', 'manual-issuer', 'manual-memo',
+    'manual-amount', 'manual-asset', 'manual-issuer-dt', 'manual-issuer', 'manual-memo',
     'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
     'copy-issuer-btn', 'copy-memo-btn', 'sep7-card', 'sep7-uri', 'sep7-qr',
     'sep7-qr-note', 'sep7-open-link', 'copy-sep7-btn', 'sep7-copy-status',
@@ -830,7 +855,7 @@ test('pay page: Pay with Varial signs the prepared tx and updates the page to PA
   await flush();
   assert.equal(elements.get('invoice-card').hidden, false);
   assert.equal(elements.get('freighter-card').hidden, false);
-  assert.equal(elements.get('manual-pay-card').hidden, true);
+  assert.equal(elements.get('manual-pay-card').hidden, false);
   assert.equal(elements.get('freighter-memo').textContent, 'SF-ABCDEF');
   assert.equal(xlmOption.disabled, false);
 
@@ -1027,6 +1052,8 @@ test('pay page: mobile shows manual payment panel, copyable exact fields and no 
   assert.equal(elements.get('manual-amount').textContent, '10.0');
   assert.equal(elements.get('manual-asset').textContent, 'USDC');
   assert.equal(elements.get('manual-issuer').textContent, USDC_ISSUER);
+  assert.equal(elements.get('manual-issuer-dt').hidden, false);
+  assert.equal(elements.get('manual-issuer').hidden, false);
   assert.equal(elements.get('manual-memo').textContent, 'SF-ABCDEF');
   assert.equal(elements.get('trustline-status').hidden, false);
   assert.match(elements.get('trustline-status').textContent, /USDC trustline on receiving wallet: OK/);
@@ -1034,11 +1061,19 @@ test('pay page: mobile shows manual payment panel, copyable exact fields and no 
 
   const html = fs.readFileSync(path.join(ROOT, 'public', 'pay.html'), 'utf8');
   assert.match(html, /id="manual-pay-card"/);
-  assert.match(html, /On a phone, Varial is a wallet app, not a browser extension/i);
+  assert.match(html, /Pay manually from phone wallet/i);
+  assert.match(html, /Manual copy-and-paste is the main phone method/i);
+  assert.match(html, /On laptop Chrome, the\s+<strong>Varial \(formerly Freighter\)<\/strong> browser extension can connect and sign\s+inside SettleFlow/i);
+  assert.match(html, /On a phone, the Varial app does not connect like MetaMask yet/i);
+  assert.match(html, /copy the wallet, amount, asset and memo into your wallet app/i);
+  assert.match(html, /The memo is required\. If you can't find where to enter it, don't send yet; ask the merchant\./i);
+  assert.match(html, /if a payment was already sent without the memo, the merchant can resolve it in the dashboard/i);
   assert.match(html, /Memo: None/);
   assert.match(html, /MetaMask&rsquo;s mobile browser/);
   assert.match(html, /Missing or wrong memo payments go to Unmatched/);
-  assert.match(html, /laptop <strong>Varial \(formerly Freighter\)<\/strong> browser extension can sign/);
+  assert.ok(!/payment can still be sent/i.test(html), 'must not say the payment can still be sent without memo');
+  assert.ok(!/reliable phone/i.test(html), 'manual payment must be called the main phone method, not reliable');
+  assert.match(html, /Asset issuer \(testnet\) <button type="button" class="copy-btn" id="copy-issuer-btn">Copy<\/button>/);
 
   for (const [btnId, expected] of [
     ['copy-wallet-btn', WALLET_A],
@@ -1058,8 +1093,10 @@ test('pay page: mobile shows manual payment panel, copyable exact fields and no 
   await elements.get('freighter-pay-btn').listeners.click();
   await flush();
   const message = elements.get('freighter-status').textContent;
-  assert.match(message, /On a phone, Varial is a wallet app, not a browser extension/i);
-  assert.match(message, /manual payment details/i);
+  assert.match(message, /On a phone, the Varial app does not connect like MetaMask yet/i);
+  assert.match(message, /main phone method/i);
+  assert.match(message, /The memo is required/i);
+  assert.match(message, /ask the merchant/i);
   assert.match(message, /MetaMask.*mobile browser/i);
   assert.match(message, /Missing or wrong memo payments go to Unmatched/i);
   assert.doesNotMatch(message, /installed but not available/i);
@@ -1095,7 +1132,7 @@ test('pay page: SEP-7 USDC URI prefills destination, amount, asset, memo and tes
   assert.equal(params.get('network_passphrase'), Networks.TESTNET);
   assert.equal(elements.get('sep7-open-link').href, uri);
   assert.equal(elements.get('sep7-card').hidden, false);
-  assert.equal(elements.get('manual-pay-card').hidden, true);
+  assert.equal(elements.get('manual-pay-card').hidden, false);
   assert.equal(elements.get('freighter-card').hidden, false);
 
   await elements.get('copy-sep7-btn').listeners.click();
@@ -1106,10 +1143,11 @@ test('pay page: SEP-7 USDC URI prefills destination, amount, asset, memo and tes
 
   const html = fs.readFileSync(path.join(ROOT, 'public', 'pay.html'), 'utf8');
   assert.match(html, /id="sep7-card"/);
-  assert.match(html, /Open in Stellar wallet app/);
+  assert.match(html, /Try open in Stellar wallet app/i);
+  assert.match(html, /secondary\/fallback option to the manual payment above/i);
   assert.match(html, /Copy SEP-7 link/);
-  assert.match(html, /If wallet app opens with details prefilled, review amount\/address\/memo\s+before signing/i);
-  assert.match(html, /If it does not open, use the manual copy details above/i);
+  assert.match(html, /If the wallet app opens with details prefilled, review amount\/address\/memo before signing/i);
+  assert.match(html, /opens blank\/black or does not load, return to this page and use the manual payment above/i);
 });
 
 test('pay page: SEP-7 XLM partial URI uses remaining amount, omits asset params and encodes memo safely', async () => {
@@ -1129,6 +1167,9 @@ test('pay page: SEP-7 XLM partial URI uses remaining amount, omits asset params 
   });
   await flush();
   const uri = run.elements.get('sep7-uri').textContent;
+  assert.equal(run.elements.get('manual-amount').textContent, '7.2');
+  assert.equal(run.elements.get('manual-issuer-dt').hidden, true);
+  assert.equal(run.elements.get('manual-issuer').hidden, true);
   assert.ok(uri.includes('memo=SF-AB%20CD%26X%3D1'));
   assert.ok(!uri.includes('asset_code='));
   assert.ok(!uri.includes('asset_issuer='));

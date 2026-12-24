@@ -96,3 +96,9 @@ a { color: var(--accent); }
 .sep7-qr { margin: 0.7rem 0; }
 .sep7-qr svg { display: block; width: 220px; max-width: 100%; height: auto; background: #fff; border-radius: 6px; padding: 4px; }
 .trustline-warning { color: #ffd479; }
+.pay-methods { display: flex; flex-direction: column; }
+.manual-steps { margin: 0.5rem 0 0; padding-left: 1.25rem; font-size: 0.88rem; color: var(--muted); }
+.manual-steps li { margin: 0.2rem 0; }
+@media (min-width: 721px) {
+  .pay-methods #freighter-card { order: -1; }
+}

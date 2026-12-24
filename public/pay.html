@@ -62,73 +62,81 @@
     <p class="msg" id="verify-line" hidden>
       <a id="verify-link" href="#" target="_blank" rel="noopener">Verify on Stellar ↗</a>
     </p>
-    <div class="callout" id="freighter-card" hidden>
-      <h3>Pay with Varial (formerly Freighter)</h3>
-      <p>Connect your Varial (formerly Freighter) wallet on <strong>TESTNET</strong> and sign one
-         transaction. The exact memo <span class="mono" id="freighter-memo"></span>
-         is added automatically.</p>
-      <button type="button" id="freighter-pay-btn">Pay with Varial (formerly Freighter)</button>
-      <p class="msg" id="freighter-status" role="status" hidden></p>
-    </div>
-    <div class="callout" id="manual-pay-card" hidden>
-      <h3>Pay manually from your phone wallet</h3>
-      <p>A laptop <strong>Varial (formerly Freighter)</strong> browser extension can sign
-         and add the exact memo automatically. On a phone, Varial is a wallet app,
-         not a browser extension, so this page cannot sign for you.</p>
-      <p>Open your Stellar wallet app and send the exact amount and asset below to
-         the receiving wallet. If the app has a memo field, enter the exact memo code
-         below. If it shows <span class="mono">Memo: None</span> and has no clear way
-         to edit it, do not send without the memo: use a wallet that accepts a text
-         memo, or open this page inside <strong>MetaMask&rsquo;s mobile browser</strong>
-         and use <strong>Pay from Base Sepolia</strong> below.</p>
-      <dl class="pay-details">
-        <dt>Send to (receiving wallet) <button type="button" class="copy-btn" id="copy-wallet-btn">Copy</button></dt>
-        <dd id="manual-wallet" class="mono"></dd>
-        <dt>Exact amount <button type="button" class="copy-btn" id="copy-amount-btn">Copy</button></dt>
-        <dd id="manual-amount" class="num mono"></dd>
-        <dt>Asset <button type="button" class="copy-btn" id="copy-asset-btn">Copy</button></dt>
-        <dd id="manual-asset"></dd>
-        <dt>USDC issuer (testnet) <button type="button" class="copy-btn" id="copy-issuer-btn">Copy</button></dt>
-        <dd id="manual-issuer" class="mono"></dd>
-        <dt>Memo code (exact) <button type="button" class="copy-btn" id="copy-memo-btn">Copy</button></dt>
-        <dd id="manual-memo" class="mono"></dd>
-      </dl>
-      <p><strong>Missing or wrong memo payments go to Unmatched</strong> and are not
-         auto-matched; the merchant has to resolve them manually.</p>
-      <p class="msg" id="manual-copy-status" role="status" hidden></p>
-    </div>
-    <div class="callout" id="sep7-card" hidden>
-      <h3>Open in Stellar wallet app (SEP-7)</h3>
-      <p>Use this <span class="mono">web+stellar:pay</span> link to open a Stellar
-         wallet app with the testnet destination, amount, asset and memo prefilled.</p>
-      <p class="mono sep7-uri" id="sep7-uri"></p>
-      <div class="sep7-qr" id="sep7-qr" hidden></div>
-      <p class="msg" id="sep7-qr-note" role="status" hidden></p>
-      <p>
-        <a class="button-link" id="sep7-open-link" href="#">Open in Stellar wallet app</a>
-        <button type="button" class="copy-btn" id="copy-sep7-btn">Copy SEP-7 link</button>
-      </p>
-      <p class="msg" id="sep7-copy-status" role="status" hidden></p>
-      <p><strong>If wallet app opens with details prefilled, review amount/address/memo
-         before signing.</strong> If it does not open, use the manual copy details above.</p>
-    </div>
-    <div class="callout" id="base-card" hidden>
-      <h3>Pay from Base Sepolia (USDC)</h3>
-      <p>Use an EVM browser wallet (e.g. MetaMask) on <strong>Base Sepolia</strong>.
-         On a phone, open this page inside MetaMask&rsquo;s mobile browser to pay
-         from Base Sepolia. Circle CCTP V2 burns USDC on Base Sepolia and mints it
-         on Stellar testnet for this invoice. The fast-transfer fee is added on top
-         so the invoice receives its full remaining amount and ends <strong>PAID</strong>.</p>
-      <p class="msg" id="trustline-status" role="status" hidden></p>
-      <button type="button" id="base-pay-btn">Pay from Base Sepolia</button>
-      <button type="button" id="base-resume-btn" hidden>Resume interrupted payment</button>
-      <ol class="base-steps" id="base-steps" hidden>
-        <li id="base-step-wallet">Connect EVM wallet on Base Sepolia</li>
-        <li id="base-step-approve">Approve Base Sepolia USDC</li>
-        <li id="base-step-burn">Burn USDC with invoice hook</li>
-        <li id="base-step-attest">Circle attestation + Stellar mint</li>
-      </ol>
-      <p class="msg" id="base-status" role="status" hidden></p>
+    <div class="pay-methods">
+      <div class="callout" id="manual-pay-card" hidden>
+        <h3>Pay manually from phone wallet</h3>
+        <p><strong>Manual copy-and-paste is the main phone method.</strong> On laptop Chrome, the
+           <strong>Varial (formerly Freighter)</strong> browser extension can connect and sign
+           inside SettleFlow. On a phone, the Varial app does not connect like MetaMask yet;
+           copy the wallet, amount, asset and memo into your wallet app.</p>
+        <ol class="manual-steps">
+          <li>Open your Stellar wallet app on your phone.</li>
+          <li>Copy the receiving wallet, exact amount, asset (and asset issuer for non-XLM assets) and memo below into the wallet app.</li>
+          <li>Review the details in your wallet app before sending.</li>
+          <li>Send the payment, then check the invoice status on this page.</li>
+        </ol>
+        <p><strong>The memo is required. If you can't find where to enter it, don't send yet; ask the merchant.</strong>
+           If the wallet shows <span class="mono">Memo: None</span> and has no clear way to edit it, do not send yet.
+           If a payment was already sent without the memo, the merchant can resolve it in the dashboard.</p>
+        <p class="msg">Amount shown is the remaining balance. You may pay partially or overpay in your wallet; the dashboard will show PARTIAL, PAID or OVERPAID.</p>
+        <dl class="pay-details">
+          <dt>Send to (receiving wallet) <button type="button" class="copy-btn" id="copy-wallet-btn">Copy</button></dt>
+          <dd id="manual-wallet" class="mono"></dd>
+          <dt>Exact amount (remaining balance) <button type="button" class="copy-btn" id="copy-amount-btn">Copy</button></dt>
+          <dd id="manual-amount" class="num mono"></dd>
+          <dt>Asset <button type="button" class="copy-btn" id="copy-asset-btn">Copy</button></dt>
+          <dd id="manual-asset"></dd>
+          <dt id="manual-issuer-dt" hidden>Asset issuer (testnet) <button type="button" class="copy-btn" id="copy-issuer-btn">Copy</button></dt>
+          <dd id="manual-issuer" class="mono" hidden></dd>
+          <dt>Memo code (exact) <button type="button" class="copy-btn" id="copy-memo-btn">Copy</button></dt>
+          <dd id="manual-memo" class="mono"></dd>
+        </dl>
+        <p><strong>Missing or wrong memo payments go to Unmatched</strong> and are not
+           auto-matched; the merchant can resolve them manually.</p>
+        <p class="msg" id="manual-copy-status" role="status" hidden></p>
+      </div>
+      <div class="callout" id="sep7-card" hidden>
+        <h3>Try open in Stellar wallet app (SEP-7)</h3>
+        <p>This is a secondary/fallback option to the manual payment above. Use this
+           <span class="mono">web+stellar:pay</span> link to open a Stellar
+           wallet app with the testnet destination, amount, asset and memo prefilled.</p>
+        <p class="mono sep7-uri" id="sep7-uri"></p>
+        <div class="sep7-qr" id="sep7-qr" hidden></div>
+        <p class="msg" id="sep7-qr-note" role="status" hidden></p>
+        <p>
+          <a class="button-link" id="sep7-open-link" href="#">Open in Stellar wallet app</a>
+          <button type="button" class="copy-btn" id="copy-sep7-btn">Copy SEP-7 link</button>
+        </p>
+        <p class="msg" id="sep7-copy-status" role="status" hidden></p>
+        <p><strong>If the wallet app opens blank/black or does not load, return to this page and use the manual payment above.</strong>
+           If the wallet app opens with details prefilled, review amount/address/memo before signing.</p>
+      </div>
+      <div class="callout" id="base-card" hidden>
+        <h3>Pay from Base MetaMask (USDC)</h3>
+        <p>Use MetaMask (or another EVM browser wallet) on <strong>Base Sepolia</strong>.
+           On a phone, open this page inside MetaMask&rsquo;s mobile browser to pay
+           from Base MetaMask. Circle CCTP V2 burns USDC on Base Sepolia and mints it
+           on Stellar testnet for this invoice. The fast-transfer fee is added on top
+           so the invoice receives its full remaining amount and ends <strong>PAID</strong>.</p>
+        <p class="msg" id="trustline-status" role="status" hidden></p>
+        <button type="button" id="base-pay-btn">Pay from Base MetaMask</button>
+        <button type="button" id="base-resume-btn" hidden>Resume interrupted payment</button>
+        <ol class="base-steps" id="base-steps" hidden>
+          <li id="base-step-wallet">Connect EVM wallet on Base Sepolia</li>
+          <li id="base-step-approve">Approve Base Sepolia USDC</li>
+          <li id="base-step-burn">Burn USDC with invoice hook</li>
+          <li id="base-step-attest">Circle attestation + Stellar mint</li>
+        </ol>
+        <p class="msg" id="base-status" role="status" hidden></p>
+      </div>
+      <div class="callout" id="freighter-card" hidden>
+        <h3>Pay with Varial (formerly Freighter)</h3>
+        <p>Connect your Varial (formerly Freighter) wallet on <strong>TESTNET</strong> and sign one
+           transaction. The exact memo <span class="mono" id="freighter-memo"></span>
+           is added automatically.</p>
+        <button type="button" id="freighter-pay-btn">Pay with Varial (formerly Freighter)</button>
+        <p class="msg" id="freighter-status" role="status" hidden></p>
+      </div>
     </div>
   </section>
   <section class="card" id="not-found" hidden>
@@ -177,9 +185,8 @@ function isMobileBrowser() {
 
 function updateWalletGuidance() {
   const mobile = isMobileBrowser();
-  const hasVarialApi = typeof window !== 'undefined' && Boolean(window.freighterApi);
   const manualCard = document.getElementById('manual-pay-card');
-  if (manualCard) manualCard.hidden = Boolean(!currentInvoice || currentInvoice.private || (!mobile && hasVarialApi));
+  if (manualCard) manualCard.hidden = Boolean(!currentInvoice || currentInvoice.private);
   const freighterCard = document.getElementById('freighter-card');
   if (freighterCard) {
     if (!currentInvoice || currentInvoice.private || mobile) freighterCard.hidden = true;
@@ -188,11 +195,17 @@ function updateWalletGuidance() {
 }
 
 function renderManualFields(inv) {
+  const nativeXlm = inv.asset.code === 'XLM';
+  const issuer = nativeXlm ? '' : (inv.usdcIssuer || inv.asset.issuer || '');
   setTextIfPresent('manual-wallet', inv.receivingWallet);
-  setTextIfPresent('manual-amount', inv.amount);
+  setTextIfPresent('manual-amount', sep7PayAmount(inv));
   setTextIfPresent('manual-asset', inv.asset.code);
-  setTextIfPresent('manual-issuer', inv.asset.code === 'XLM' ? 'n/a (native asset)' : (inv.usdcIssuer || inv.asset.issuer || ''));
+  setTextIfPresent('manual-issuer', issuer);
   setTextIfPresent('manual-memo', inv.memoCode);
+  const issuerDt = document.getElementById('manual-issuer-dt');
+  if (issuerDt) issuerDt.hidden = nativeXlm;
+  const issuerDd = document.getElementById('manual-issuer');
+  if (issuerDd) issuerDd.hidden = nativeXlm;
 }
 
 function amountToStroops(value) {
@@ -915,10 +928,12 @@ async function handleFreighterPay() {
   if (!currentInvoice || payBusy) return;
   if (isMobileBrowser()) {
     setPayMessage(
-      'On a phone, Varial is a wallet app, not a browser extension. Use the manual payment '
-      + 'details above (exact wallet, amount, asset and memo), or open this page inside '
-      + 'MetaMask\'s mobile browser and pay from Base Sepolia. Missing or wrong memo payments '
-      + 'go to Unmatched for merchant resolution.',
+      "On a phone, the Varial app does not connect like MetaMask yet. Use the manual "
+      + "copy-and-paste payment above (the main phone method): copy the wallet, amount, asset "
+      + "and memo into your wallet app. The memo is required; if you can't find where to "
+      + "enter it, don't send yet; ask the merchant. You can also open this page inside "
+      + "MetaMask's mobile browser and pay from Base MetaMask. Missing or wrong memo payments "
+      + "go to Unmatched for merchant resolution.",
       'err'
     );
     return;
@@ -1092,8 +1107,8 @@ function updateBaseButtons() {
     btn.disabled = Boolean(baseBusy || settled || !usdc);
     if (baseBusy) btn.textContent = 'Processing Base payment…';
     else if (settled) btn.textContent = 'Paid';
-    else if (usdc && currentInvoice.status === 'PARTIAL') btn.textContent = 'Pay remaining from Base Sepolia';
-    else btn.textContent = 'Pay from Base Sepolia';
+    else if (usdc && currentInvoice.status === 'PARTIAL') btn.textContent = 'Pay remaining from Base MetaMask';
+    else btn.textContent = 'Pay from Base MetaMask';
   }
   if (resume) {
     const pending = usdc ? readBasePending() : null;
@@ -1120,7 +1135,7 @@ function baseWalletMessage(err, context) {
   const code = err && (err.code !== undefined ? err.code : (err.data && err.data.code));
   const raw = err && (err.message || (typeof err === 'string' ? err : '')) || '';
   if (code === 4001 || /reject|cancel|declin|denied/i.test(raw)) {
-    if (context === 'connect') return 'Wallet connection was rejected. Click "Pay from Base Sepolia" to try again.';
+    if (context === 'connect') return 'Wallet connection was rejected. Click "Pay from Base MetaMask" to try again.';
     if (context === 'switch') return 'Network switch was rejected. Switch your wallet to Base Sepolia (chain id 84532) and try again.';
     if (context === 'approve') return 'USDC approval was rejected in your wallet. Nothing was burned.';
     return 'The transaction was rejected in your wallet. Nothing was burned.';

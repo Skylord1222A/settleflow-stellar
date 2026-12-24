@@ -158,6 +158,12 @@ revenue.**
 - The tester liked unmatched resolution, clear `PARTIAL`/`PAID`/`OVERPAID`
   statuses, copyable manual fields, and the report/bookkeeping workflow.
 
+**Current phone flow:** manual copy-and-paste is the main phone method (receiving
+wallet, remaining amount, asset, issuer for non-XLM assets and memo, each
+copyable). SEP-7 is secondary/fallback because Varial Android opened black/stuck
+in Trial 2; Base from MetaMask is the USDC cross-chain secondary option. Desktop
+Chrome keeps Varial extension connect/sign.
+
 **Next upgrade — documented, not built:** Stellar WalletConnect mobile
 connect/sign with an editable buyer amount, destination/asset/memo locked, and
 projected `PARTIAL`/`PAID`/`OVERPAID` status before signing. Reown dashboard

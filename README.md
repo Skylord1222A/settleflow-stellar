@@ -114,9 +114,10 @@ and
 created `SF-46UR82` (2 XLM), received 5 XLM, `OVERPAID` (tx
 [`aa1859a6cde7ee39ab27b32844c1ef6ce794c80bd5913feebeeec1f8bb9fcc45`](https://stellar.expert/explorer/testnet/tx/aa1859a6cde7ee39ab27b32844c1ef6ce794c80bd5913feebeeec1f8bb9fcc45)).
 Settlement report and CSV were checked. Feedback: mobile Varial connect was
-expected to work like MetaMask on Base; the SEP-7 button/QR was present but
-Varial opened black/stuck; the Varial Android memo field was unclear. The tester
-liked unmatched resolution, clear `PARTIAL`/`PAID`/`OVERPAID` statuses, copyable
+expected to work like MetaMask on Base; Varial Android opened black/stuck on the
+SEP-7 link; the Varial Android memo field was unclear. Manual copy-and-paste is
+the main phone method; SEP-7 is secondary/fallback with Base from MetaMask as
+the USDC cross-chain option. The tester liked unmatched resolution, clear `PARTIAL`/`PAID`/`OVERPAID` statuses, copyable
 manual fields, and report/bookkeeping. Conditional WTP **$19/month** if mobile
 wallet connect/SEP-7 is smooth (**not revenue**). **Zero paying users and zero
 revenue remain.** Tester name is not published. **Next upgrade (planned, not
