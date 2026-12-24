@@ -2,6 +2,80 @@
 
 Detailed proof tables, live testnet runs, CCTP V2 hook/API details, Soroban contract attestation details, and screenshots. Summary and key hashes are in the [README](../README.md).
 
+## Adversarial audit batch — 2026-12-24 (offline only)
+
+**Label:** offline/simulated only. No live testnet payments, contract deploys,
+new attestation transactions, or new proof files/hashes were created in this
+batch. The batch used local temp stores, mocked Horizon/Soroban/Postgres
+interfaces, ephemeral servers and simulated engine cases. Existing live proof
+rows below are unchanged and are not claimed as part of this batch.
+
+**Scope:** attacker and strict-judge review of demo reset isolation, merchant
+auth/tenant isolation, unmatched resolution edge cases, seeded `SF-KTBXNV`
+attestation, due dates/ranking, JSON + mock-Postgres persistence, report/CSV/
+HTML/dashboard/buyer agreement, replay/idempotency, malformed/oversized input,
+CSV/HTML injection/private-token leakage, and the README three-step judge path.
+Only reproduced bugs were fixed; no features added.
+
+**Real bugs reproduced and fixed:**
+
+1. **Tenant payment attribution under memo collisions** (`server/store.js`,
+   `Store.paymentBelongsToTenant`). An exclusive-tenant wallet payment was
+   hidden when its memo matched another tenant's invoice on another wallet or
+   existed as a duplicate memo globally, because matching invoices were looked
+   up across all wallets. Shared-wallet matching also checked a global memo
+   list before checking the receiving wallet. **Fix:** exclusive-wallet
+   ownership is sufficient for attribution; shared-wallet memo matching is
+   scoped to invoices on `payment.to` and still fails closed for missing,
+   unknown or ambiguous memos.
+2. **Legacy default resolution undo returned 404** (`server/resolutions.js`,
+   `undoResolution`). Persisted resolutions without `tenantId` are treated as
+   `default` by listing, audit, resolution selection and engine logic, but undo
+   compared `undefined !== tenantId` and rejected the default tenant. **Fix:**
+   normalize a missing `tenantId` to `DEFAULT_TENANT`; another tenant still
+   receives 404.
+
+**Batch results** (all commands run offline from repo root; date 2026-12-24):
+
+| Batch | Commit | Command | Label | Result | Exit |
+|---|---|---|---|---|---|
+| Pre-fix reproduction | `306b00c` + uncommitted `test/adversarial.test.js` | `node --test test/adversarial.test.js` | offline unit/store, no network | **7 passed, 3 failed** — exactly the two reproduced bugs (3 tests) | 1 |
+| Post-fix targeted regression | `306b00c` + working-tree fixes/tests (later `fb099c5`) | `node --test test/adversarial.test.js test/auth-persistence.test.js test/demo-reset-isolation.test.js test/resolve-unmatched.test.js test/resolve-unmatched-api.test.js test/seed-attestation.test.js` | offline, mocked network/Postgres, temp stores | **66 passed, 0 failed** | 0 |
+| README/docs contract check | `306b00c` + working-tree fixes/tests | `node --test test/phase6.test.js` | offline docs test | **5 passed, 0 failed** | 0 |
+| Full suite before commit | `306b00c` + working-tree fixes/tests | `npm test` | offline, includes mocked Horizon/Soroban/Postgres + simulated engine | **595 passed, 0 failed** (153.2s) | 0 |
+| Cargo contract tests before commit | `306b00c` + working-tree fixes/tests | `cargo test --manifest-path contracts/settlement-registry/Cargo.toml` | offline Rust/Soroban contract tests | **11 passed, 0 failed** | 0 |
+| Clean commit full suite run 1 | `fb099c5` | `npm test` | offline, no live network | **595 passed, 0 failed** (134.3s) | 0 |
+| Clean commit full suite run 2 | `fb099c5` | `npm test` | offline, no live network | **595 passed, 0 failed** (139.7s) | 0 |
+| Clean commit adversarial rerun | `fb099c5` | `node --test test/adversarial.test.js` | offline, no live network | **10 passed, 0 failed** | 0 |
+| Clean commit cargo contract tests | `fb099c5` | `cargo test --manifest-path contracts/settlement-registry/Cargo.toml` | offline Rust/Soroban contract tests | **11 passed, 0 failed** | 0 |
+| Docs-update verification | `fb099c5` code + docs-only commit on top | `node --test test/phase6.test.js` | offline docs contract check | **5 passed, 0 failed** | 0 |
+
+**New regression coverage:** `test/adversarial.test.js` (10 tests) covers
+exclusive-wallet memo collisions, shared-wallet scoping/fail-closed behavior,
+legacy resolution undo + tenant 404, duplicate Horizon pages/operations,
+idempotent confirm/undo and attestation retries/duplicate contract errors,
+report/CSV/HTML/dashboard/buyer agreement with hostile-field escaping and no
+private-token leakage, seeded due dates/ranking/real Verify URL and reset
+persistence, JSON + mocked Postgres persistence without duplication, and
+malformed invoice/date/wallet/asset/resolution input rejection.
+
+**Reproduction commands:**
+
+```bash
+node --test test/adversarial.test.js
+node --test test/auth-persistence.test.js test/demo-reset-isolation.test.js test/resolve-unmatched.test.js test/resolve-unmatched-api.test.js test/seed-attestation.test.js
+npm test
+cargo test --manifest-path contracts/settlement-registry/Cargo.toml
+```
+
+**Proof references (real, pre-existing; not created by this batch):**
+`seed/demo-store.json` and `proofs/onchain-registry.json` (canonical contract
+`CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT`, `SF-KTBXNV`
+registration tx `4cb73b37080eba4be32869a30e5be16a6c088ca473bfd5c8d7da2e92bf0156a8`,
+18/18 MATCH), and the seeded copy of real wrong-memo tx
+`b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe`.
+No new live evidence is claimed.
+
 ## Final proof table — true numbers, all Stellar testnet (offline/simulated marked)
 
 | Proof | Result | Honest label | Evidence |
@@ -39,7 +113,9 @@ Detailed proof tables, live testnet runs, CCTP V2 hook/API details, Soroban cont
 | `test/resolve-unmatched-api.test.js` — merchant auth gate, tenant/shared-wallet isolation, simultaneous double-click resolution, undo lock, buyer/report/CSV agreement, demo reset | **5/5 passed, exit 0** | offline, ephemeral server + temp store | `test/resolve-unmatched-api.test.js` |
 | `test/seed-attestation.test.js` — seeded `SF-KTBXNV` proof match, reset persistence, mismatch/missing-proof rejection | **4/4 passed, exit 0** | offline, no network | `test/seed-attestation.test.js` |
 | `test/demo-reset-isolation.test.js` — adversarial default demo reset with shared wallet + second tenant byte-for-byte unchanged | **1/1 passed, exit 0** | offline, ephemeral server + temp store | `test/demo-reset-isolation.test.js` |
-| **Full suite — total** (`npm test`, offline) | **585/585 passed, 0 failed, exit 0** | offline, no network | `npm test` |
+| **Full suite — total (historical baseline)** (`npm test`, offline) | **585/585 passed, 0 failed, exit 0** | offline, no network | `npm test` |
+| **Adversarial audit — `test/adversarial.test.js`** (2026-12-24, commit `fb099c5`) | **10/10 passed, exit 0** (pre-fix repro was 7 passed / 3 failed, exit 1) | offline, no network | `test/adversarial.test.js` |
+| **Full suite — adversarial audit batch** (`npm test`, offline, 2026-12-24, commit `fb099c5`) | **595/595 passed, 0 failed, exit 0** — two clean-commit runs; targeted regression 66/66 exit 0; `cargo test` **11/11 passed, 0 failed, exit 0** | offline, no network; mocked Horizon/Soroban/Postgres and simulated engine — **not live testnet proof** | `npm test`, `cargo test --manifest-path contracts/settlement-registry/Cargo.toml` |
 
 **Honest USDC line:** the Circle testnet faucet is gated by Google reCAPTCHA
 (`RECAPTCHA_ERROR` — exact response in `proofs/circle-faucet-attempt.json`),

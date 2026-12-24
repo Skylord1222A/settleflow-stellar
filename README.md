@@ -83,6 +83,7 @@ machine-readable evidence in `proofs/`.
 | Agent auto-pay + private link | 10/10 live end-to-end cases; example tx `860895ecf7778cfd974e7fe7340ba6316110632d74ffc9129e6631c0b47e3116` |
 | CCTP V2 live testnet mints (Base Sepolia burns) | 3/3 + 20/20 cases; exact/partial/wrong-memo mint txs `a3d6b73ebbd7dc49a054beee716fd0fa733c2bcd205fda8a951c63c7d8e53ea3` · `c00efbe6cea86d63182f87dbcf785d8f05f258cb238ce4f1e86790fadcbcc4ea` · `5997e59acad7777ce505afd30008e83fa196a41b3acae248a460b1d70c7a3f83` |
 | Resolve unmatched payment (judge demo) | Seeded unpaid invoice `SF-NOPE98` paired with a **clearly labelled seeded copy** of real testnet wrong-memo tx `b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe` (memo `SF-NOPE99`, 7 XLM); deterministic scores **135 vs 55**; one confirmation resolves to `PAID`; **not a new live payment**. Evidence: `proofs/resolve-unmatched.json` |
+| **Adversarial audit batch** (2026-12-24, commit `fb099c5`) | **Offline/simulated, not live testnet**: 2 reproduced bugs fixed (tenant payment attribution under memo collisions; legacy default resolution undo) + 10 new regression tests in `test/adversarial.test.js`; targeted **66/66**, full `npm test` **595/595** twice, `cargo test` **11/11** — all exit 0. No live payments, deployments or new hashes created. Full table and commands: [docs/proofs.md](docs/proofs.md#adversarial-audit-batch--2026-12-24-offline-only) |
 
 ## How to run
 
