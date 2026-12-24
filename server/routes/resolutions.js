@@ -4,6 +4,7 @@
 
 const path = require('path');
 const { isPlainObject, readBody } = require('./shared');
+const { DEFAULT_TENANT } = require('../store');
 const { tenantUnmatched, reconcileTenant } = require('../tenant');
 const { paymentKey, paymentKeys } = require('../payment-identity');
 const {
@@ -144,6 +145,10 @@ async function handle(req, res, url, parts, ctx) {
   if (req.method === 'POST' && url.pathname === '/api/demo/reset') {
     if (config.DEMO_SEED !== '1') {
       await sendJson(res, 403, { error: 'demo reset is only available when DEMO_SEED=1' });
+      return true;
+    }
+    if (tenantId !== DEFAULT_TENANT) {
+      await sendJson(res, 403, { error: 'demo reset is only available to the default demo tenant' });
       return true;
     }
     try {

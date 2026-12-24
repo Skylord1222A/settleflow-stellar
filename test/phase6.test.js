@@ -60,12 +60,13 @@ test('routes: server/index.js delegates to route modules', () => {
   }
 });
 
-test('readme: concise problem, 60-second demo, proof links, how to run, honest limits; details moved out', () => {
+test('readme: concise problem, judge demo 3 steps, proof summary, how to run, honest limits; legacy/test history in docs', () => {
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  const proofsDoc = fs.readFileSync(path.join(ROOT, 'docs', 'proofs.md'), 'utf8');
   assert.match(readme, /^# SettleFlow — /m);
   assert.ok(!readme.includes('Intelligence'), 'visible name must not include Intelligence');
   assert.match(readme, /^## Problem$/m);
-  assert.match(readme, /^## 60-second judge demo$/m);
+  assert.match(readme, /^## Judge demo — three short steps$/m);
   assert.match(readme, /^## Key proof links$/m);
   assert.match(readme, /^## How to run$/m);
   assert.match(readme, /^## Honest limits$/m);
@@ -74,19 +75,26 @@ test('readme: concise problem, 60-second demo, proof links, how to run, honest l
   assert.ok(readme.includes('https://settleflow-stellar.onrender.com'));
   assert.ok((readme.match(HASH_RE) || []).length >= 10, 'key tx hashes stay in README');
   assert.ok(readme.includes('CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT'));
-  assert.ok(readme.includes('CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE'));
+  assert.ok(!readme.includes('CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE'), 'legacy IDs moved to docs');
   assert.match(readme, /18\/18 MATCH/);
   assert.match(readme, /Legacy Soroban contract/i);
-  assert.match(readme, /442\/442/);
-  assert.match(readme, /200 new hard tests/);
   assert.match(readme, /Node 24\.11\.0/);
   assert.match(readme, /Testnet only/i);
   assert.match(readme, /Zero users/i);
+  assert.match(readme, /seeded copy/i);
+  assert.match(readme, /operator secret/i);
+  assert.match(readme, /unvalidated hypothesis/i);
   assert.ok(!SECRET_RE.test(readme), 'README must not contain secret keys');
+  assert.ok(proofsDoc.includes('CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE'));
+  assert.ok(proofsDoc.includes('e5bfa12972445fece4acac08ab96bcc6cfdaeb5fbd0b89e92c089b2de645e25c'));
+  assert.match(proofsDoc, /442\/442/);
+  assert.match(proofsDoc, /200 new hard tests/);
+  assert.match(proofsDoc, /585\/585/);
 
   for (const movedHeading of [
     /^## Live demo/m,
     /^## Judge in 3 steps/m,
+    /^## 60-second judge demo/m,
     /^## Key transactions and contract/m,
     /^## Final proof table/m,
     /^## CCTP V2 cross-chain hook/m,

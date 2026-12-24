@@ -868,7 +868,10 @@ test('demo: seeded judge payment resolves in one confirmation and resetDemo rest
   assert.equal(reset.invoices, 10);
   assert.equal(store.listResolutions().length, 0);
   assert.equal(store.listResolutionAudit().length, 0);
-  assert.equal(store.listAttestations && Object.keys(store.listAttestations()).length, 0);
+  const attestations = store.listAttestations();
+  assert.deepEqual(Object.keys(attestations), ['SF-KTBXNV']);
+  assert.equal(attestations['SF-KTBXNV'].contractId, CANONICAL_CONTRACT_ID);
+  assert.equal(attestations['SF-KTBXNV'].status, 'REGISTERED');
   assert.equal(store.getInvoiceByMemo('SF-NOPE98').status, 'UNPAID');
   assert.equal(tenantUnmatched(store, 'default').length, 2);
   const again = buildSuggestionsForPayment(

@@ -1563,24 +1563,28 @@ test('public: style.css mobile rules/badges and app.js syntax/API/escaping are i
   assert.match(app, /&#39;/);
 });
 
-test('docs: README has live URL/Node 24/contract+tx proof/honest limits/test count; screenshots exist', () => {
+test('docs: README has live URL/Node 24/contract+tx proof/honest limits; moved legacy/test history lives in docs; screenshots exist', () => {
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  const proofsDoc = fs.readFileSync(path.join(ROOT, 'docs', 'proofs.md'), 'utf8');
   assert.ok(readme.includes('https://settleflow-stellar.onrender.com'));
   assert.match(readme, /Node 24\.11\.0/);
   assert.ok(readme.includes('CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT'));
-  assert.ok(readme.includes('CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7'));
-  assert.ok(readme.includes('CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE'));
-  assert.ok(readme.includes('CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE'));
   assert.ok(readme.includes('c9b38188fda7a2f4a6b8bb65fbe1194717e245d29c5ed0b2948961e5ea793cc1'));
   assert.ok(readme.includes('d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795'));
-  assert.ok(readme.includes('e5bfa12972445fece4acac08ab96bcc6cfdaeb5fbd0b89e92c089b2de645e25c'));
+  assert.ok(readme.includes('docs/proofs.md'));
+  assert.ok(!readme.includes('CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE'), 'legacy contract IDs moved to docs');
   assert.match(readme, /18\/18 MATCH/);
   assert.match(readme, /Legacy Soroban contract/i);
-  assert.match(readme, /442\/442/);
   assert.match(readme, /Honest limits/);
   assert.match(readme, /Testnet only/i);
   assert.match(readme, /Zero users/i);
-  assert.match(readme, /341\/341|200 new hard tests/i);
+  assert.ok(proofsDoc.includes('CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7'));
+  assert.ok(proofsDoc.includes('CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE'));
+  assert.ok(proofsDoc.includes('CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE'));
+  assert.ok(proofsDoc.includes('e5bfa12972445fece4acac08ab96bcc6cfdaeb5fbd0b89e92c089b2de645e25c'));
+  assert.match(proofsDoc, /442\/442/);
+  assert.match(proofsDoc, /200 new hard tests/);
+  assert.match(proofsDoc, /585\/585/);
   for (const name of ['01-dashboard.png', '02-buyer-payment-page.png', '03-pricing-hypothesis.png', '04-settlement-report.png']) {
     const buf = fs.readFileSync(path.join(ROOT, 'docs', 'screenshots', name));
     assert.ok(buf.length > 1000, name);

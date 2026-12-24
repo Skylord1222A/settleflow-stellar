@@ -37,7 +37,9 @@ Detailed proof tables, live testnet runs, CCTP V2 hook/API details, Soroban cont
 | `test/attestation.test.js` — auto-attestation, watcher sync, retries, verify links | **23/23 passed, exit 0** | offline, mocked Soroban invoke | `test/attestation.test.js` |
 | `test/resolve-unmatched.test.js` — deterministic suggestions, confirm/undo, attestation lifecycle, persistence, report/CSV/buyer agreement, demo seed | **20/20 passed, exit 0** | offline, mocked Soroban invoke, fake Postgres snapshot pool | `test/resolve-unmatched.test.js` |
 | `test/resolve-unmatched-api.test.js` — merchant auth gate, tenant/shared-wallet isolation, simultaneous double-click resolution, undo lock, buyer/report/CSV agreement, demo reset | **5/5 passed, exit 0** | offline, ephemeral server + temp store | `test/resolve-unmatched-api.test.js` |
-| **Full suite — total** (`npm test`, offline) | **580/580 passed, 0 failed, exit 0** | offline, no network | `npm test` |
+| `test/seed-attestation.test.js` — seeded `SF-KTBXNV` proof match, reset persistence, mismatch/missing-proof rejection | **4/4 passed, exit 0** | offline, no network | `test/seed-attestation.test.js` |
+| `test/demo-reset-isolation.test.js` — adversarial default demo reset with shared wallet + second tenant byte-for-byte unchanged | **1/1 passed, exit 0** | offline, ephemeral server + temp store | `test/demo-reset-isolation.test.js` |
+| **Full suite — total** (`npm test`, offline) | **585/585 passed, 0 failed, exit 0** | offline, no network | `npm test` |
 
 **Honest USDC line:** the Circle testnet faucet is gated by Google reCAPTCHA
 (`RECAPTCHA_ERROR` — exact response in `proofs/circle-faucet-attempt.json`),
@@ -365,6 +367,39 @@ with replay rejected, legacy fallback after a modern operation in the same
 transaction rejected, storage TTL extension and event payloads, and rejected
 writes emitting no events.
 
+### Hosted demo seeded attestation (`SF-KTBXNV`)
+
+The hosted demo seeds the confirmed on-chain record for `SF-KTBXNV` from
+`proofs/onchain-registry.json` only, and validates the seeded invoice exactly
+before exposing any **Verify on Stellar** link (dashboard and full buyer page):
+
+- Canonical contract `CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT`
+  (proof `18/18 MATCH`, `allMatch: true`; deploy tx
+  `c9b38188fda7a2f4a6b8bb65fbe1194717e245d29c5ed0b2948961e5ea793cc1`).
+- Invoice `SF-KTBXNV`, customer `Exact Co`, salt
+  `d9c35feb7d8f84d2798fa0234001b7c9c4ec71253f0519c748bcef43efe6b00c` →
+  customer hash `1b6507f717aa599c389f82a3c8edd8e2837f89f125460a9fa95ba9d1b8881fca`;
+  amount `5.0 XLM`; receiving wallet
+  `GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E`; payment tx /
+  operation identity
+  `d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795`;
+  invoice hash `84c632745781162189ffa3e7c33798cad5a8e5902566126d81c17f6a970d5efe`;
+  report hash `c5d761a276daedf6df363d2678007f77a74e20e3dad49d823062abed54f87851`.
+- Seeded record: `REGISTERED` with `registerTxHash`
+  `4cb73b37080eba4be32869a30e5be16a6c088ca473bfd5c8d7da2e92bf0156a8`;
+  payment `ATTESTED` with `attestTxHash`
+  `e5232f6f3064c51d88f2959b43356a6abb7836936f85d0a8d0c7e2b0d1cd7c9e`.
+- `SF-KTBXNV` keeps its seeded due date `2026-12-31` (included in the canonical
+  invoice hash above; changing it would break the on-chain commitment). All
+  other demo invoices — including `SF-NOPE98` and `SF-DMUSDC` — use due date
+  `2027-01-31`. Resolve-unmatched suggestions still rank `SF-NOPE98` first for
+  `SF-NOPE99` at score `135` vs next best `55`.
+- Reset demo restores this record for the default tenant only and fails loudly
+  if the proof is missing or any field/hash mismatches; adversarial shared-wallet
+  tests prove another tenant's invoices, wallets, cursors, payments, unmatched
+  markers, resolutions, attestations, cross-chain records and reports are
+  byte-for-byte unchanged.
+
 ### Legacy contract proofs (kept, clearly labelled)
 
 - **`CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE` — LEGACY
@@ -458,6 +493,22 @@ logged, returned, or committed), the server attests automatically:
   no live automatic-attestation transaction is claimed. `npm run register`
   remains the manual proof script.
 
+
+## Test-count history
+
+Historical and current test-count detail lives here; the README keeps only the
+judge path and proof summary.
+
+- Earlier baseline: **442/442** passed (includes 200 new hard tests, `hard100`
+  plus `hard200`; earlier `341/341` baseline before that round).
+- Hard suite stress: **hard + hard100 + hard200 = 309 tests × 50 consecutive
+  runs** passed (historical; not rerun in this pass).
+- Previous full suite: **580/580** passed.
+- Current full suite after demo reset isolation + seeded `SF-KTBXNV` attestation
+  work: **585/585** passed (adds `test/demo-reset-isolation.test.js` 1/1 and
+  `test/seed-attestation.test.js` 4/4), 0 failed, exit 0.
+- Soroban contract tests: **11/11** passed (`cargo test --manifest-path
+  contracts/settlement-registry/Cargo.toml`).
 
 ## Screenshots
 
