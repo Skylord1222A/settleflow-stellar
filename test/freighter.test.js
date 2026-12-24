@@ -674,8 +674,16 @@ function runPayPage({
   function makeEl(id, extra = {}) {
     const el = {
       id, hidden: false, textContent: '', className: '', listeners: {},
+      children: [], attributes: {},
       addEventListener(evt, fn) { this.listeners[evt] = fn; },
       querySelector() { return null; },
+      appendChild(child) { this.children.push(child); return child; },
+      removeChild(child) {
+        const i = this.children.indexOf(child);
+        if (i >= 0) this.children.splice(i, 1);
+        return child;
+      },
+      get firstChild() { return this.children[0] || null; },
       ...extra,
     };
     elements.set(id, el);
@@ -691,14 +699,17 @@ function runPayPage({
     'freighter-pay-btn', 'freighter-status', 'manual-pay-card', 'manual-wallet',
     'manual-amount', 'manual-asset', 'manual-issuer', 'manual-memo',
     'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
-    'copy-issuer-btn', 'copy-memo-btn', 'sep7-card', 'sep7-uri', 'sep7-open-link',
-    'copy-sep7-btn', 'sep7-copy-status', 'trustline-status', 'base-card',
+    'copy-issuer-btn', 'copy-memo-btn', 'sep7-card', 'sep7-uri', 'sep7-qr',
+    'sep7-qr-note', 'sep7-open-link', 'copy-sep7-btn', 'sep7-copy-status',
+    'trustline-status', 'base-card',
   ]) makeEl(id);
   elements.get('freighter-card').hidden = true;
   elements.get('freighter-status').hidden = true;
   elements.get('manual-pay-card').hidden = true;
   elements.get('manual-copy-status').hidden = true;
   elements.get('sep7-card').hidden = true;
+  elements.get('sep7-qr').hidden = true;
+  elements.get('sep7-qr-note').hidden = true;
   elements.get('sep7-copy-status').hidden = true;
   elements.get('trustline-status').hidden = true;
   elements.get('base-card').hidden = true;
@@ -716,7 +727,16 @@ function runPayPage({
     return fetchHandler(entry);
   };
   const context = vm.createContext({
-    document: { getElementById: (id) => elements.get(id) || null },
+    document: {
+      getElementById: (id) => elements.get(id) || null,
+      createElementNS(namespaceURI, tagName) {
+        return {
+          namespaceURI, tagName, attributes: {}, children: [],
+          setAttribute(name, value) { this.attributes[name] = String(value); },
+          appendChild(child) { this.children.push(child); return child; },
+        };
+      },
+    },
     location: { pathname: '/pay/SF-ABCDEF', search: '?token=priv-token-123' },
     URLSearchParams,
     fetch: fetchMock,
@@ -1120,4 +1140,135 @@ test('pay page: SEP-7 XLM partial URI uses remaining amount, omits asset params 
   assert.equal(params.get('memo'), 'SF-AB CD&X=1');
   assert.equal(params.get('memo_type'), 'MEMO_TEXT');
   assert.equal(params.get('network_passphrase'), Networks.TESTNET);
+});
+
+function serializeNode(node) {
+  const attrs = Object.entries(node.attributes)
+    .map(([k, v]) => ` ${k}="${String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`)
+    .join('');
+  if (!node.children.length) return `<${node.tagName}${attrs}/>`;
+  return `<${node.tagName}${attrs}>${node.children.map(serializeNode).join('')}</${node.tagName}>`;
+}
+
+function qrSvgFromElement(el) {
+  return el.children.length ? serializeNode(el.children[0]) : '';
+}
+
+function parseQrSvgModules(svg) {
+  const pathMatch = /<path d="([^"]+)"/.exec(svg);
+  assert.ok(pathMatch, 'QR SVG must contain a path');
+  const modules = Array.from({ length: 65 }, () => new Array(65).fill(false));
+  const runRe = /M(\d+) (\d+)h(\d+)v1h-\d+z/g;
+  let match;
+  let count = 0;
+  while ((match = runRe.exec(pathMatch[1])) !== null) {
+    const sx = Number(match[1]);
+    const sy = Number(match[2]);
+    const run = Number(match[3]);
+    assert.ok(sx >= 4 && sy >= 4 && sx + run <= 69 && sy < 69, 'QR dark modules must stay inside the 4-module quiet zone');
+    const x = sx - 4;
+    const y = sy - 4;
+    for (let i = 0; i < run; i++) modules[y][x + i] = true;
+    count++;
+  }
+  assert.ok(count > 0, 'QR path must contain dark modules');
+  return modules;
+}
+
+function assertQrFinder(modules, ox, oy) {
+  const pattern = [
+    '1111111',
+    '1000001',
+    '1011101',
+    '1011101',
+    '1011101',
+    '1000001',
+    '1111111',
+  ];
+  for (let dy = 0; dy < 7; dy++) {
+    for (let dx = 0; dx < 7; dx++) {
+      assert.equal(modules[oy + dy][ox + dx], pattern[dy][dx] === '1', `finder mismatch at ${ox + dx},${oy + dy}`);
+    }
+  }
+}
+
+test('pay page: SEP-7 QR renders inline SVG with quiet zone, finders and no external resource', async () => {
+  const makeRun = () => runPayPage({
+    freighterApi: makeFreighterMock().api,
+    fetchHandler: async ({ url }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  const run = makeRun();
+  await flush();
+  const qr = run.elements.get('sep7-qr');
+  assert.equal(qr.hidden, false);
+  const svg = qrSvgFromElement(qr);
+  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 73 73" width="220" height="220" role="img" aria-label="QR code for SEP-7 payment link"/);
+  assert.ok(!svg.includes('<img'));
+  assert.ok(!svg.includes('src='));
+  assert.ok(!svg.includes('href='));
+  assert.ok(!svg.includes('<script'));
+  const modules = parseQrSvgModules(svg);
+  assertQrFinder(modules, 0, 0);
+  assertQrFinder(modules, 58, 0);
+  assertQrFinder(modules, 0, 58);
+  assert.equal(modules[57][8], true, 'dark module must be set');
+  assert.equal(run.elements.get('sep7-qr-note').hidden, true);
+
+  const run2 = makeRun();
+  await flush();
+  assert.equal(qrSvgFromElement(run2.elements.get('sep7-qr')), svg, 'QR must be deterministic for the same URI');
+});
+
+test('pay page: SEP-7 QR changes with URI and hides with a clear fallback when URI exceeds capacity', async () => {
+  const usdcRun = runPayPage({
+    freighterApi: makeFreighterMock().api,
+    fetchHandler: async ({ url }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  await flush();
+  const usdcSvg = qrSvgFromElement(usdcRun.elements.get('sep7-qr'));
+
+  const xlmRun = runPayPage({
+    freighterApi: null,
+    fetchHandler: async ({ url }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') {
+        return jsonResponse(payInvoiceFixture({
+          asset: { code: 'XLM' }, amount: '10.3', receivedAmount: '3.1', status: 'PARTIAL',
+        }));
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  await flush();
+  assert.equal(xlmRun.elements.get('sep7-qr').hidden, false);
+  const xlmSvg = qrSvgFromElement(xlmRun.elements.get('sep7-qr'));
+  assert.notEqual(xlmSvg, usdcSvg);
+  const xlmModules = parseQrSvgModules(xlmSvg);
+  assertQrFinder(xlmModules, 0, 0);
+  assert.equal(xlmRun.elements.get('sep7-qr-note').hidden, true);
+
+  const longMemo = `SF-${'A'.repeat(400)}`;
+  const longRun = runPayPage({
+    freighterApi: null,
+    fetchHandler: async ({ url }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') {
+        return jsonResponse(payInvoiceFixture({ memoCode: longMemo }));
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  await flush();
+  assert.equal(longRun.elements.get('sep7-card').hidden, false);
+  assert.equal(longRun.elements.get('sep7-qr').hidden, true);
+  assert.equal(qrSvgFromElement(longRun.elements.get('sep7-qr')), '');
+  assert.equal(longRun.elements.get('sep7-qr-note').hidden, false);
+  assert.match(longRun.elements.get('sep7-qr-note').textContent, /too long to render as a QR code/i);
+  assert.match(longRun.elements.get('sep7-qr-note').textContent, /Open button or copy the link/i);
+  assert.ok(longRun.elements.get('sep7-open-link').href.startsWith('web+stellar:pay?'));
+  assert.equal(longRun.elements.get('sep7-open-link').href, longRun.elements.get('sep7-uri').textContent);
 });

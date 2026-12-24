@@ -914,8 +914,16 @@ function runBasePage({
   function makeEl(id, extra = {}) {
     const el = {
       id, hidden: false, textContent: '', className: '', disabled: false, listeners: {},
+      children: [], attributes: {},
       addEventListener(evt, fn) { this.listeners[evt] = fn; },
       querySelector() { return null; },
+      appendChild(child) { this.children.push(child); return child; },
+      removeChild(child) {
+        const i = this.children.indexOf(child);
+        if (i >= 0) this.children.splice(i, 1);
+        return child;
+      },
+      get firstChild() { return this.children[0] || null; },
       ...extra,
     };
     elements.set(id, el);
@@ -933,13 +941,14 @@ function runBasePage({
     'base-step-attest', 'base-status', 'manual-pay-card', 'manual-wallet',
     'manual-amount', 'manual-asset', 'manual-issuer', 'manual-memo',
     'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
-    'copy-issuer-btn', 'copy-memo-btn', 'sep7-card', 'sep7-uri', 'sep7-open-link',
-    'copy-sep7-btn', 'sep7-copy-status', 'trustline-status',
+    'copy-issuer-btn', 'copy-memo-btn', 'sep7-card', 'sep7-uri', 'sep7-qr',
+    'sep7-qr-note', 'sep7-open-link', 'copy-sep7-btn', 'sep7-copy-status',
+    'trustline-status',
   ]) makeEl(id);
   for (const id of [
     'freighter-card', 'freighter-status', 'base-card', 'base-resume-btn', 'base-steps',
     'base-status', 'manual-pay-card', 'manual-copy-status', 'sep7-card',
-    'sep7-copy-status', 'trustline-status',
+    'sep7-qr', 'sep7-qr-note', 'sep7-copy-status', 'trustline-status',
   ]) {
     elements.get(id).hidden = true;
   }
@@ -950,7 +959,16 @@ function runBasePage({
     return fetchHandler(entry);
   };
   const context = vm.createContext({
-    document: { getElementById: (id) => elements.get(id) || null },
+    document: {
+      getElementById: (id) => elements.get(id) || null,
+      createElementNS(namespaceURI, tagName) {
+        return {
+          namespaceURI, tagName, attributes: {}, children: [],
+          setAttribute(name, value) { this.attributes[name] = String(value); },
+          appendChild(child) { this.children.push(child); return child; },
+        };
+      },
+    },
     location: { pathname: '/pay/SF-ABCDEF', search: '?token=priv-token-123' },
     URLSearchParams,
     fetch: fetchMock,
@@ -1042,6 +1060,7 @@ test('pay page: Base card shows only for full USDC invoices and stays hidden for
   assert.equal(privateRun.elements.get('base-card').hidden, true);
   assert.equal(privateRun.elements.get('base-resume-btn').hidden, true);
   assert.equal(privateRun.elements.get('sep7-card').hidden, true);
+  assert.equal(privateRun.elements.get('sep7-qr').hidden, true);
   assert.equal(privateRun.elements.get('private-notice').hidden, false);
 
   const usdcRun = runBasePage({

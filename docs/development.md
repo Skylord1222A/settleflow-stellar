@@ -80,7 +80,7 @@ target (`cargo`). The built wasm is committed at
 | Route | What it is |
 |---|---|
 | `/` | Merchant dashboard: create invoices (optional off-by-default fee tolerance), watch wallets, scan, unmatched view, per-invoice shortfall and "Verify on Stellar" link once confirmed on-chain |
-| `/pay/SF-XXXXXX[?token=…]` | Buyer payment page: **private link** (memo/status only until the token); with token: choose XLM or USDC, live path quote, memo to include, shortfall + honest contract status when tolerance applies, "Verify on Stellar" link once confirmed on-chain, Varial (formerly Freighter) pay (desktop), mobile manual-payment panel with copyable wallet/amount/asset/memo when no extension is available, SEP-7 `web+stellar:pay` open/copy link with prefilled destination/amount/asset/memo/testnet passphrase (no `asset_code`/`asset_issuer` for XLM; no QR dependency added), and **Pay from Base Sepolia** (EVM browser wallet, USDC trustline preflight/status warning, fee-aware CCTP V2 plan, step progress, resumable after interruption) |
+| `/pay/SF-XXXXXX[?token=…]` | Buyer payment page: **private link** (memo/status only until the token); with token: choose XLM or USDC, live path quote, memo to include, shortfall + honest contract status when tolerance applies, "Verify on Stellar" link once confirmed on-chain, Varial (formerly Freighter) pay (desktop), mobile manual-payment panel with copyable wallet/amount/asset/memo when no extension is available, SEP-7 `web+stellar:pay` open/copy link with prefilled destination/amount/asset/memo/testnet passphrase (no `asset_code`/`asset_issuer` for XLM), an inline dependency-free SVG QR for the SEP-7 URI (version 12-L encoder, 4-module quiet zone, safe text fallback when the URI exceeds 367 bytes), and **Pay from Base Sepolia** (EVM browser wallet, USDC trustline preflight/status warning, fee-aware CCTP V2 plan, step progress, resumable after interruption) |
 | `/vendor/varial-sdk-7.0.0.min.js` | Self-hosted `@stellar/varial-sdk` 7.0.0 browser build (no unpkg/CDN); license notices at `/vendor/varial-sdk-7.0.0.NOTICE.md` |
 | `/pricing` | Pricing hypothesis, clearly labelled unvalidated |
 | `/report.html` | Printable settlement report |
@@ -104,7 +104,7 @@ target (`cargo`). The built wasm is committed at
 ### Tests
 
 ```bash
-npm test                                                                  # full suite: 610/610, offline
+npm test                                                                  # full suite: 612/612, offline
 node --test test/matching.test.js test/hard.test.js test/hard100.test.js \
   test/step2.test.js test/step3.test.js test/step4.test.js                # existing suite: 142/142
 node --test test/hard200.test.js                                          # 200 new hard tests: 200/200
@@ -117,7 +117,7 @@ node --test test/dedup-identity.test.js                                   # 6 op
 node --test test/auth-persistence.test.js                                 # 25 merchant auth/tenant/persistence tests: 25/25
 node --test test/merchant-pg.test.js                                      # 9 Phase 5 token + Postgres snapshot tests: 9/9
 node --test test/phase6.test.js                                           # 4 Phase 6 CI + route-module + README/docs tests: 4/4
-node --test test/freighter.test.js                                        # 25 Freighter/Varial pay-button/mobile/SEP-7 tests: 25/25
+node --test test/freighter.test.js                                        # 27 Freighter/Varial pay-button/mobile/SEP-7/QR tests: 27/27
 node --test test/attestation.test.js                                      # 23 auto-attestation tests: 23/23
 node --test test/resolve-unmatched.test.js                                # 20 resolve-unmatched unit/attestation/persistence tests: 20/20
 node --test test/resolve-unmatched-api.test.js                            # 5 resolve-unmatched HTTP/auth/isolation tests: 5/5
@@ -142,7 +142,7 @@ cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 11 S
 | Merchant auth / tenant isolation / persistence (`test/auth-persistence.test.js`) | 26 | 26 | 0 | 0 |
 | Phase 5 tokens + Postgres snapshot persistence (`test/merchant-pg.test.js`) | 9 | 9 | 0 | 0 |
 | Phase 6 CI + route modules + README/docs (`test/phase6.test.js`) | 4 | 4 | 0 | 0 |
-| Freighter/Varial pay-button + SEP-7 tests (`test/freighter.test.js`) | 25 | 25 | 0 | 0 |
+| Freighter/Varial pay-button + SEP-7/QR tests (`test/freighter.test.js`) | 27 | 27 | 0 | 0 |
 | Auto-attestation tests (`test/attestation.test.js`) | 23 | 23 | 0 | 0 |
 | Resolve-unmatched unit/attestation/persistence tests (`test/resolve-unmatched.test.js`) | 20 | 20 | 0 | 0 |
 | Resolve-unmatched HTTP/auth/isolation tests (`test/resolve-unmatched-api.test.js`) | 5 | 5 | 0 | 0 |
@@ -150,7 +150,7 @@ cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 11 S
 | Fee tolerance tests (`test/fee-tolerance.test.js`) | 15 | 15 | 0 | 0 |
 | Soroban contract tests (`cargo test`) | 11 | 11 | 0 | 0 |
 | Earlier full-suite baseline (before Phase 2/3/4/5 additions) | 442 | 442 | 0 | 0 — **442/442 passed** |
-| Full suite (`npm test`) | 610 | 610 | 0 | 0 |
+| Full suite (`npm test`) | 612 | 612 | 0 | 0 |
 | Hard suite (309 tests) × **50 consecutive runs** (historical baseline, not rerun after auth edits) | 309 × 50 | 309 every run | 0 | 0 (all 50, earlier commit) |
 
 Coverage includes:
@@ -205,7 +205,9 @@ Coverage includes:
   issuer/memo, `Memo: None`/Unmatched/MetaMask guidance, desktop flow
   unchanged, and SEP-7 `web+stellar:pay` URIs for USDC/XLM with remaining
   amount on partial invoices, safe encoding, memo/testnet passphrase, copy link
-  and fallback wording.
+  and fallback wording, and inline SVG QR generation (quiet zone, finder
+  patterns, dark module, determinism, URI-dependent output, no external
+  resources, and over-capacity fallback).
 - **26 merchant auth / tenant isolation / persistence tests (`test/auth-persistence.test.js`):** fail-closed 401 on dashboard/report/merchant API without a token, wrong-token rejection across Bearer / `X-Merchant-Token` / query / cookie, valid auth carriers, HttpOnly `sf_merchant` cookie from `/?token=`, tenant-scoped invoices/wallets/scan/unmatched/reports/CSV/HTML between two token tenants, shared-wallet isolation with unknown/missing/ambiguous memos failing closed, public/gated buyer routes, self-hosted Varial SDK and notice assets, new-vs-legacy Soroban proof artifacts, Rust auth/operation-identity source checks, atomic save rotation, `.bak` recovery after corrupt/missing main, restart reload, and corrupt-without-backup SyntaxError.
 - **11 Soroban Rust tests (`cargo test`):** trusted operator stored by `__constructor`; attacker with their own signature rejected with `Unauthorized` on every write; register requires operator auth and stores the merchant as data without a merchant signature; payment/hash commits require operator auth; duplicate operation attestations rejected; duplicate legacy tx ids rejected; two distinct operations in one transaction both count and replay is rejected; legacy tx-id fallback after a modern operation in the same tx is rejected; register/payment/hash events emitted and storage TTLs extended; rejected writes emit no events.
 - **6 operation-identity dedup tests (`test/dedup-identity.test.js`):**
@@ -310,12 +312,12 @@ seed/demo-store.json             public proof state loaded on hosted boot (DEMO_
 docs/             proofs.md, product.md, development.md, operations.md + screenshots/
 .github/workflows/ci.yml  GitHub Actions: npm test + cargo test (no secrets)
 render.yaml                      Render Blueprint (free plan, no card)
-test/             node:test suite (offline; 610 tests: 32 original + 9 + 100 + 200 new hard
+test/             node:test suite (offline; 612 tests: 32 original + 9 + 100 + 200 new hard
                   + 16 any-asset + 16 agent auto-pay/private link + 18 CCTP cross-chain
                   + 17 endpoint audit/regression + 4 Volume 2 planner/simulation
                   + 6 operation-identity dedup + 25 merchant auth/tenant/persistence
                   + 9 Phase 5 token/Postgres snapshot + 4 Phase 6 CI/routes/docs
-                  + 25 Freighter/Varial pay-button/mobile/SEP-7 + 23 auto-attestation + 36 Base pay
+                  + 27 Freighter/Varial pay-button/mobile/SEP-7/QR + 23 auto-attestation + 36 Base pay
                   + 20 resolve-unmatched unit/attestation/persistence
                   + 5 resolve-unmatched HTTP/auth/isolation + 3 UI clarity/dashboard)
 proofs/           wallet-setup.json, proof-cases.json, circle-faucet-attempt.json,

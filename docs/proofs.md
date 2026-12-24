@@ -735,6 +735,11 @@ judge path and proof summary.
   `test/freighter.test.js` 25/25, `test/step4.test.js` 5/5), 0 failed, exit 0;
   `cargo test` **11/11** passed, exit 0. No QR dependency was added; the pay
   page provides the SEP-7 open button plus copy link.
+- SEP-7 inline QR (2026-12-24, pre-commit working tree): **612/612** passed
+  (adds two inline SVG QR tests: `test/freighter.test.js` 27/27; version 12-L
+  encoder with Reed-Solomon error correction, feature patterns, mask selection,
+  quiet-zone/finder checks and over-capacity fallback, no dependency added),
+  0 failed, exit 0; `cargo test` **11/11** passed, exit 0.
 - Soroban contract tests: **11/11** passed (`cargo test --manifest-path
   contracts/settlement-registry/Cargo.toml`).
 
