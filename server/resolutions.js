@@ -9,6 +9,7 @@ const {
   paymentKey, paymentKeys, hasOperationIdentity,
 } = require('./payment-identity');
 const { explorerTxUrl, explorerContractUrl } = require('./attestation');
+const { DEFAULT_TENANT } = require('./store');
 
 const AMBIGUITY_MARGIN = 10;
 
@@ -542,7 +543,10 @@ function undoResolution(store, {
 }) {
   const idem = normalizeIdempotencyKey(idempotencyKey);
   const resolution = store.getResolution(resolutionId);
-  if (!resolution || resolution.tenantId !== tenantId) {
+  const resolutionTenant = resolution && typeof resolution.tenantId === 'string' && resolution.tenantId
+    ? resolution.tenantId
+    : DEFAULT_TENANT;
+  if (!resolution || resolutionTenant !== tenantId) {
     throw httpError(404, 'resolution not found');
   }
   if (resolution.status === 'REVERSED') {

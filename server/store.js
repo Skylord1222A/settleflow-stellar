@@ -190,22 +190,21 @@ class Store {
     // belong to the default tenant only; explicit tenants stay isolated.
     const owned = owners.has(tenantId) || (owners.size === 0 && tenantId === DEFAULT_TENANT);
     if (!owned) return false;
-    const memo = typeof payment.memo === 'string' ? payment.memo.trim().toUpperCase() : '';
-    const matchingInvoices = memo
-      ? this.data.invoices.filter((i) => String(i.memoCode).toUpperCase() === memo)
-      : [];
     if (owners.size > 1) {
       // Shared wallet: only a memo that uniquely names one invoice on this
       // wallet is attributable. Unknown, missing or ambiguous memos fail closed
       // so neither merchant sees payments that cannot be proven theirs.
+      const memo = typeof payment.memo === 'string' ? payment.memo.trim().toUpperCase() : '';
+      const matchingInvoices = memo
+        ? this.data.invoices.filter((i) => (
+          i.receivingWallet === payment.to && String(i.memoCode).toUpperCase() === memo
+        ))
+        : [];
       if (matchingInvoices.length !== 1) return false;
-      const inv = matchingInvoices[0];
-      return inv.receivingWallet === payment.to && this.tenantOfInvoice(inv) === tenantId;
+      return this.tenantOfInvoice(matchingInvoices[0]) === tenantId;
     }
-    if (matchingInvoices.length > 1) return false;
-    if (matchingInvoices.length === 1 && this.tenantOfInvoice(matchingInvoices[0]) !== tenantId) {
-      return false;
-    }
+    // Exclusive wallet ownership is sufficient; a memo matching an invoice
+    // held on another wallet (possibly another tenant's) does not reassign it.
     return true;
   }
 
