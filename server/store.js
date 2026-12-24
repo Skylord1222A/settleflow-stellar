@@ -22,6 +22,8 @@ const EMPTY = {
   cursors: {}, // wallet -> last Horizon paging cursor
   attestations: {}, // memoCode -> on-chain registration/payment attestation state
   crosschain: {}, // burn txId -> CCTP recovery state and payment details
+  resolutions: [], // manual unmatched-payment resolutions (append-only, status CONFIRMED|REVERSED)
+  resolutionAudit: [], // append-only audit entries for confirm/reverse actions
 };
 
 function fsyncDir(dir) {
@@ -81,6 +83,8 @@ class Store {
       crosschain: parsed.crosschain && typeof parsed.crosschain === 'object' && !Array.isArray(parsed.crosschain)
         ? parsed.crosschain
         : {},
+      resolutions: Array.isArray(parsed.resolutions) ? parsed.resolutions : [],
+      resolutionAudit: Array.isArray(parsed.resolutionAudit) ? parsed.resolutionAudit : [],
     };
   }
 
@@ -326,6 +330,25 @@ class Store {
     if (!key || !this.data.crosschain) return;
     delete this.data.crosschain[key];
     if (save) this.save();
+  }
+
+  // --- manual resolutions ---
+
+  listResolutions(tenantId) {
+    const all = Array.isArray(this.data.resolutions) ? this.data.resolutions : [];
+    if (tenantId === undefined || tenantId === null) return all;
+    return all.filter((r) => (r.tenantId || DEFAULT_TENANT) === tenantId);
+  }
+
+  getResolution(id) {
+    if (!id) return null;
+    return (this.data.resolutions || []).find((r) => r.id === id) || null;
+  }
+
+  listResolutionAudit(tenantId) {
+    const all = Array.isArray(this.data.resolutionAudit) ? this.data.resolutionAudit : [];
+    if (tenantId === undefined || tenantId === null) return all;
+    return all.filter((entry) => (entry.tenantId || DEFAULT_TENANT) === tenantId);
   }
 
   // --- wallets ---

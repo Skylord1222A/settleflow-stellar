@@ -44,7 +44,7 @@ const attestation = new AttestationService({
 const INTENT_SECRET = config.INTENT_SECRET || loadOrCreateSecret(path.join(process.cwd(), '.env'));
 
 const sendJson = createSendJson(store);
-const views = createViews({ attestation, config });
+const views = createViews({ attestation, config, store });
 const processCrosschainBurnOnce = createCrosschainRunner();
 const apiRouter = createApiRouter({
   store,

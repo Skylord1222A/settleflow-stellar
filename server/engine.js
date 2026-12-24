@@ -116,7 +116,36 @@ function generateMemoCode(existingCodes) {
 //     unmatched: payments matching no invoice }
 // Pure: does not mutate the inputs; returns fresh objects.
 // ---------------------------------------------------------------------------
-function reconcile(invoices, newPayments) {
+// A manual resolution attaches a specific payment to a specific invoice
+// regardless of the original memo. The original memo is kept unchanged on the
+// recorded payment; only explicit metadata marks it as resolved manually.
+function resolutionMatchesPayment(resolution, payment) {
+  if (!resolution || resolution.status !== 'CONFIRMED') return false;
+  const keys = new Set(
+    Array.isArray(resolution.paymentKeys) && resolution.paymentKeys.length
+      ? resolution.paymentKeys
+      : [resolution.paymentKey]
+  );
+  if (paymentKeys(payment).some((k) => keys.has(k))) return true;
+  if (!hasOperationIdentity(payment) && resolution.txId !== undefined && resolution.txId !== null
+    && payment.txId !== undefined && payment.txId !== null
+    && String(payment.txId) === String(resolution.txId)) return true;
+  return false;
+}
+
+function manualTargetForPayment(resolution, working) {
+  const memo = String(resolution.invoiceMemoCode || '').trim().toUpperCase();
+  if (!memo) return null;
+  const tenantId = resolution.tenantId || 'default';
+  return working.find((inv) => (
+    String(inv.memoCode || '').trim().toUpperCase() === memo
+    && (inv.tenantId || 'default') === tenantId
+  )) || null;
+}
+
+function reconcile(invoices, newPayments, manualAssignments = []) {
+  const activeResolutions = (Array.isArray(manualAssignments) ? manualAssignments : [])
+    .filter((r) => r && r.status === 'CONFIRMED');
   // Index operation identity and txIds per invoice and globally, so
   // duplicate observations are never counted twice while distinct operations
   // sharing a transaction hash are still all counted.
@@ -153,6 +182,36 @@ function reconcile(invoices, newPayments) {
     if (txId) {
       seenTxIds.add(txId);
       if (!hasOperationIdentity(payment)) legacyTxIds.add(txId);
+    }
+
+    const manualResolution = activeResolutions.find((r) => resolutionMatchesPayment(r, payment));
+    if (manualResolution) {
+      const target = manualTargetForPayment(manualResolution, working);
+      if (!target) {
+        unmatched.push(payment);
+        continue;
+      }
+      const recorded = {
+        txId: payment.txId,
+        from: payment.from,
+        amount: payment.amount,
+        asset: payment.asset,
+        memo: payment.memo,
+        ledgerCreatedAt: payment.ledgerCreatedAt || null,
+      };
+      const operationId = payment.operationId ?? payment.operation_id;
+      if (operationId !== undefined && operationId !== null && String(operationId) !== '') {
+        recorded.operationId = String(operationId);
+      }
+      const pagingToken = payment.pagingToken ?? payment.paging_token;
+      if (pagingToken !== undefined && pagingToken !== null && String(pagingToken) !== '') {
+        recorded.pagingToken = String(pagingToken);
+      }
+      recorded.resolvedManually = true;
+      recorded.manualResolutionId = manualResolution.id;
+      target.payments.push(recorded);
+      applied.push(payment);
+      continue;
     }
 
     // Find the invoice this payment belongs to.
@@ -228,9 +287,9 @@ function applyReconciliation(store, outcome) {
 
 // A full recompute from scratch over all known payments - used by tests and
 // the report builder to prove determinism (same inputs, same result).
-function reconcileAll(invoices, allPayments) {
+function reconcileAll(invoices, allPayments, manualAssignments = []) {
   const cleaned = invoices.map((inv) => ({ ...inv, payments: [] }));
-  return reconcile(cleaned, allPayments);
+  return reconcile(cleaned, allPayments, manualAssignments);
 }
 
 module.exports = {

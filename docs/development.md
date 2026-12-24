@@ -94,7 +94,7 @@ target (`cargo`). The built wasm is committed at
 ### Tests
 
 ```bash
-npm test                                                                  # full suite: 555/555, offline
+npm test                                                                  # full suite: 580/580, offline
 node --test test/matching.test.js test/hard.test.js test/hard100.test.js \
   test/step2.test.js test/step3.test.js test/step4.test.js                # existing suite: 141/141
 node --test test/hard200.test.js                                          # 200 new hard tests: 200/200
@@ -109,10 +109,12 @@ node --test test/merchant-pg.test.js                                      # 9 Ph
 node --test test/phase6.test.js                                           # 4 Phase 6 CI + route-module + README/docs tests: 4/4
 node --test test/freighter.test.js                                        # Freighter/Varial pay-button tests
 node --test test/attestation.test.js                                      # 23 auto-attestation tests: 23/23
+node --test test/resolve-unmatched.test.js                                # 20 resolve-unmatched unit/attestation/persistence tests: 20/20
+node --test test/resolve-unmatched-api.test.js                            # 5 resolve-unmatched HTTP/auth/isolation tests: 5/5
 node --test test/base-pay.test.js                                         # 29 Base Sepolia browser-wallet tests: 29/29
 node --test test/fee-tolerance.test.js                                    # 15 optional per-invoice fee tolerance tests: 15/15
 node --test test/hard.test.js test/hard100.test.js test/hard200.test.js   # hard suite: 309 tests
-cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 8 Soroban contract tests: 8/8
+cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 11 Soroban contract tests: 11/11
 ```
 
 **Latest verified results (all exit code 0):**
@@ -132,11 +134,13 @@ cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 8 So
 | Phase 6 CI + route modules + README/docs (`test/phase6.test.js`) | 4 | 4 | 0 | 0 |
 | Freighter/Varial pay-button tests (`test/freighter.test.js`) | 22 | 22 | 0 | 0 |
 | Auto-attestation tests (`test/attestation.test.js`) | 23 | 23 | 0 | 0 |
+| Resolve-unmatched unit/attestation/persistence tests (`test/resolve-unmatched.test.js`) | 20 | 20 | 0 | 0 |
+| Resolve-unmatched HTTP/auth/isolation tests (`test/resolve-unmatched-api.test.js`) | 5 | 5 | 0 | 0 |
 | Base Sepolia browser-wallet tests (`test/base-pay.test.js`) | 29 | 29 | 0 | 0 |
 | Fee tolerance tests (`test/fee-tolerance.test.js`) | 15 | 15 | 0 | 0 |
 | Soroban contract tests (`cargo test`) | 11 | 11 | 0 | 0 |
 | Earlier full-suite baseline (before Phase 2/3/4/5 additions) | 442 | 442 | 0 | 0 — **442/442 passed** |
-| Full suite (`npm test`) | 555 | 555 | 0 | 0 |
+| Full suite (`npm test`) | 580 | 580 | 0 | 0 |
 | Hard suite (309 tests) × **50 consecutive runs** (historical baseline, not rerun after auth edits) | 309 × 50 | 309 every run | 0 | 0 (all 50, earlier commit) |
 
 Coverage includes:
@@ -279,20 +283,23 @@ scripts/          Step 2: setup-wallets.js, run-proofs.js (live testnet proofs)
                   (CCTP Base Sepolia -> Stellar testnet)
 contracts/settlement-registry/   Soroban Rust contract (deployed to testnet), Cargo.lock,
                                  settlement_registry.wasm (exact deployed artifact)
-seed/demo-store.json             public proof state loaded on hosted boot (DEMO_SEED=1), 8 invoices
+seed/demo-store.json             public proof state loaded on hosted boot (DEMO_SEED=1), 9 seeded
+                                 invoices (incl. SF-NOPE98 judge-demo pairing); hosted boot adds SF-DMUSDC
 docs/             proofs.md, product.md, development.md, operations.md + screenshots/
 .github/workflows/ci.yml  GitHub Actions: npm test + cargo test (no secrets)
 render.yaml                      Render Blueprint (free plan, no card)
-test/             node:test suite (offline; 555 tests: 32 original + 9 + 100 + 200 new hard
+test/             node:test suite (offline; 580 tests: 32 original + 9 + 100 + 200 new hard
                   + 16 any-asset + 16 agent auto-pay/private link + 17 CCTP cross-chain
                   + 17 endpoint audit/regression + 4 Volume 2 planner/simulation
                   + 6 operation-identity dedup + 25 merchant auth/tenant/persistence
                   + 9 Phase 5 token/Postgres snapshot + 4 Phase 6 CI/routes/docs
-                  + Freighter/Varial pay-button + 23 auto-attestation + 29 Base pay)
+                  + Freighter/Varial pay-button + 23 auto-attestation + 29 Base pay
+                  + 20 resolve-unmatched unit/attestation/persistence
+                  + 5 resolve-unmatched HTTP/auth/isolation)
 proofs/           wallet-setup.json, proof-cases.json, circle-faucet-attempt.json,
                   usdc-sdex-quote.json, usdc-sdex-acquire.json, usdc-proof-cases.json,
                   volume-run.json, volume2.json, path-convert.json, agent-pay.json,
-                  crosschain.json, crosschain2.json,
+                  crosschain.json, crosschain2.json, resolve-unmatched.json,
                   soroban-deploy.json, onchain-registry.json,
                   soroban-deploy-legacy-capq.json, onchain-registry-legacy-capq.json,
                   soroban-deploy-legacy-caon.json, onchain-registry-legacy-caon.json,

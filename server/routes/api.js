@@ -9,8 +9,9 @@ const agent = require('./agent');
 const wallets = require('./wallets');
 const crosschain = require('./crosschain');
 const reports = require('./reports');
+const resolutions = require('./resolutions');
 
-const ROUTES = [invoices, pay, agent, wallets, crosschain, reports];
+const ROUTES = [invoices, pay, agent, wallets, crosschain, reports, resolutions];
 
 function createApiRouter(ctx) {
   return async function handleApi(req, res, url) {

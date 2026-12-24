@@ -545,8 +545,8 @@ test('seed: seeds an empty store once and sets cursors to now', () => {
   try {
     const store = new Store(path.join(dir, 'store.json'));
     const result = seedIfEmpty(store, SEED_PATH);
-    assert.deepEqual(result, { seeded: true, invoices: 9 });
-    assert.equal(store.listInvoices().length, 9);
+    assert.deepEqual(result, { seeded: true, invoices: 10 });
+    assert.equal(store.listInvoices().length, 10);
     assert.equal(store.listPayments().length, 10);
     assert.equal(store.listUnmatchedTxIds().length, 2);
     assert.equal(store.listWallets().length, 2);
@@ -756,13 +756,13 @@ test('report: buildCsv emits header/CRLF rows and handles empty arrays', () => {
   const invA = makeInvoice({ memoCode: 'SF-AAA222', status: 'PAID', receivedAmount: '100.0', payments: [{ txId: 't' }] });
   const invB = makeInvoice({ memoCode: 'SF-BBB333', status: 'UNPAID', customer: 'Beta', payments: [] });
   const csv = buildCsv([invA, invB]);
-  assert.ok(csv.startsWith('memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet,payment_tx_hashes\r\n'));
+  assert.ok(csv.startsWith('memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet,payment_tx_hashes,resolution_label,original_memo,resolution_note\r\n'));
   assert.ok(csv.endsWith('\r\n'));
   const lines = csv.trimEnd().split('\r\n');
   assert.equal(lines.length, 3);
   assert.match(lines[1], /^SF-AAA222,Acme Corp,100\.0,USDC,PAID,100\.0,1,2026-12-31,/);
   assert.match(lines[2], /^SF-BBB333,Beta,100\.0,USDC,UNPAID,0\.0,0,2026-12-31,/);
-  assert.equal(buildCsv([]), 'memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet,payment_tx_hashes\r\n');
+  assert.equal(buildCsv([]), 'memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet,payment_tx_hashes,resolution_label,original_memo,resolution_note\r\n');
 });
 
 test('report: CSV escaping handles commas, quotes, newlines and formula prefixes', () => {
@@ -1416,10 +1416,10 @@ test('artifacts: demo seed reconciles consistently, unique memos/txIds and no se
   const raw = fs.readFileSync(SEED_PATH, 'utf8');
   assert.ok(!SECRET_RE.test(raw));
   const seed = JSON.parse(raw);
-  assert.equal(seed.invoices.length, 8);
+  assert.equal(seed.invoices.length, 9);
   assert.equal(seed.payments.length, 10);
   assert.equal(seed.unmatched.length, 2);
-  assert.equal(new Set(seed.invoices.map((i) => i.memoCode)).size, 8);
+  assert.equal(new Set(seed.invoices.map((i) => i.memoCode)).size, 9);
   assert.equal(new Set(seed.payments.map((p) => p.txId)).size, 10);
   for (const w of seed.wallets) assert.match(w, /^G[A-Z2-7]{55}$/);
   for (const inv of seed.invoices) {
@@ -1773,7 +1773,7 @@ test('api: report JSON/CSV/HTML and unknown API route/method behavior', async ()
   assert.equal(csv.status, 200);
   assert.match(csv.headers.get('content-type'), /text\/csv/);
   assert.match(csv.headers.get('content-disposition'), /attachment; filename="settleflow-report\.csv"/);
-  assert.ok(csv.text.startsWith('memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet,payment_tx_hashes\r\n'));
+  assert.ok(csv.text.startsWith('memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet,payment_tx_hashes,resolution_label,original_memo,resolution_note\r\n'));
   assert.ok(csv.text.includes(sampleMemo));
 
   const html = await httpReq('/report.html');

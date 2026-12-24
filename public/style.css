@@ -66,6 +66,17 @@ a { color: var(--accent); }
 .memo-box { background: var(--bg); padding: 0.6rem 0.8rem; border-radius: 6px; font-size: 1.05rem; color: var(--accent); text-align: center; }
 .hypo { font-size: 0.65rem; background: #6b5410; color: #ffe49a; padding: 0.15rem 0.5rem; border-radius: 999px; vertical-align: middle; font-weight: 700; letter-spacing: 0.04em; }
 .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.resolve-row td { background: rgba(94, 234, 212, 0.04); }
+.resolve-box { display: grid; gap: 0.45rem; font-size: 0.8rem; }
+.resolve-box label { margin-bottom: 0; }
+.resolve-box .warning, .warning { color: #ffd479; font-size: 0.78rem; margin: 0.2rem 0; }
+.resolve-preview { margin: 0; color: var(--accent); }
+.suggestion-list { display: grid; gap: 0.35rem; }
+.suggestion { border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem 0.55rem; color: var(--ink); }
+.suggestion small { color: var(--muted); }
+.manual-note { color: var(--accent); }
+.muted { color: var(--muted); }
+.undo-resolution { margin-top: 0.3rem; padding: 0.3rem 0.6rem; font-size: 0.75rem; }
 
 @media (max-width: 720px) {
   header { padding: 1rem; }

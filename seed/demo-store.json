@@ -1,5 +1,5 @@
 {
-  "_note": "Public demo state from the Step 2 live testnet proofs (invoice records, public wallet addresses, payment tx ids). No secrets.",
+  "_note": "Public demo state from the Step 2 live testnet proofs (invoice records, public wallet addresses, payment tx ids). No secrets. Includes one clearly labelled seeded judge-demo invoice paired with a seeded copy of the real wrong-memo testnet transaction b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe.",
   "invoices": [
     {
       "id": "17ce1cd9-0399-4a82-be0b-e8629da369db",
@@ -169,6 +169,23 @@
       "status": "UNPAID"
     },
     {
+      "id": "b2c4e6f8-1a3b-4c5d-8e9f-0a1b2c3d4e5f",
+      "memoCode": "SF-NOPE98",
+      "customer": "Demo Typo Co",
+      "amount": "7.0",
+      "asset": {
+        "code": "XLM"
+      },
+      "dueDate": "2026-12-31",
+      "receivingWallet": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "privateToken": "demo-sf-nope98",
+      "createdAt": "2026-12-19T03:55:00.000Z",
+      "payments": [],
+      "receivedAmount": "0.0",
+      "status": "UNPAID",
+      "demoNote": "Seeded judge demo invoice paired with the real wrong-memo payment SF-NOPE99 (seeded copy of tx b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe). One-character memo typo: SF-NOPE99 -> SF-NOPE98."
+    },
+    {
       "id": "2fecd65b-e695-481a-a9b6-57d6398be15f",
       "memoCode": "SF-UGCMXZ",
       "customer": "WalletA Co",
@@ -305,7 +322,8 @@
       },
       "memo": "SF-NOPE99",
       "ledgerCreatedAt": "2026-12-19T03:48:00Z",
-      "pagingToken": "27168610199826433"
+      "pagingToken": "27168610199826433",
+      "seededCopyLabel": "Seeded copy of the real Step 2 wrong-memo testnet transaction b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe (not a new payment)."
     },
     {
       "txId": "76c5069dcb5f60c673fd3352c5cbf38bcd4d947fd263baa491df1a93d140939f",

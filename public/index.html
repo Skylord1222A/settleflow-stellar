@@ -48,6 +48,7 @@
     <ul id="wallet-list" class="wallets"></ul>
     <div class="actions">
       <button id="scan-btn">Scan Horizon now</button>
+      <button id="reset-demo-btn" type="button" hidden>Reset demo</button>
       <span id="scan-msg" class="msg"></span>
     </div>
   </section>
@@ -64,6 +65,7 @@
       </table>
     </div>
     <h3>Unmatched payments</h3>
+    <p class="meta">Review deterministic suggestion reasons and scores, then confirm an invoice to credit. Payments are never auto-assigned.</p>
     <div class="table-wrap">
       <table id="unmatched-table">
         <thead><tr><th>Tx</th><th>From</th><th>Amount</th><th>Memo</th></tr></thead>
@@ -78,10 +80,11 @@
       <li><strong>Testnet only.</strong> No mainnet, no real funds.</li>
       <li><strong>Zero users.</strong> This is a hack scaffold, not a product with customers.</li>
       <li><strong>Zero revenue.</strong> Pricing on <a href="/pricing">/pricing</a> is an unvalidated hypothesis.</li>
-      <li><strong>Deterministic, not AI.</strong> Matching is exact rules: memo + asset + wallet. No machine learning.</li>
+      <li><strong>Deterministic, not AI.</strong> Matching is exact rules: memo + asset + wallet. Unmatched payments are never auto-assigned; a merchant must review deterministic suggestions and confirm.</li>
       <li><strong>Hosted demo (Render free tier).</strong> Ephemeral disk: the instance is seeded with
           the Step 2 testnet proof invoices on boot, and invoices you create here may reset on
-          redeploy or restart. It spins down when idle.</li>
+          redeploy or restart. It spins down when idle. When seeded demo mode is on, use
+          <strong>Reset demo</strong> to restore the seeded unmatched-payment example for the next judge.</li>
     </ul>
   </section>
 </main>

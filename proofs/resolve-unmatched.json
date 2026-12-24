@@ -1,0 +1,18 @@
+{
+  "feature": "resolve-unmatched-payment",
+  "network": "TESTNET",
+  "canonicalContractId": "CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT",
+  "demo": {
+    "seededInvoiceMemo": "SF-NOPE98",
+    "wrongMemo": "SF-NOPE99",
+    "realTransactionHash": "b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe",
+    "sourceProofFile": "proofs/proof-cases.json",
+    "seededCopy": true,
+    "seededCopyLabel": "The judge demo pairs a seeded unpaid invoice SF-NOPE98 with a seeded copy of the real Step 2 wrong-memo testnet transaction b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe (memo SF-NOPE99, 7.0 XLM). No new transaction hash was invented or signed.",
+    "reset": "POST /api/demo/reset when DEMO_SEED=1 restores this seed state so each judge sees the same unmatched payment and unpaid invoice."
+  },
+  "liveVerification": {
+    "resolveUnmatchedFlowOnTestnet": "Not run as a new live testnet payment; the demo uses the clearly labelled seeded copy of the existing real testnet transaction above.",
+    "newAttestationTransaction": "Not run live in this change; resolution attestation is covered by offline mocked tests using the canonical contract ID."
+  }
+}

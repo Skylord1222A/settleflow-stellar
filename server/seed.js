@@ -21,14 +21,7 @@ const DEMO_USDC_INVOICE = {
   status: 'UNPAID',
 };
 
-function seedIfEmpty(store, seedPath) {
-  const data = store.data;
-  const hasData = ['invoices', 'payments', 'unmatched', 'wallets']
-    .some((k) => Array.isArray(data[k]) && data[k].length > 0)
-    || (data.cursors && Object.keys(data.cursors).length > 0);
-  if (hasData) {
-    return { seeded: false, reason: 'store not empty' };
-  }
+function loadSeedIntoStore(store, seedPath) {
   if (!seedPath || !fs.existsSync(seedPath)) {
     return { seeded: false, reason: 'seed file missing' };
   }
@@ -39,6 +32,11 @@ function seedIfEmpty(store, seedPath) {
   store.data.payments = seed.payments || [];
   store.data.unmatched = seed.unmatched || [];
   store.data.wallets = wallets;
+  store.data.tenantWallets = {};
+  store.data.attestations = {};
+  store.data.crosschain = {};
+  store.data.resolutions = [];
+  store.data.resolutionAudit = [];
   if (wallets.length > 0 && store.data.invoices.length > 0
     && !store.data.invoices.some((i) => String(i.memoCode).toUpperCase() === DEMO_USDC_INVOICE.memoCode)) {
     const { USDC_ISSUER } = require('./config');
@@ -55,4 +53,20 @@ function seedIfEmpty(store, seedPath) {
   return { seeded: true, invoices: store.data.invoices.length };
 }
 
-module.exports = { seedIfEmpty };
+function seedIfEmpty(store, seedPath) {
+  const data = store.data;
+  const hasData = ['invoices', 'payments', 'unmatched', 'wallets']
+    .some((k) => Array.isArray(data[k]) && data[k].length > 0)
+    || (data.cursors && Object.keys(data.cursors).length > 0)
+    || (Array.isArray(data.resolutions) && data.resolutions.length > 0);
+  if (hasData) {
+    return { seeded: false, reason: 'store not empty' };
+  }
+  return loadSeedIntoStore(store, seedPath);
+}
+
+function resetDemo(store, seedPath) {
+  return loadSeedIntoStore(store, seedPath);
+}
+
+module.exports = { seedIfEmpty, resetDemo };

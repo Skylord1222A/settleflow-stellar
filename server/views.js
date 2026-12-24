@@ -1,7 +1,9 @@
 'use strict';
 // API response projections shared by route modules.
 
-function createViews({ attestation, config }) {
+const { manualResolutionsForInvoice, resolutionView } = require('./resolutions');
+
+function createViews({ attestation, config, store = null }) {
   function buyerPayView(invoice) {
     const { verifyUrl } = attestation.viewFor(invoice);
     return {
@@ -23,13 +25,28 @@ function createViews({ attestation, config }) {
   }
 
   function invoiceView(invoice) {
-    return {
+    const view = {
       ...invoice,
       feeTolerance: invoice.feeTolerance ?? '0.0',
       contractStatus: invoice.contractStatus || invoice.status,
       toleranceApplied: Boolean(invoice.toleranceApplied),
       ...attestation.viewFor(invoice),
     };
+    if (store) {
+      const manual = manualResolutionsForInvoice(store, invoice).map((r) => resolutionView(r, {
+        contractId: config.SETTLEMENT_CONTRACT_ID,
+      }));
+      if (manual.length > 0) {
+        view.resolvedManually = true;
+        view.resolutionLabel = 'resolved manually';
+        view.manualResolutions = manual;
+      } else {
+        delete view.manualResolutions;
+        delete view.resolvedManually;
+        delete view.resolutionLabel;
+      }
+    }
+    return view;
   }
 
   return { buyerPayView, invoiceView };

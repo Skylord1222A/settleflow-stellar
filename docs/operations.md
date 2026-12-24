@@ -97,8 +97,14 @@ Free-tier honest notes:
 - **Spins down when idle** (~15 min); the next request pays a cold start.
 - **Ephemeral disk:** `data/store.json` resets on deploy/restart. With
   `DEMO_SEED=1` the server reloads the bundled public proof state
-  (`seed/demo-store.json`: the 8 Step 2 testnet proof invoices) on boot.
-  Invoices you create on the hosted demo may disappear after a restart.
+  (`seed/demo-store.json`: 9 seeded proof/judge-demo invoices, including unpaid
+  `SF-NOPE98` paired with the clearly labelled seeded copy of real wrong-memo
+  tx `b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe`; hosted
+  boot also adds `SF-DMUSDC`) on boot. Invoices you create on the hosted demo
+  may disappear after a restart. Use the dashboard **Reset demo** button or
+  `POST /api/demo/reset` (only enabled when `DEMO_SEED=1`) to restore the seed
+  for the next judge; reset clears resolutions, audit entries and invoice
+  attestation state along with payment/invoice data.
 - **Durable data (Phase 5, optional, $0):** create a free Neon project
   (neon.com, no card; Free plan: 1 GB/project, 20 GB account, 100 CU-hours per
   project/month, scales to zero), copy its Postgres connection string, and add

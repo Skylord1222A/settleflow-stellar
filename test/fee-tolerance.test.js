@@ -244,7 +244,7 @@ test('fee tolerance: report JSON/HTML show shortfall and both statuses; CSV head
   assert.match(partialHtml, /shortfall 0\.01 USDC/);
 
   const csv = buildCsv(out.invoices);
-  assert.ok(csv.startsWith('memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet,payment_tx_hashes\r\n'));
+  assert.ok(csv.startsWith('memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet,payment_tx_hashes,resolution_label,original_memo,resolution_note\r\n'));
   assert.ok(csv.includes(',PAID,9.99,'));
 });
 

@@ -1389,15 +1389,15 @@ test('report: totals sum equals invoice count over 20 randomized rounds', () => 
   }
 });
 
-test('report: every hostile CSV row still parses to exactly 10 columns', () => {
+test('report: every hostile CSV row still parses to exactly 13 columns', () => {
   const customers = ['=cmd(a)', '+1', '-2', '@x', 'comma, here', 'quote " inside', 'semi;colon', 'pipe|bar'];
   const invoices = customers.map((customer, i) => makeInvoice({ memoCode: `SF-H${i}`, customer, payments: [] }));
   const rows = parseCsv(buildCsv(invoices));
   assert.equal(rows.length, customers.length + 1);
-  assert.equal(rows[0].length, 10);
+  assert.equal(rows[0].length, 13);
   for (let i = 0; i < customers.length; i++) {
     const fields = rows[i + 1];
-    assert.equal(fields.length, 10, `row ${i}: ${JSON.stringify(fields)}`);
+    assert.equal(fields.length, 13, `row ${i}: ${JSON.stringify(fields)}`);
     const formula = /^[=+\-@\t\r]/.test(customers[i]);
     assert.equal(fields[1], formula ? `'${customers[i]}` : customers[i], `row ${i}`);
   }
@@ -1486,10 +1486,10 @@ test('report: generatedAt is a parseable UTC ISO timestamp', () => {
   }
 });
 
-test('report: an empty customer yields an empty CSV field, row still 10 columns', () => {
+test('report: an empty customer yields an empty CSV field, row still 13 columns', () => {
   const rows = parseCsv(buildCsv([makeInvoice({ memoCode: 'SF-EMP99', customer: '' })]));
   assert.equal(rows.length, 2);
-  assert.equal(rows[1].length, 10);
+  assert.equal(rows[1].length, 13);
   assert.equal(rows[1][1], '');
 });
 
@@ -1509,7 +1509,7 @@ test('report: an embedded newline in a customer stays inside one quoted CSV cell
   const csv = buildCsv([makeInvoice({ memoCode: 'SF-NL99', customer: 'line1\nline2' })]);
   const rows = parseCsv(csv);
   assert.equal(rows.length, 2); // header + exactly ONE logical row
-  assert.equal(rows[1].length, 10);
+  assert.equal(rows[1].length, 13);
   assert.equal(rows[1][1], 'line1\nline2');
   assert.equal(rows[1][0], 'SF-NL99');
 });
@@ -2423,7 +2423,7 @@ test('security: XSS customer is stored raw but escaped in HTML and quoted in CSV
   const csv = await httpReq('/api/report.csv');
   const row = parseCsv(csv.text).find((fields) => fields[0] === memo);
   assert.ok(row, 'CSV row for the hostile invoice missing');
-  assert.equal(row.length, 10);
+  assert.equal(row.length, 13);
   assert.equal(row[1], evil, 'customer must round-trip exactly through CSV quoting');
 
   const report = await httpReq('/api/report.json');
@@ -2480,7 +2480,7 @@ test('security: spreadsheet formula payloads are neutralized in report.csv', asy
     const fields = rows.find((r) => r[0] === memo);
     assert.ok(fields, memo);
     assert.ok(fields[1].startsWith("'"), `customer not neutralized: ${fields[1]}`);
-    assert.equal(fields.length, 10);
+    assert.equal(fields.length, 13);
   }
 });
 
@@ -2679,14 +2679,14 @@ test('load: report determinism - 25 builds over 50 invoices are byte-identical (
   assert.equal(JSON.parse(first).summary.totals.PAID, 25);
 });
 
-test('load: CSV for all live invoices parses with one 10-column row per invoice', async () => {
+test('load: CSV for all live invoices parses with one 13-column row per invoice', async () => {
   const report = await httpReq('/api/report.json');
   const csv = await httpReq('/api/report.csv');
   const rows = parseCsv(csv.text);
   assert.equal(rows.length, report.json.summary.invoiceCount + 1);
-  assert.equal(rows[0].length, 10);
+  assert.equal(rows[0].length, 13);
   for (let i = 1; i < rows.length; i++) {
-    assert.equal(rows[i].length, 10, `row ${i}`);
+    assert.equal(rows[i].length, 13, `row ${i}`);
     assert.match(rows[i][0], /^SF-[A-Z2-9]{6}$/);
   }
 });

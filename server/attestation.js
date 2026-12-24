@@ -284,7 +284,7 @@ class AttestationService {
       record.payments[identity] = entry;
     }
     if (entry.status === 'ATTESTED') {
-      return { record, status: 'ATTESTED', skipped: true, txHash: entry.attestTxHash || null };
+      return { record, status: 'ATTESTED', skipped: true, txHash: entry.attestTxHash || null, lastError: null };
     }
 
     entry.attempts = Number(entry.attempts || 0) + 1;
@@ -319,7 +319,7 @@ class AttestationService {
       }
     }
     this.store.setAttestation(invoice.memoCode, record);
-    return { record, status: entry.status, skipped: false, txHash: entry.attestTxHash || null };
+    return { record, status: entry.status, skipped: false, txHash: entry.attestTxHash || null, lastError: entry.lastError || null };
   }
 
   // Caller holds the mutex.
@@ -353,6 +353,126 @@ class AttestationService {
   }
 
   // Caller holds the mutex.
+  async processResolutionUnlocked(resolutionId) {
+    const resolution = this.store.getResolution(resolutionId);
+    if (!resolution) return { skipped: true, reason: 'resolution not found', status: null, txHash: null };
+    if (resolution.status !== 'CONFIRMED') {
+      return { skipped: true, reason: 'resolution is not active', status: null, txHash: null };
+    }
+    const existingAtt = resolution.attestation && typeof resolution.attestation === 'object'
+      ? resolution.attestation
+      : {};
+    if (existingAtt.status === 'CONFIRMED') {
+      return {
+        skipped: true,
+        reason: 'already confirmed',
+        status: 'CONFIRMED',
+        txHash: existingAtt.txHash || null,
+      };
+    }
+    const att = {
+      status: existingAtt.status || 'NOT_QUEUED',
+      contractId: this.contractId,
+      attempts: Number(existingAtt.attempts || 0),
+      queuedAt: existingAtt.queuedAt || null,
+      submittedAt: existingAtt.submittedAt || null,
+      confirmedAt: existingAtt.confirmedAt || null,
+      txHash: existingAtt.txHash || null,
+      lastError: existingAtt.lastError || null,
+      lastAttemptAt: existingAtt.lastAttemptAt || null,
+    };
+    resolution.attestation = att;
+
+    const invoice = this.store.getInvoiceByMemo(resolution.invoiceMemoCode, resolution.tenantId || 'default');
+    const payment = {
+      txId: resolution.txId,
+      from: resolution.from,
+      to: resolution.to,
+      amount: resolution.amount,
+      asset: resolution.asset,
+      memo: resolution.originalMemo,
+      ledgerCreatedAt: resolution.ledgerCreatedAt || null,
+    };
+    if (resolution.operationId) payment.operationId = resolution.operationId;
+    if (resolution.pagingToken) payment.pagingToken = resolution.pagingToken;
+
+    if (!invoice) {
+      att.status = 'FAILED';
+      att.lastError = 'corrected invoice not found';
+      att.lastAttemptAt = this.now();
+      this.store.save();
+      return { skipped: false, status: att.status, txHash: null, lastError: att.lastError };
+    }
+    try {
+      operationIdentity(payment);
+    } catch (err) {
+      att.status = 'FAILED';
+      att.lastError = safeError(err);
+      att.lastAttemptAt = this.now();
+      this.store.save();
+      return { skipped: false, status: att.status, txHash: null, lastError: att.lastError };
+    }
+
+    const startedAt = this.now();
+    att.status = 'PENDING';
+    att.contractId = this.contractId;
+    att.attempts += 1;
+    att.queuedAt = att.queuedAt || startedAt;
+    att.submittedAt = att.submittedAt || startedAt;
+    att.lastAttemptAt = startedAt;
+    att.lastError = null;
+    // Persist the submitted state before the network call so undo is locked
+    // and a crash mid-submit can be retried safely without double-writing.
+    this.store.save();
+
+    try {
+      const result = await this.attestPayment(invoice, payment);
+      if (result.status === 'ATTESTED') {
+        att.status = 'CONFIRMED';
+        att.txHash = result.txHash || null;
+        att.confirmedAt = att.confirmedAt || this.now();
+        att.lastError = null;
+      } else {
+        att.status = 'FAILED';
+        att.lastError = result.lastError || (result.record && result.record.lastError) || 'on-chain attestation failed';
+      }
+    } catch (err) {
+      att.status = 'FAILED';
+      att.lastError = safeError(err);
+    }
+    resolution.attestation = att;
+    this.store.save();
+    if (att.status !== 'CONFIRMED' && this.logger) {
+      this.logger.error(`[attest] resolution ${resolution.id} failed: ${att.lastError || 'unknown error'}`);
+    }
+    return {
+      skipped: false,
+      status: att.status,
+      txHash: att.txHash || null,
+      lastError: att.lastError || null,
+    };
+  }
+
+  // Caller holds the mutex.
+  async processPendingResolutionsUnlocked() {
+    const out = { processed: 0, confirmed: 0, failures: 0 };
+    for (const resolution of this.store.listResolutions()) {
+      if (!resolution || resolution.status !== 'CONFIRMED') continue;
+      const att = resolution.attestation || {};
+      if (att.status === 'CONFIRMED') continue;
+      out.processed++;
+      const res = await this.processResolutionUnlocked(resolution.id);
+      if (res.skipped) {
+        if (!res.reason || res.reason !== 'already confirmed') out.processed--;
+        continue;
+      }
+      if (res.status === 'CONFIRMED') out.confirmed++;
+      else out.failures++;
+    }
+    return out;
+  }
+
+  // Caller holds the mutex.
   async processPendingUnlocked() {
     const out = { processed: 0, registered: 0, payments: 0, failures: 0 };
     for (const invoice of this.store.listInvoices()) {
@@ -366,6 +486,10 @@ class AttestationService {
       out.failures += res.failed;
       if (!res.registered) out.failures++;
     }
+    const resolutions = await this.processPendingResolutionsUnlocked();
+    out.processed += resolutions.processed;
+    out.payments += resolutions.confirmed;
+    out.failures += resolutions.failures;
     return out;
   }
 
@@ -392,6 +516,18 @@ class AttestationService {
       return { skipped: true, reason: this.disabledReason, processed: 0, registered: 0, payments: 0, failures: 0 };
     }
     return this.enqueue(() => this.processPendingUnlocked());
+  }
+
+  async processResolution(resolutionId) {
+    if (!this.enabled) {
+      return {
+        skipped: true,
+        reason: this.disabledReason,
+        status: null,
+        txHash: null,
+      };
+    }
+    return this.enqueue(() => this.processResolutionUnlocked(resolutionId));
   }
 
   viewFor(invoice) {

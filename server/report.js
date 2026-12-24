@@ -28,7 +28,8 @@ function buildReport(invoices, unmatchedPayments = []) {
 
 function toReportInvoice(inv) {
   const payments = Array.isArray(inv.payments) ? inv.payments : [];
-  return {
+  const manual = Array.isArray(inv.manualResolutions) ? inv.manualResolutions : [];
+  const out = {
     memoCode: inv.memoCode,
     customer: inv.customer,
     amount: inv.amount,
@@ -42,18 +43,46 @@ function toReportInvoice(inv) {
     toleranceApplied: Boolean(inv.toleranceApplied),
     contractStatus: inv.contractStatus || inv.status,
     paymentCount: payments.length,
-    payments: payments.map((p) => ({
-      txId: p.txId,
-      from: p.from,
-      amount: p.amount,
-      ledgerCreatedAt: p.ledgerCreatedAt,
-    })),
+    payments: payments.map((p) => {
+      const row = {
+        txId: p.txId,
+        from: p.from,
+        amount: p.amount,
+        ledgerCreatedAt: p.ledgerCreatedAt,
+      };
+      if (p.resolvedManually) {
+        row.resolvedManually = true;
+        if (p.manualResolutionId) row.manualResolutionId = p.manualResolutionId;
+      }
+      return row;
+    }),
   };
+  if (manual.length > 0) {
+    out.resolvedManually = true;
+    out.resolutionLabel = 'resolved manually';
+    out.manualResolutions = manual.map((r) => ({
+      id: r.id,
+      label: 'resolved manually',
+      invoiceMemoCode: inv.memoCode,
+      originalMemo: r.originalMemo,
+      note: r.note,
+      txId: r.txId,
+      paymentKey: r.paymentKey,
+      status: r.status,
+      confirmedAt: r.confirmedAt,
+      suggestionScore: r.suggestionScore,
+      suggestionReasons: r.suggestionReasons,
+      attestationStatus: r.attestationStatus,
+      attestationTxHash: r.attestationTxHash,
+    }));
+  }
+  return out;
 }
 
 const CSV_HEADER = [
   'memo_code', 'customer', 'amount', 'asset', 'status', 'received_amount',
   'payment_count', 'due_date', 'receiving_wallet', 'payment_tx_hashes',
+  'resolution_label', 'original_memo', 'resolution_note',
 ];
 
 function csvEscape(value) {
@@ -67,6 +96,7 @@ function buildCsv(invoices) {
   const lines = [CSV_HEADER.join(',')];
   for (const inv of Array.isArray(invoices) ? invoices : []) {
     const payments = Array.isArray(inv.payments) ? inv.payments : [];
+    const manual = Array.isArray(inv.manualResolutions) ? inv.manualResolutions : [];
     const paymentHashes = payments
       .map((p) => (p && p.txId !== undefined && p.txId !== null ? String(p.txId) : ''))
       .filter((txId) => txId !== '')
@@ -75,6 +105,9 @@ function buildCsv(invoices) {
       inv.memoCode, inv.customer, inv.amount, inv.asset.code, inv.status,
       inv.receivedAmount, payments.length, inv.dueDate, inv.receivingWallet,
       paymentHashes,
+      manual.length ? 'resolved manually' : '',
+      manual.map((r) => r.originalMemo || '').join(';'),
+      manual.map((r) => r.note || '').join(';'),
     ].map(csvEscape).join(','));
   }
   return lines.join('\r\n') + '\r\n';
@@ -96,13 +129,18 @@ function buildHtml(report) {
     }
     return '';
   };
+  const manualNote = (inv) => {
+    const manual = Array.isArray(inv.manualResolutions) ? inv.manualResolutions : [];
+    if (manual.length === 0) return '';
+    return manual.map((r) => `<div class="meta manual">resolved manually: original memo ${esc(r.originalMemo || '(none)')}, corrected invoice ${esc(inv.memoCode)}, tx ${esc(r.txId)}, note ${esc(r.note || '(none)')}</div>`).join('');
+  };
   const rows = report.invoices.map((inv) => `
       <tr>
         <td class="mono">${esc(inv.memoCode)}</td>
         <td>${esc(inv.customer)}</td>
         <td class="num">${esc(inv.amount)} ${esc(inv.asset)}</td>
         <td class="num">${esc(inv.receivedAmount)}</td>
-        <td><span class="badge ${esc(inv.status.toLowerCase())}">${esc(inv.status)}</span>${shortfallNote(inv)}</td>
+        <td><span class="badge ${esc(inv.status.toLowerCase())}">${esc(inv.status)}</span>${shortfallNote(inv)}${manualNote(inv)}</td>
         <td class="num">${esc(inv.paymentCount)}</td>
         <td>${esc(inv.dueDate)}</td>
       </tr>`).join('');
