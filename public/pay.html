@@ -163,8 +163,18 @@ function renderInvoice(inv) {
     inv.asset.code === 'XLM' ? 'n/a (native asset)' : inv.usdcIssuer;
   document.getElementById('due').textContent = inv.dueDate;
   document.getElementById('memo-box').textContent = inv.memoCode;
+  const shortfallSuffix = (() => {
+    const code = inv.asset.code;
+    if (inv.toleranceApplied) {
+      return ` (shortfall ${inv.shortfallAmount} ${code} within ${inv.feeTolerance} fee tolerance; on-chain contract status: ${inv.contractStatus || 'PARTIAL'})`;
+    }
+    if (inv.status === 'PARTIAL' && inv.shortfallAmount && inv.shortfallAmount !== '0.0') {
+      return ` (shortfall ${inv.shortfallAmount} ${code})`;
+    }
+    return '';
+  })();
   document.getElementById('status-line').textContent =
-    `Status: ${inv.status} — received ${inv.receivedAmount} ${inv.asset.code} of ${inv.amount}`;
+    `Status: ${inv.status} — received ${inv.receivedAmount} ${inv.asset.code} of ${inv.amount}${shortfallSuffix}`;
   renderVerifyLink(inv.verifyUrl);
   const freighterCard = document.getElementById('freighter-card');
   if (freighterCard) freighterCard.hidden = false;

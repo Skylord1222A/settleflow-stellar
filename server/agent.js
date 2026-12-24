@@ -76,7 +76,7 @@ function buildPaymentInstructions(invoice, source, quote) {
   const src = source.trim().toUpperCase();
   const invAsset = invoice.asset.code;
   const remaining = remainingStroops(invoice);
-  if (remaining <= 0n) {
+  if (remaining <= 0n || invoice.toleranceApplied) {
     throw Object.assign(
       new Error(`invoice is already settled (status ${invoice.status}) - nothing left to pay`),
       { statusCode: 409 }

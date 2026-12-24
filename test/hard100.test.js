@@ -745,6 +745,7 @@ test('report: buildReport emits valid timestamp, notes and invoice/payment shape
   assert.deepEqual(report.invoices[0], {
     memoCode: 'SF-ABC234', customer: 'Acme Corp', amount: '100.0', asset: 'USDC',
     receivingWallet: WALLET_A, dueDate: '2026-12-31', status: 'PAID', receivedAmount: '100.0',
+    feeTolerance: '0.0', shortfallAmount: '0.0', toleranceApplied: false, contractStatus: 'PAID',
     paymentCount: 1,
     payments: [{ txId: 'tx-1', from: 'GPAYER', amount: '100.0', ledgerCreatedAt: '2026-12-02T00:00:00Z' }],
   });

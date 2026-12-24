@@ -56,6 +56,14 @@ Rules and statuses:
   to txId dedup.
 - **Partial payments from different payers accumulate** toward the invoice total.
 - Invoice statuses: **`UNPAID`** / **`PARTIAL`** / **`PAID`** / **`OVERPAID`**.
+- **Optional fee tolerance (off by default):** an invoice may set an absolute
+  `feeTolerance` in its asset (strictly less than the amount). A positive
+  shortfall at or below it settles the invoice as `PAID` off-chain,
+  `toleranceApplied: true`; the API, dashboard, buyer page and report show
+  `shortfallAmount` clearly. The Soroban contract still derives status strictly
+  from the received amount (`contractStatus: PARTIAL`), and both statuses are
+  shown honestly. Zero payments never settle, and settled-with-tolerance
+  invoices cannot be paid again.
 - Payments that match nothing are kept as **`UNMATCHED`** for triage.
 - Amounts are exact decimal strings handled as BigInt stroops (7 decimals) —
   no floats in the money path.

@@ -49,7 +49,7 @@ function basePaymentTarget(invoice) {
   const total = toStroops(invoice.amount);
   const received = toStroops(String(invoice.receivedAmount ?? '0'));
   const remainingStroops = total - received;
-  if (remainingStroops <= 0n) {
+  if (remainingStroops <= 0n || invoice.toleranceApplied) {
     throw basePayError(409, 'ALREADY_SETTLED',
       `invoice is already settled (status ${invoice.status}) - nothing left to pay`);
   }

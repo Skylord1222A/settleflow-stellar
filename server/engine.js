@@ -33,12 +33,33 @@ function emptyReceived(invoice) {
 }
 
 // Compute the status of a single invoice from its matched payments.
-function computeStatus(invoiceAmount, receivedStroops) {
+// Optional fee tolerance can settle a small positive shortfall as PAID; it
+// never settles a zero-payment invoice and is off unless explicitly set.
+function computeStatus(invoiceAmount, receivedStroops, toleranceStroops = 0n) {
   const target = toStroops(invoiceAmount);
   if (receivedStroops === 0n) return 'UNPAID';
-  if (receivedStroops < target) return 'PARTIAL';
+  if (receivedStroops < target) {
+    const tolerance = typeof toleranceStroops === 'bigint' && toleranceStroops > 0n
+      && toleranceStroops < target
+      ? toleranceStroops
+      : 0n;
+    if (tolerance > 0n && target - receivedStroops <= tolerance) return 'PAID';
+    return 'PARTIAL';
+  }
   if (receivedStroops === target) return 'PAID';
   return 'OVERPAID';
+}
+
+function invoiceToleranceStroops(invoice) {
+  const raw = invoice && invoice.feeTolerance;
+  if (raw === undefined || raw === null || raw === '') return 0n;
+  try {
+    const parsed = toStroops(raw);
+    if (parsed <= 0n) return 0n;
+    return parsed < toStroops(invoice.amount) ? parsed : 0n;
+  } catch {
+    return 0n;
+  }
 }
 
 // Does this payment match this invoice? (memo + asset + wallet)
@@ -169,14 +190,23 @@ function reconcile(invoices, newPayments) {
 
   // Recompute totals + statuses deterministically from the payment lists.
   const resultInvoices = working.map((inv) => {
+    const targetStroops = toStroops(inv.amount);
     const receivedStroops = inv.payments.reduce(
       (sum, p) => sum + toStroops(p.amount),
       0n
     );
+    const toleranceStroops = invoiceToleranceStroops(inv);
+    const contractStatus = computeStatus(inv.amount, receivedStroops);
+    const status = computeStatus(inv.amount, receivedStroops, toleranceStroops);
+    const shortfallStroops = receivedStroops < targetStroops ? targetStroops - receivedStroops : 0n;
     return {
       ...inv,
+      feeTolerance: fromStroops(toleranceStroops),
+      shortfallAmount: fromStroops(shortfallStroops),
+      toleranceApplied: status === 'PAID' && contractStatus === 'PARTIAL',
+      contractStatus,
       receivedAmount: fromStroops(receivedStroops),
-      status: computeStatus(inv.amount, receivedStroops),
+      status,
     };
   });
 
@@ -206,6 +236,7 @@ function reconcileAll(invoices, allPayments) {
 module.exports = {
   STATUSES,
   computeStatus,
+  invoiceToleranceStroops,
   paymentMatchesInvoice,
   assetsEqual,
   normalizeAsset,

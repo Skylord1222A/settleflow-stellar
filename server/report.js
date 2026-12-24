@@ -21,6 +21,7 @@ function buildReport(invoices, unmatchedPayments = []) {
     notes: [
       'Stellar TESTNET data only. Not mainnet. No real funds.',
       'Rule-based deterministic matching (memo + asset + wallet). Not AI.',
+      'Fee tolerance is off-chain only; the Soroban contract derives status strictly from the received amount.',
     ],
   };
 }
@@ -36,6 +37,10 @@ function toReportInvoice(inv) {
     dueDate: inv.dueDate,
     status: inv.status,
     receivedAmount: inv.receivedAmount,
+    feeTolerance: inv.feeTolerance ?? '0.0',
+    shortfallAmount: inv.shortfallAmount ?? '0.0',
+    toleranceApplied: Boolean(inv.toleranceApplied),
+    contractStatus: inv.contractStatus || inv.status,
     paymentCount: payments.length,
     payments: payments.map((p) => ({
       txId: p.txId,
@@ -82,13 +87,22 @@ function esc(s) {
 }
 
 function buildHtml(report) {
+  const shortfallNote = (inv) => {
+    if (inv.toleranceApplied) {
+      return `<div class="meta">shortfall ${esc(inv.shortfallAmount)} ${esc(inv.asset)} within ${esc(inv.feeTolerance)} fee tolerance; on-chain contract status: ${esc(inv.contractStatus)}</div>`;
+    }
+    if (inv.status === 'PARTIAL' && inv.shortfallAmount && inv.shortfallAmount !== '0.0') {
+      return `<div class="meta">shortfall ${esc(inv.shortfallAmount)} ${esc(inv.asset)}</div>`;
+    }
+    return '';
+  };
   const rows = report.invoices.map((inv) => `
       <tr>
         <td class="mono">${esc(inv.memoCode)}</td>
         <td>${esc(inv.customer)}</td>
         <td class="num">${esc(inv.amount)} ${esc(inv.asset)}</td>
         <td class="num">${esc(inv.receivedAmount)}</td>
-        <td><span class="badge ${esc(inv.status.toLowerCase())}">${esc(inv.status)}</span></td>
+        <td><span class="badge ${esc(inv.status.toLowerCase())}">${esc(inv.status)}</span>${shortfallNote(inv)}</td>
         <td class="num">${esc(inv.paymentCount)}</td>
         <td>${esc(inv.dueDate)}</td>
       </tr>`).join('');

@@ -24,6 +24,17 @@ function payPageHref(inv) {
   return inv.privateToken ? `${base}?token=${encodeURIComponent(inv.privateToken)}` : base;
 }
 
+function shortfallNote(inv) {
+  const code = inv.asset ? inv.asset.code : '';
+  if (inv.toleranceApplied) {
+    return `<br><small>shortfall ${escapeHtml(inv.shortfallAmount)} ${escapeHtml(code)} within ${escapeHtml(inv.feeTolerance)} tolerance · contract status ${escapeHtml(inv.contractStatus || 'PARTIAL')}</small>`;
+  }
+  if (inv.status === 'PARTIAL' && inv.shortfallAmount && inv.shortfallAmount !== '0.0') {
+    return `<br><small>shortfall ${escapeHtml(inv.shortfallAmount)} ${escapeHtml(code)}</small>`;
+  }
+  return '';
+}
+
 async function refreshInvoices() {
   try {
     const { invoices } = await api('/api/invoices');
@@ -38,7 +49,7 @@ async function refreshInvoices() {
         <td>${escapeHtml(inv.customer)}</td>
         <td class="num">${inv.amount} ${inv.asset.code}</td>
         <td class="num">${inv.receivedAmount}</td>
-        <td>${badge(inv.status)}</td>
+        <td>${badge(inv.status)}${shortfallNote(inv)}</td>
         <td>${inv.dueDate}</td>
         <td><a href="${escapeHtml(payPageHref(inv))}" target="_blank" rel="noopener">/pay/${escapeHtml(inv.memoCode)} ↗</a></td>
         <td>${inv.verifyUrl

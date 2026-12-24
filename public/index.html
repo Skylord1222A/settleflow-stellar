@@ -24,6 +24,8 @@
     <form id="create-form">
       <label>Customer <input name="customer" required placeholder="Acme Corp"></label>
       <label>Amount <input name="amount" required placeholder="250.00" inputmode="decimal"></label>
+      <label>Fee tolerance (optional, off by default)
+        <input name="feeTolerance" placeholder="e.g. 0.01 max shortfall" inputmode="decimal"></label>
       <label>Asset
         <select name="asset">
           <option value="USDC">USDC (testnet)</option>

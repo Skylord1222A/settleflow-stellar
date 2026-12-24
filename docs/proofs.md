@@ -34,7 +34,7 @@ Detailed proof tables, live testnet runs, CCTP V2 hook/API details, Soroban cont
 | `test/phase6.test.js` — Phase 6: GitHub Actions workflow, route-module split, README cleanup and docs link checks | **4/4 passed, exit 0** | offline, no network | `test/phase6.test.js` |
 | `test/freighter.test.js` — Varial (formerly Freighter) pay-button flow (Prepare/Submit API + pay-page UI) | all passed, exit 0 | offline, mocked wallet/Horizon | `test/freighter.test.js` |
 | `test/attestation.test.js` — auto-attestation, watcher sync, retries, verify links | **23/23 passed, exit 0** | offline, mocked Soroban invoke | `test/attestation.test.js` |
-| **Full suite — total** (`npm test`: 512 baseline + 9 Phase 5 + 4 Phase 6) | **525/525 passed, 0 failed, exit 0** | offline, no network | `npm test` |
+| **Full suite — total** (`npm test`, offline) | **555/555 passed, 0 failed, exit 0** | offline, no network | `npm test` |
 
 **Honest USDC line:** the Circle testnet faucet is gated by Google reCAPTCHA
 (`RECAPTCHA_ERROR` — exact response in `proofs/circle-faucet-attempt.json`),

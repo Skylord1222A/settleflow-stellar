@@ -32,13 +32,32 @@ function createInvoice(store, input, { usdcIssuer, tenantId } = {}) {
   const customer = typeof input.customer === 'string' ? input.customer.trim() : '';
   if (!customer) errors.push('customer is required');
 
+  let amountStroops = null;
   if (input.amount === undefined || input.amount === null || input.amount === '') {
     errors.push('amount is required');
   } else {
     try {
-      if (toStroops(input.amount) <= 0n) errors.push('amount must be greater than 0');
+      amountStroops = toStroops(input.amount);
+      if (amountStroops <= 0n) {
+        amountStroops = null;
+        errors.push('amount must be greater than 0');
+      }
     } catch {
       errors.push('amount must be a positive decimal number (max 7 decimals), e.g. "12.50"');
+    }
+  }
+
+  let toleranceStroops = 0n;
+  if (input.feeTolerance !== undefined && input.feeTolerance !== null && input.feeTolerance !== '') {
+    try {
+      toleranceStroops = toStroops(input.feeTolerance);
+      if (toleranceStroops < 0n) {
+        errors.push('feeTolerance must be zero or positive');
+      } else if (amountStroops !== null && toleranceStroops >= amountStroops) {
+        errors.push('feeTolerance must be less than amount');
+      }
+    } catch {
+      errors.push('feeTolerance must be a non-negative decimal number (max 7 decimals), e.g. "0.01"');
     }
   }
 
@@ -66,7 +85,8 @@ function createInvoice(store, input, { usdcIssuer, tenantId } = {}) {
     throw err;
   }
 
-  const amountStr = fromStroops(toStroops(input.amount));
+  const amountStr = fromStroops(amountStroops);
+  const toleranceStr = fromStroops(toleranceStroops);
   const memoCode = generateMemoCode(store.listInvoices().map((i) => i.memoCode));
 
   const invoice = {
@@ -76,6 +96,7 @@ function createInvoice(store, input, { usdcIssuer, tenantId } = {}) {
     customerSalt: generateCustomerSalt(),
     amount: amountStr,
     asset,
+    feeTolerance: toleranceStr,
     dueDate,
     receivingWallet,
     // Private payment link token: the merchant shares /pay/SF-XXXXXX?token=...
@@ -84,6 +105,9 @@ function createInvoice(store, input, { usdcIssuer, tenantId } = {}) {
     createdAt: new Date().toISOString(),
     payments: [],
     receivedAmount: fromStroops(0n),
+    shortfallAmount: amountStr,
+    toleranceApplied: false,
+    contractStatus: 'UNPAID',
     status: 'UNPAID',
   };
   if (tenantId !== undefined && tenantId !== null && tenantId !== '') {

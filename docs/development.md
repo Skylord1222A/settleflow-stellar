@@ -32,15 +32,19 @@ target (`cargo`). The built wasm is committed at
 
 ### API
 
-- `POST /api/invoices` — `{customer, amount, asset: "USDC"|"XLM", dueDate, receivingWallet}`;
-  response includes `invoice.attestation` + `invoice.verifyUrl`
+- `POST /api/invoices` — `{customer, amount, asset: "USDC"|"XLM", dueDate, receivingWallet, feeTolerance?}`;
+  `feeTolerance` is an optional non-negative absolute amount (7 decimals max,
+  strictly less than `amount`) and is off (`0.0`) by default; response includes
+  `invoice.attestation` + `invoice.verifyUrl`
 - `GET /api/invoices`, `GET /api/invoices/:memo` — include `attestation`
-  summary and `verifyUrl` (`null` until the invoice or a payment is confirmed
+  summary, `verifyUrl` (`null` until the invoice or a payment is confirmed
   on-chain; then the confirmation tx URL, or contract URL if already on-chain
-  without a stored tx hash)
+  without a stored tx hash), and tolerance fields (`feeTolerance`,
+  `shortfallAmount`, `toleranceApplied`, strict `contractStatus`)
 - `GET /api/pay/:memo[?token=…]` — buyer view: **memo + status only** without
-  the private token (no `verifyUrl`/`attestation`); full (still limited) view
-  with it includes `verifyUrl` (also `null` until confirmed on-chain)
+  the private token (no `verifyUrl`/`attestation`/shortfall fields); full (still
+  limited) view with it includes `verifyUrl` (also `null` until confirmed
+  on-chain) and the tolerance/shortfall fields
 - `GET /api/agent/:memo?token=…[&source=XLM|USDC]` — **agent invoice link**:
   JSON invoice + exact payment instructions + a **signed payment intent**
   (HMAC-SHA256); 403 without a valid private token
@@ -65,8 +69,8 @@ target (`cargo`). The built wasm is committed at
 
 | Route | What it is |
 |---|---|
-| `/` | Merchant dashboard: create invoices, watch wallets, scan, unmatched view, per-invoice "Verify on Stellar" link once confirmed on-chain |
-| `/pay/SF-XXXXXX[?token=…]` | Buyer payment page: **private link** (memo/status only until the token); with token: choose XLM or USDC, live path quote, memo to include, "Verify on Stellar" link once confirmed on-chain, Varial (formerly Freighter) pay, and **Pay from Base Sepolia** (EVM browser wallet, fee-aware CCTP V2 plan, step progress, resumable after interruption) |
+| `/` | Merchant dashboard: create invoices (optional off-by-default fee tolerance), watch wallets, scan, unmatched view, per-invoice shortfall and "Verify on Stellar" link once confirmed on-chain |
+| `/pay/SF-XXXXXX[?token=…]` | Buyer payment page: **private link** (memo/status only until the token); with token: choose XLM or USDC, live path quote, memo to include, shortfall + honest contract status when tolerance applies, "Verify on Stellar" link once confirmed on-chain, Varial (formerly Freighter) pay, and **Pay from Base Sepolia** (EVM browser wallet, fee-aware CCTP V2 plan, step progress, resumable after interruption) |
 | `/vendor/varial-sdk-7.0.0.min.js` | Self-hosted `@stellar/varial-sdk` 7.0.0 browser build (no unpkg/CDN); license notices at `/vendor/varial-sdk-7.0.0.NOTICE.md` |
 | `/pricing` | Pricing hypothesis, clearly labelled unvalidated |
 | `/report.html` | Printable settlement report |
@@ -90,7 +94,7 @@ target (`cargo`). The built wasm is committed at
 ### Tests
 
 ```bash
-npm test                                                                  # full suite: 525/525, offline
+npm test                                                                  # full suite: 555/555, offline
 node --test test/matching.test.js test/hard.test.js test/hard100.test.js \
   test/step2.test.js test/step3.test.js test/step4.test.js                # existing suite: 141/141
 node --test test/hard200.test.js                                          # 200 new hard tests: 200/200
@@ -105,7 +109,8 @@ node --test test/merchant-pg.test.js                                      # 9 Ph
 node --test test/phase6.test.js                                           # 4 Phase 6 CI + route-module + README/docs tests: 4/4
 node --test test/freighter.test.js                                        # Freighter/Varial pay-button tests
 node --test test/attestation.test.js                                      # 23 auto-attestation tests: 23/23
-node --test test/base-pay.test.js                                         # 28 Base Sepolia browser-wallet tests: 28/28
+node --test test/base-pay.test.js                                         # 29 Base Sepolia browser-wallet tests: 29/29
+node --test test/fee-tolerance.test.js                                    # 15 optional per-invoice fee tolerance tests: 15/15
 node --test test/hard.test.js test/hard100.test.js test/hard200.test.js   # hard suite: 309 tests
 cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 8 Soroban contract tests: 8/8
 ```
@@ -125,12 +130,13 @@ cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 8 So
 | Merchant auth / tenant isolation / persistence (`test/auth-persistence.test.js`) | 26 | 26 | 0 | 0 |
 | Phase 5 tokens + Postgres snapshot persistence (`test/merchant-pg.test.js`) | 9 | 9 | 0 | 0 |
 | Phase 6 CI + route modules + README/docs (`test/phase6.test.js`) | 4 | 4 | 0 | 0 |
-| Freighter/Varial pay-button tests (`test/freighter.test.js`) | 21 | 21 | 0 | 0 |
+| Freighter/Varial pay-button tests (`test/freighter.test.js`) | 22 | 22 | 0 | 0 |
 | Auto-attestation tests (`test/attestation.test.js`) | 23 | 23 | 0 | 0 |
 | Base Sepolia browser-wallet tests (`test/base-pay.test.js`) | 29 | 29 | 0 | 0 |
+| Fee tolerance tests (`test/fee-tolerance.test.js`) | 15 | 15 | 0 | 0 |
 | Soroban contract tests (`cargo test`) | 11 | 11 | 0 | 0 |
 | Earlier full-suite baseline (before Phase 2/3/4/5 additions) | 442 | 442 | 0 | 0 — **442/442 passed** |
-| Full suite (`npm test`) | 540 | 540 | 0 | 0 |
+| Full suite (`npm test`) | 555 | 555 | 0 | 0 |
 | Hard suite (309 tests) × **50 consecutive runs** (historical baseline, not rerun after auth edits) | 309 × 50 | 309 every run | 0 | 0 (all 50, earlier commit) |
 
 Coverage includes:
@@ -144,6 +150,14 @@ Coverage includes:
   snapshot, tenant isolation preserved), invalid snapshot rejection, and HTTP
   mutations waiting for snapshot commit or returning `503 persistence
   unavailable` without leaking database details.
+- **15 fee tolerance tests (`test/fee-tolerance.test.js`):** off-by-default
+  partials, tolerance boundary/stroop rejection, accumulating partial payments,
+  exact/overpaid unchanged, zero-payment and forged-tolerance guards, XLM
+  invoices, creation validation (negative, invalid, too many decimals, not
+  less than amount), strict on-chain `Partial` canonical report hash,
+  settled-with-tolerance payment rejection, report JSON/HTML shortfall +
+  contract status, buyer view privacy, dashboard rendering, and HTTP POST/buyer
+  round-trip.
 - **29 Base Sepolia browser-wallet tests (`test/base-pay.test.js`):** minimal
   fee gross-up across targets and fee rates, 6-decimal formatting, invoice
   remainder/settled/XLM/precision rejection, decoded `approve` +
@@ -269,7 +283,7 @@ seed/demo-store.json             public proof state loaded on hosted boot (DEMO_
 docs/             proofs.md, product.md, development.md, operations.md + screenshots/
 .github/workflows/ci.yml  GitHub Actions: npm test + cargo test (no secrets)
 render.yaml                      Render Blueprint (free plan, no card)
-test/             node:test suite (offline; 525 tests: 32 original + 9 + 100 + 200 new hard
+test/             node:test suite (offline; 555 tests: 32 original + 9 + 100 + 200 new hard
                   + 16 any-asset + 16 agent auto-pay/private link + 17 CCTP cross-chain
                   + 17 endpoint audit/regression + 4 Volume 2 planner/simulation
                   + 6 operation-identity dedup + 25 merchant auth/tenant/persistence

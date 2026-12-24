@@ -736,6 +736,24 @@ function makeFreighterMock(overrides = {}) {
   return { api, calls };
 }
 
+test('pay page: tolerance-paid invoice shows the shortfall and strict contract status honestly', async () => {
+  const inv = payInvoiceFixture({
+    status: 'PAID', receivedAmount: '9.99', feeTolerance: '0.01',
+    shortfallAmount: '0.01', toleranceApplied: true, contractStatus: 'PARTIAL',
+  });
+  const run = runPayPage({
+    freighterApi: null,
+    fetchHandler: async () => jsonResponse(inv),
+  });
+  await flush();
+  const text = run.elements.get('status-line').textContent;
+  assert.match(text, /^Status: PAID — received 9\.99 USDC of 10\.0/);
+  assert.match(text, /shortfall 0\.01 USDC within 0\.01 fee tolerance/);
+  assert.match(text, /on-chain contract status: PARTIAL/);
+  assert.equal(run.elements.get('freighter-pay-btn').textContent, 'Paid');
+  assert.equal(run.elements.get('freighter-pay-btn').disabled, true);
+});
+
 test('pay page: Pay with Varial signs the prepared tx and updates the page to PAID without reload', async () => {
   const freighterMock = makeFreighterMock();
   const prepareBodies = [];

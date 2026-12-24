@@ -169,7 +169,7 @@ async function preparePayment({ invoice, source, publicKey, horizonUrl }) {
     throw payError(400, 'INVALID_WALLET', 'publicKey must be a valid Stellar public key (G...)');
   }
   const remaining = remainingStroops(invoice);
-  if (remaining <= 0n) {
+  if (remaining <= 0n || invoice.toleranceApplied) {
     throw payError(409, 'ALREADY_SETTLED',
       `invoice is already settled (status ${invoice.status}) - nothing left to pay`);
   }
@@ -255,7 +255,7 @@ function parseSignedTx(xdr) {
 
 function validateSignedTx(xdr, invoice) {
   const remaining = remainingStroops(invoice);
-  if (remaining <= 0n) {
+  if (remaining <= 0n || invoice.toleranceApplied) {
     throw payError(409, 'ALREADY_SETTLED',
       `invoice is already settled (status ${invoice.status}) - nothing left to pay`);
   }

@@ -10,8 +10,9 @@ spreadsheet work.
 SettleFlow is a deterministic watcher and reconciliation service: it matches
 **memo + asset + wallet** on Stellar testnet, tracks `UNPAID` / `PARTIAL` /
 `PAID` / `OVERPAID`, triages `UNMATCHED` payments, exports JSON / CSV / printable
-HTML settlement reports (CSV includes every matched payment tx hash), and can
-attest records to a Soroban contract. Exact rules, no custody, no AI.
+HTML settlement reports (CSV includes every matched payment tx hash), supports
+optional per-invoice fee tolerance (off by default), and can attest records to
+a Soroban contract. Exact rules, no custody, no AI.
 
 ## 60-second judge demo
 
@@ -73,6 +74,11 @@ Full API, layout and test detail: [docs/development.md](docs/development.md).
   is not revenue.
 - **Deterministic, not AI.** Matching is exact memo + asset + wallet rules; no
   model, no training data, no machine learning.
+- **Fee tolerance is opt-in and off-chain only.** It is off by default; when a
+  merchant sets a per-invoice absolute tolerance, a positive shortfall within
+  it settles the invoice as `PAID` off-chain while the shortfall and the strict
+  on-chain contract status (`PARTIAL`) are shown clearly in the API/UI/report.
+  The Soroban contract still derives status strictly from received amount.
 - **USDC is a testnet test token.** The Circle faucet was reCAPTCHA-blocked
   (`proofs/circle-faucet-attempt.json`), so proof USDC was acquired by testnet
   SDEX self-swap. All live proofs are testnet only.

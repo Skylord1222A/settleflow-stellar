@@ -13,13 +13,23 @@ function createViews({ attestation, config }) {
       receivingWallet: invoice.receivingWallet,
       status: invoice.status,
       receivedAmount: invoice.receivedAmount,
+      feeTolerance: invoice.feeTolerance ?? '0.0',
+      shortfallAmount: invoice.shortfallAmount ?? '0.0',
+      toleranceApplied: Boolean(invoice.toleranceApplied),
+      contractStatus: invoice.contractStatus || invoice.status,
       usdcIssuer: invoice.asset.issuer || config.USDC_ISSUER,
       verifyUrl,
     };
   }
 
   function invoiceView(invoice) {
-    return { ...invoice, ...attestation.viewFor(invoice) };
+    return {
+      ...invoice,
+      feeTolerance: invoice.feeTolerance ?? '0.0',
+      contractStatus: invoice.contractStatus || invoice.status,
+      toleranceApplied: Boolean(invoice.toleranceApplied),
+      ...attestation.viewFor(invoice),
+    };
   }
 
   return { buyerPayView, invoiceView };
