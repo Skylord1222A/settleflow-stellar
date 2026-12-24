@@ -2,12 +2,14 @@
 // Buyer payment routes: private pay view, Varial (formerly Freighter)
 // prepare/submit, and Base Sepolia CCTP V2 prepare/process.
 
-const { scanWallets, ensureWalletBaseline } = require('../horizon');
+const { scanWallets, ensureWalletBaseline, checkUsdcTrustline } = require('../horizon');
 const { preparePayment, submitSignedPayment } = require('../freighter');
 const { tokensMatch } = require('../intent');
 const { normalizeBurnTxHash } = require('../crosschain');
 const { prepareBasePayment, processBasePayment } = require('../base-pay');
-const { decodeSegment, isPlainObject, readBody } = require('./shared');
+const {
+  decodeSegment, isPlainObject, readBody, RELAYER_NOT_CONFIGURED_MESSAGE,
+} = require('./shared');
 
 async function handle(req, res, url, parts, ctx) {
   const { store, config, attestation, views, sendJson, processCrosschainBurnOnce } = ctx;
@@ -32,6 +34,46 @@ async function handle(req, res, url, parts, ctx) {
       return true;
     }
     await sendJson(res, 200, views.buyerPayView(invoice));
+    return true;
+  }
+
+  // Read-only USDC trustline preflight for a USDC invoice's receiving wallet.
+  // Private-token gated because it exposes the receiving wallet/issuer status.
+  if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'pay'
+    && parts[2] && parts[3] === 'trustline' && parts.length === 4) {
+    const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));
+    if (!invoice) {
+      await sendJson(res, 404, { error: 'invoice not found' });
+      return true;
+    }
+    if (!invoice.privateToken) {
+      await sendJson(res, 403, { error: 'invoice has no private token (legacy or seeded invoice) - create a new invoice to get one' });
+      return true;
+    }
+    const token = url.searchParams.get('token') || '';
+    if (!tokensMatch(token, invoice.privateToken)) {
+      await sendJson(res, 403, { error: 'invalid or missing private token' });
+      return true;
+    }
+    if (!invoice.asset || invoice.asset.code !== 'USDC') {
+      await sendJson(res, 400, {
+        error: 'USDC trustline checks are only for USDC invoices',
+        code: 'UNSUPPORTED_ASSET',
+      });
+      return true;
+    }
+    const trustline = await checkUsdcTrustline({
+      horizonUrl: config.HORIZON_URL,
+      wallet: invoice.receivingWallet,
+      issuer: invoice.asset.issuer || config.USDC_ISSUER,
+    });
+    if (trustline.error) {
+      await sendJson(res, 502, {
+        error: trustline.message, code: 'HORIZON_ERROR', trustline,
+      });
+      return true;
+    }
+    await sendJson(res, 200, { trustline });
     return true;
   }
 
@@ -133,26 +175,72 @@ async function handle(req, res, url, parts, ctx) {
     }
 
     if (parts[4] === 'prepare') {
+      let trustline = null;
+      if (invoice.asset && invoice.asset.code === 'USDC') {
+        trustline = await checkUsdcTrustline({
+          horizonUrl: config.HORIZON_URL,
+          wallet: invoice.receivingWallet,
+          issuer: invoice.asset.issuer || config.USDC_ISSUER,
+        });
+        if (trustline.error) {
+          await sendJson(res, 502, {
+            error: trustline.message, code: 'HORIZON_ERROR', trustline,
+          });
+          return true;
+        }
+        if (!trustline.hasTrustline) {
+          await sendJson(res, 400, {
+            error: trustline.message, code: 'NO_TRUSTLINE', trustline,
+          });
+          return true;
+        }
+      }
       try {
         const plan = await prepareBasePayment({
           invoice,
           irisUrl: config.CROSSCHAIN_IRIS_URL,
           forwarderContractId: config.CCTP_FORWARDER_CONTRACT_ID,
         });
-        await sendJson(res, 200, plan);
+        await sendJson(res, 200, trustline ? { ...plan, trustline } : plan);
       } catch (err) {
         await sendJson(res, err.statusCode || 500, { error: err.message, code: err.code });
       }
       return true;
     }
 
-    if (!normalizeBurnTxHash(body.burnTxHash)) {
+    const burnTxHash = normalizeBurnTxHash(body.burnTxHash);
+    if (!burnTxHash) {
       await sendJson(res, 400, { error: 'burnTxHash must be a 32-byte 0x-prefixed transaction hash' });
       return true;
     }
     if (!config.CROSSCHAIN_RELAYER_SECRET) {
-      await sendJson(res, 503, { error: 'cross-chain relayer not configured (CROSSCHAIN_RELAYER_SECRET)' });
+      await sendJson(res, 503, {
+        error: RELAYER_NOT_CONFIGURED_MESSAGE,
+        code: 'RELAYER_NOT_CONFIGURED',
+      });
       return true;
+    }
+    if (invoice.asset && invoice.asset.code === 'USDC') {
+      const trustline = await checkUsdcTrustline({
+        horizonUrl: config.HORIZON_URL,
+        wallet: invoice.receivingWallet,
+        issuer: invoice.asset.issuer || config.USDC_ISSUER,
+      });
+      if (trustline.error) {
+        await sendJson(res, 502, {
+          error: trustline.message, code: 'HORIZON_ERROR', trustline,
+        });
+        return true;
+      }
+      if (!trustline.hasTrustline) {
+        await sendJson(res, 400, {
+          error: `${trustline.message} Your Base burn ${burnTxHash.slice(0, 12)}… is saved — do not pay again. `
+            + 'Add the exact USDC trustline to the receiving wallet, then click "Resume interrupted payment".',
+          code: 'NO_TRUSTLINE',
+          trustline,
+        });
+        return true;
+      }
     }
     try {
       const result = await processCrosschainBurnOnce(`invoice:${invoice.memoCode}`, store, {

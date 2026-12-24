@@ -73,6 +73,31 @@ function manualVerifyUrl(inv) {
   return confirmed ? confirmed.attestation.verifyUrl : null;
 }
 
+async function fetchTrustlineWarnings(invoices) {
+  const wallets = [...new Set(invoices
+    .filter((inv) => inv && inv.asset && inv.asset.code === 'USDC' && inv.receivingWallet)
+    .map((inv) => inv.receivingWallet))];
+  const warnings = new Map();
+  await Promise.all(wallets.map(async (wallet) => {
+    try {
+      const res = await fetch(`/api/trustline?wallet=${encodeURIComponent(wallet)}`);
+      const body = await res.json().catch(() => ({}));
+      const status = body && body.trustline;
+      if (status && (status.hasTrustline === false || status.error)) warnings.set(wallet, status);
+    } catch { /* trustline warning is best-effort and must not break the dashboard */ }
+  }));
+  return warnings;
+}
+
+function trustlineNote(inv, status) {
+  if (!status || !inv.asset || inv.asset.code !== 'USDC') return '';
+  if (status.error) {
+    return '<br><small class="trustline-warning">⚠ Could not verify USDC trustline on receiving wallet</small>';
+  }
+  return '<br><small class="trustline-warning">⚠ USDC trustline missing on receiving wallet — add asset code USDC, issuer '
+    + `${escapeHtml(status.issuer || '')} before paying from Base</small>`;
+}
+
 async function refreshInvoices() {
   try {
     const { invoices } = await api('/api/invoices');
@@ -81,6 +106,7 @@ async function refreshInvoices() {
       tbody.innerHTML = '<tr><td colspan="8"><em>No invoices yet. Create one above.</em></td></tr>';
       return;
     }
+    const trustlineWarnings = await fetchTrustlineWarnings(invoices);
     tbody.innerHTML = invoices.map((inv) => {
       const manualUrl = manualVerifyUrl(inv);
       const verifyUrl = inv.verifyUrl
@@ -92,7 +118,7 @@ async function refreshInvoices() {
         <td>${escapeHtml(inv.customer)}</td>
         <td class="num">${inv.amount} ${inv.asset.code}</td>
         <td class="num">${inv.receivedAmount}</td>
-        <td>${badge(inv.status)}${shortfallNote(inv)}${manualNote(inv)}</td>
+        <td>${badge(inv.status)}${shortfallNote(inv)}${manualNote(inv)}${trustlineNote(inv, trustlineWarnings.get(inv.receivingWallet))}</td>
         <td>${inv.dueDate}</td>
         <td><a href="${escapeHtml(payPageHref(inv))}" target="_blank" rel="noopener">/pay/${escapeHtml(inv.memoCode)} ↗</a></td>
         <td>${verifyUrl

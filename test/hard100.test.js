@@ -1477,7 +1477,8 @@ test('render: blueprint service settings, Node 24.11.0 env and contract match de
   assert.ok(yaml.includes(`key: USDC_ISSUER\n        value: ${USDC_ISSUER}`));
   assert.ok(yaml.includes(`value: ${deploy.contractId}`));
   assert.ok(!SECRET_RE.test(yaml));
-  assert.ok(!/_SECRET/.test(yaml));
+  assert.match(yaml, /key:\s*CROSSCHAIN_RELAYER_SECRET\s*\n\s*sync:\s*false/);
+  assert.ok(!/key:\s*\w*_SECRET\s*\n\s*value:/.test(yaml), 'secret env values must never be committed in render.yaml');
 });
 
 test('.env.example: testnet-only defaults, public issuer, commented secret placeholders and no secrets', () => {

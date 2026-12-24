@@ -33,7 +33,8 @@
       <p><strong>Include this exact memo text</strong> when sending your payment:</p>
       <p class="memo-box mono" id="memo-box"></p>
       <p>Payments without the exact memo, exact asset, and exact receiving wallet
-         will not be auto-matched to this invoice.</p>
+         will not be auto-matched to this invoice. Missing or wrong memo payments
+         go to <strong>Unmatched</strong> and need merchant resolution.</p>
     </div>
     <h3 style="margin-top:1.2rem;" id="source-heading">Pay with</h3>
     <label class="inline" for="source-select">
@@ -69,12 +70,41 @@
       <button type="button" id="freighter-pay-btn">Pay with Varial (formerly Freighter)</button>
       <p class="msg" id="freighter-status" role="status" hidden></p>
     </div>
+    <div class="callout" id="manual-pay-card" hidden>
+      <h3>Pay manually from your phone wallet</h3>
+      <p>A laptop <strong>Varial (formerly Freighter)</strong> browser extension can sign
+         and add the exact memo automatically. On a phone, Varial is a wallet app,
+         not a browser extension, so this page cannot sign for you.</p>
+      <p>Open your Stellar wallet app and send the exact amount and asset below to
+         the receiving wallet. If the app has a memo field, enter the exact memo code
+         below. If it shows <span class="mono">Memo: None</span> and has no clear way
+         to edit it, do not send without the memo: use a wallet that accepts a text
+         memo, or open this page inside <strong>MetaMask&rsquo;s mobile browser</strong>
+         and use <strong>Pay from Base Sepolia</strong> below.</p>
+      <dl class="pay-details">
+        <dt>Send to (receiving wallet) <button type="button" class="copy-btn" id="copy-wallet-btn">Copy</button></dt>
+        <dd id="manual-wallet" class="mono"></dd>
+        <dt>Exact amount <button type="button" class="copy-btn" id="copy-amount-btn">Copy</button></dt>
+        <dd id="manual-amount" class="num mono"></dd>
+        <dt>Asset <button type="button" class="copy-btn" id="copy-asset-btn">Copy</button></dt>
+        <dd id="manual-asset"></dd>
+        <dt>USDC issuer (testnet) <button type="button" class="copy-btn" id="copy-issuer-btn">Copy</button></dt>
+        <dd id="manual-issuer" class="mono"></dd>
+        <dt>Memo code (exact) <button type="button" class="copy-btn" id="copy-memo-btn">Copy</button></dt>
+        <dd id="manual-memo" class="mono"></dd>
+      </dl>
+      <p><strong>Missing or wrong memo payments go to Unmatched</strong> and are not
+         auto-matched; the merchant has to resolve them manually.</p>
+      <p class="msg" id="manual-copy-status" role="status" hidden></p>
+    </div>
     <div class="callout" id="base-card" hidden>
       <h3>Pay from Base Sepolia (USDC)</h3>
       <p>Use an EVM browser wallet (e.g. MetaMask) on <strong>Base Sepolia</strong>.
-         Circle CCTP V2 burns USDC on Base Sepolia and mints it on Stellar testnet
-         for this invoice. The fast-transfer fee is added on top so the invoice
-         receives its full remaining amount and ends <strong>PAID</strong>.</p>
+         On a phone, open this page inside MetaMask&rsquo;s mobile browser to pay
+         from Base Sepolia. Circle CCTP V2 burns USDC on Base Sepolia and mints it
+         on Stellar testnet for this invoice. The fast-transfer fee is added on top
+         so the invoice receives its full remaining amount and ends <strong>PAID</strong>.</p>
+      <p class="msg" id="trustline-status" role="status" hidden></p>
       <button type="button" id="base-pay-btn">Pay from Base Sepolia</button>
       <button type="button" id="base-resume-btn" hidden>Resume interrupted payment</button>
       <ol class="base-steps" id="base-steps" hidden>
@@ -114,6 +144,126 @@ let chooserWired = false;
 let statusPollTimer = null;
 let payBusy = false;
 let baseBusy = false;
+let trustlineCache = { key: '', status: null, pending: null };
+
+function setTextIfPresent(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = value;
+}
+
+function isMobileBrowser() {
+  const nav = typeof navigator !== 'undefined' ? navigator : null;
+  const ua = nav && typeof nav.userAgent === 'string' ? nav.userAgent : '';
+  if (/Android|iPhone|iPad|iPod|Mobile|Windows Phone|Opera Mini|IEMobile/i.test(ua)) return true;
+  if (/Macintosh/i.test(ua) && nav && Number(nav.maxTouchPoints || 0) > 1) return true;
+  return false;
+}
+
+function updateWalletGuidance() {
+  const mobile = isMobileBrowser();
+  const hasVarialApi = typeof window !== 'undefined' && Boolean(window.freighterApi);
+  const manualCard = document.getElementById('manual-pay-card');
+  if (manualCard) manualCard.hidden = Boolean(!currentInvoice || currentInvoice.private || (!mobile && hasVarialApi));
+  const freighterCard = document.getElementById('freighter-card');
+  if (freighterCard) {
+    if (!currentInvoice || currentInvoice.private || mobile) freighterCard.hidden = true;
+    else freighterCard.hidden = false;
+  }
+}
+
+function renderManualFields(inv) {
+  setTextIfPresent('manual-wallet', inv.receivingWallet);
+  setTextIfPresent('manual-amount', inv.amount);
+  setTextIfPresent('manual-asset', inv.asset.code);
+  setTextIfPresent('manual-issuer', inv.asset.code === 'XLM' ? 'n/a (native asset)' : (inv.usdcIssuer || inv.asset.issuer || ''));
+  setTextIfPresent('manual-memo', inv.memoCode);
+}
+
+async function copyManualField(targetId) {
+  if (!currentInvoice) return;
+  let value = '';
+  if (targetId === 'manual-asset') value = currentInvoice.asset.code;
+  else if (targetId === 'manual-issuer') {
+    value = currentInvoice.asset.code === 'XLM'
+      ? 'n/a'
+      : (currentInvoice.usdcIssuer || currentInvoice.asset.issuer || '');
+  } else {
+    const el = document.getElementById(targetId);
+    value = el ? el.textContent : '';
+  }
+  let copied = false;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard
+      && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(value);
+      copied = true;
+    }
+  } catch { copied = false; }
+  const status = document.getElementById('manual-copy-status');
+  if (status) {
+    status.textContent = copied
+      ? `Copied ${targetId === 'manual-memo' ? 'memo code' : targetId.replace('manual-', '').replace('-', ' ')}.`
+      : 'Copy failed — select and copy the value manually.';
+    status.hidden = false;
+    status.className = copied ? 'msg ok' : 'msg err';
+  }
+}
+
+function applyTrustlineStatus(status) {
+  const el = document.getElementById('trustline-status');
+  if (!el || !status || (!status.error && typeof status.hasTrustline !== 'boolean')) return;
+  if (status.error) {
+    el.textContent = status.message || 'Could not check the receiving wallet USDC trustline.';
+    el.className = 'msg err';
+  } else if (!status.hasTrustline) {
+    el.textContent = `USDC trustline warning: ${status.message || 'receiving wallet is missing the exact USDC trustline.'} `
+      + 'Base burn/mint is blocked until this trustline is added.';
+    el.className = 'msg err';
+  } else {
+    el.textContent = `USDC trustline on receiving wallet: OK (issuer ${status.issuer}).`;
+    el.className = 'msg ok';
+  }
+  el.hidden = false;
+}
+
+function ensureTrustlineStatus(inv) {
+  const el = document.getElementById('trustline-status');
+  if (!el || !inv || inv.asset.code !== 'USDC') return;
+  const key = `${inv.receivingWallet}|${inv.usdcIssuer || inv.asset.issuer || ''}`;
+  if (trustlineCache.key === key && trustlineCache.status) {
+    applyTrustlineStatus(trustlineCache.status);
+    return;
+  }
+  if (trustlineCache.key === key && trustlineCache.pending) return;
+  trustlineCache = { key, status: null, pending: true };
+  (async () => {
+    try {
+      const res = await fetch(
+        `/api/pay/${encodeURIComponent(memoCode)}/trustline?token=${encodeURIComponent(currentToken)}`
+      );
+      const body = await res.json().catch(() => ({}));
+      const status = body && body.trustline ? body.trustline : null;
+      if (status) {
+        trustlineCache.status = status;
+        applyTrustlineStatus(status);
+      } else if (!res.ok) {
+        const fallback = { error: true, hasTrustline: false, message: body.error || `Trustline check failed (HTTP ${res.status}).` };
+        trustlineCache.status = fallback;
+        applyTrustlineStatus(fallback);
+      }
+    } catch (err) {
+      const fallback = {
+        error: true,
+        hasTrustline: false,
+        message: `Could not check receiving wallet USDC trustline: ${err && err.message ? err.message : err}`,
+      };
+      trustlineCache.status = fallback;
+      applyTrustlineStatus(fallback);
+    } finally {
+      trustlineCache.pending = false;
+    }
+  })();
+}
 
 async function fetchInvoice(token) {
   const res = await fetch(`/api/pay/${encodeURIComponent(memoCode)}${token ? `?token=${encodeURIComponent(token)}` : ''}`);
@@ -146,6 +296,10 @@ function renderInvoice(inv) {
     document.getElementById('source-select').hidden = true;
     const freighterCard = document.getElementById('freighter-card');
     if (freighterCard) freighterCard.hidden = true;
+    const manualCard = document.getElementById('manual-pay-card');
+    if (manualCard) manualCard.hidden = true;
+    const trustlineEl = document.getElementById('trustline-status');
+    if (trustlineEl) trustlineEl.hidden = true;
     const baseCard = document.getElementById('base-card');
     if (baseCard) baseCard.hidden = true;
     const baseResume = document.getElementById('base-resume-btn');
@@ -176,12 +330,18 @@ function renderInvoice(inv) {
   document.getElementById('status-line').textContent =
     `Status: ${inv.status} — received ${inv.receivedAmount} ${inv.asset.code} of ${inv.amount}${shortfallSuffix}`;
   renderVerifyLink(inv.verifyUrl);
-  const freighterCard = document.getElementById('freighter-card');
-  if (freighterCard) freighterCard.hidden = false;
+  renderManualFields(inv);
+  updateWalletGuidance();
   const freighterMemo = document.getElementById('freighter-memo');
   if (freighterMemo) freighterMemo.textContent = inv.memoCode;
   const baseCard = document.getElementById('base-card');
   if (baseCard) baseCard.hidden = inv.asset.code !== 'USDC';
+  if (inv.asset.code === 'USDC') {
+    ensureTrustlineStatus(inv);
+  } else {
+    const trustlineEl = document.getElementById('trustline-status');
+    if (trustlineEl) trustlineEl.hidden = true;
+  }
   updatePayButton();
   updateBaseButtons();
   renderBasePending();
@@ -327,6 +487,16 @@ async function refreshInvoice() {
 
 async function handleFreighterPay() {
   if (!currentInvoice || payBusy) return;
+  if (isMobileBrowser()) {
+    setPayMessage(
+      'On a phone, Varial is a wallet app, not a browser extension. Use the manual payment '
+      + 'details above (exact wallet, amount, asset and memo), or open this page inside '
+      + 'MetaMask\'s mobile browser and pay from Base Sepolia. Missing or wrong memo payments '
+      + 'go to Unmatched for merchant resolution.',
+      'err'
+    );
+    return;
+  }
   payBusy = true;
   updatePayButton();
   setPayMessage('Connecting to Varial…', 'info');
@@ -661,6 +831,7 @@ async function finishBasePayment(burnTxHash) {
   }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (body.trustline) applyTrustlineStatus(body.trustline);
     throw new Error(body.error || `Could not process Base payment (HTTP ${res.status})`);
   }
   if (body.invoice) renderInvoice(body.invoice);
@@ -724,7 +895,10 @@ async function handleBasePay() {
       }
     );
     const plan = await prepRes.json().catch(() => ({}));
-    if (!prepRes.ok) throw new Error(plan.error || `Could not prepare Base payment (HTTP ${prepRes.status})`);
+    if (!prepRes.ok) {
+      if (plan.trustline) applyTrustlineStatus(plan.trustline);
+      throw new Error(plan.error || `Could not prepare Base payment (HTTP ${prepRes.status})`);
+    }
     if (!plan.calls || !plan.calls.approve || !plan.calls.burn || !plan.burnAmountCanonical || !plan.targetCanonical) {
       throw new Error('Server returned an incomplete Base payment plan.');
     }
@@ -862,6 +1036,16 @@ const basePayBtn = document.getElementById('base-pay-btn');
 if (basePayBtn) basePayBtn.addEventListener('click', handleBasePay);
 const baseResumeBtn = document.getElementById('base-resume-btn');
 if (baseResumeBtn) baseResumeBtn.addEventListener('click', handleBaseResume);
+for (const [btnId, targetId] of [
+  ['copy-wallet-btn', 'manual-wallet'],
+  ['copy-amount-btn', 'manual-amount'],
+  ['copy-asset-btn', 'manual-asset'],
+  ['copy-issuer-btn', 'manual-issuer'],
+  ['copy-memo-btn', 'manual-memo'],
+]) {
+  const btn = document.getElementById(btnId);
+  if (btn) btn.addEventListener('click', () => copyManualField(targetId));
+}
 
 load();
 </script>

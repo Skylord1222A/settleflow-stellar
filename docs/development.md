@@ -51,18 +51,28 @@ target (`cargo`). The built wasm is committed at
 - `GET/POST /api/wallets` — watched merchant wallets
 - `POST /api/scan` — poll Horizon for all watched wallets (also polled every 60s)
 - `GET /api/unmatched`, `GET /api/health`
+- `GET /api/pay/:memo/trustline?token=…` — buyer-visible read-only Horizon
+  check of the receiving wallet's testnet USDC trustline (`400
+  UNSUPPORTED_ASSET`, `403` missing/wrong token; `502 HORIZON_ERROR` if
+  Horizon cannot be checked)
 - `POST /api/crosschain/process` — `{burnTxHash}` CCTP V2 Base Sepolia →
   Stellar testnet settlement (merchant token auth + tenant-scoped; server-side
-  `CROSSCHAIN_RELAYER_SECRET` required for live minting)
+  `CROSSCHAIN_RELAYER_SECRET` required for live minting; `503
+  RELAYER_NOT_CONFIGURED` when missing)
 - `POST /api/pay/:memo/base/prepare?token=…` — **buyer Base Sepolia flow**
-  (invoice private token required, no merchant token): fee-aware CCTP V2 plan
-  + `approve`/`depositForBurnWithHook` calldata so the net minted amount equals
-  the invoice remainder exactly (`400` UNSUPPORTED_ASSET/UNSUPPORTED_PRECISION,
-  `409` ALREADY_SETTLED, `403` missing/wrong token)
+  (invoice private token required, no merchant token): USDC trustline
+  preflight, fee-aware CCTP V2 plan + `approve`/`depositForBurnWithHook`
+  calldata so the net minted amount equals the invoice remainder exactly (`400`
+  UNSUPPORTED_ASSET/UNSUPPORTED_PRECISION/NO_TRUSTLINE, `409` ALREADY_SETTLED,
+  `403` missing/wrong token, `502 HORIZON_ERROR`)
 - `POST /api/pay/:memo/base/process?token=…` — buyer burn processing
   `{burnTxHash}` (invoice private token required; burn memo + recipient must
-  match the invoice; idempotent by burn hash; `503` without
+  match the invoice; idempotent by burn hash; re-checks USDC trustline on
+  resume with `400 NO_TRUSTLINE`; `503 RELAYER_NOT_CONFIGURED` without
   `CROSSCHAIN_RELAYER_SECRET`)
+- `GET /api/trustline?wallet=G…` — merchant-auth read-only Horizon check used
+  by the dashboard to show a row warning when a USDC receiving wallet lacks
+  the exact testnet USDC trustline
 - `GET /api/report.json`, `GET /api/report.csv`, `GET /report.html`
 
 ### Pages
@@ -70,7 +80,7 @@ target (`cargo`). The built wasm is committed at
 | Route | What it is |
 |---|---|
 | `/` | Merchant dashboard: create invoices (optional off-by-default fee tolerance), watch wallets, scan, unmatched view, per-invoice shortfall and "Verify on Stellar" link once confirmed on-chain |
-| `/pay/SF-XXXXXX[?token=…]` | Buyer payment page: **private link** (memo/status only until the token); with token: choose XLM or USDC, live path quote, memo to include, shortfall + honest contract status when tolerance applies, "Verify on Stellar" link once confirmed on-chain, Varial (formerly Freighter) pay, and **Pay from Base Sepolia** (EVM browser wallet, fee-aware CCTP V2 plan, step progress, resumable after interruption) |
+| `/pay/SF-XXXXXX[?token=…]` | Buyer payment page: **private link** (memo/status only until the token); with token: choose XLM or USDC, live path quote, memo to include, shortfall + honest contract status when tolerance applies, "Verify on Stellar" link once confirmed on-chain, Varial (formerly Freighter) pay (desktop), mobile manual-payment panel with copyable wallet/amount/asset/memo when no extension is available, and **Pay from Base Sepolia** (EVM browser wallet, USDC trustline preflight/status warning, fee-aware CCTP V2 plan, step progress, resumable after interruption) |
 | `/vendor/varial-sdk-7.0.0.min.js` | Self-hosted `@stellar/varial-sdk` 7.0.0 browser build (no unpkg/CDN); license notices at `/vendor/varial-sdk-7.0.0.NOTICE.md` |
 | `/pricing` | Pricing hypothesis, clearly labelled unvalidated |
 | `/report.html` | Printable settlement report |
@@ -94,24 +104,24 @@ target (`cargo`). The built wasm is committed at
 ### Tests
 
 ```bash
-npm test                                                                  # full suite: 580/580, offline
+npm test                                                                  # full suite: 607/607, offline
 node --test test/matching.test.js test/hard.test.js test/hard100.test.js \
   test/step2.test.js test/step3.test.js test/step4.test.js                # existing suite: 141/141
 node --test test/hard200.test.js                                          # 200 new hard tests: 200/200
 node --test test/agent.test.js                                            # 16 any-asset payment tests: 16/16
 node --test test/agentpay.test.js                                         # 16 agent auto-pay/private link tests: 16/16
-node --test test/crosschain.test.js                                       # 17 CCTP cross-chain tests: 17/17
+node --test test/crosschain.test.js                                       # 18 CCTP cross-chain tests: 18/18
 node --test test/endpoints.test.js                                        # 17 endpoint audit/regression tests: 17/17
 node --test test/volume2.test.js                                          # 4 Volume 2 planner/simulation tests: 4/4
 node --test test/dedup-identity.test.js                                   # 6 operation-identity dedup tests: 6/6
 node --test test/auth-persistence.test.js                                 # 25 merchant auth/tenant/persistence tests: 25/25
 node --test test/merchant-pg.test.js                                      # 9 Phase 5 token + Postgres snapshot tests: 9/9
 node --test test/phase6.test.js                                           # 4 Phase 6 CI + route-module + README/docs tests: 4/4
-node --test test/freighter.test.js                                        # Freighter/Varial pay-button tests
+node --test test/freighter.test.js                                        # 23 Freighter/Varial pay-button/mobile tests: 23/23
 node --test test/attestation.test.js                                      # 23 auto-attestation tests: 23/23
 node --test test/resolve-unmatched.test.js                                # 20 resolve-unmatched unit/attestation/persistence tests: 20/20
 node --test test/resolve-unmatched-api.test.js                            # 5 resolve-unmatched HTTP/auth/isolation tests: 5/5
-node --test test/base-pay.test.js                                         # 29 Base Sepolia browser-wallet tests: 29/29
+node --test test/base-pay.test.js                                         # 36 Base Sepolia browser-wallet/trustline tests: 36/36
 node --test test/fee-tolerance.test.js                                    # 15 optional per-invoice fee tolerance tests: 15/15
 node --test test/hard.test.js test/hard100.test.js test/hard200.test.js   # hard suite: 309 tests
 cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 11 Soroban contract tests: 11/11
@@ -125,22 +135,22 @@ cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 11 S
 | New hard tests (`test/hard200.test.js`) | 200 | 200 | 0 | 0 |
 | Any-asset payment tests (`test/agent.test.js`) | 16 | 16 | 0 | 0 |
 | Agent auto-pay / private link tests (`test/agentpay.test.js`) | 16 | 16 | 0 | 0 |
-| CCTP cross-chain tests (`test/crosschain.test.js`) | 17 | 17 | 0 | 0 |
+| CCTP cross-chain tests (`test/crosschain.test.js`) | 18 | 18 | 0 | 0 |
 | Endpoint audit/regression tests (`test/endpoints.test.js`) | 17 | 17 | 0 | 0 |
 | Volume 2 planner/simulation tests (`test/volume2.test.js`) | 4 | 4 | 0 | 0 |
 | Operation-identity dedup tests (`test/dedup-identity.test.js`) | 6 | 6 | 0 | 0 |
 | Merchant auth / tenant isolation / persistence (`test/auth-persistence.test.js`) | 26 | 26 | 0 | 0 |
 | Phase 5 tokens + Postgres snapshot persistence (`test/merchant-pg.test.js`) | 9 | 9 | 0 | 0 |
 | Phase 6 CI + route modules + README/docs (`test/phase6.test.js`) | 4 | 4 | 0 | 0 |
-| Freighter/Varial pay-button tests (`test/freighter.test.js`) | 22 | 22 | 0 | 0 |
+| Freighter/Varial pay-button tests (`test/freighter.test.js`) | 23 | 23 | 0 | 0 |
 | Auto-attestation tests (`test/attestation.test.js`) | 23 | 23 | 0 | 0 |
 | Resolve-unmatched unit/attestation/persistence tests (`test/resolve-unmatched.test.js`) | 20 | 20 | 0 | 0 |
 | Resolve-unmatched HTTP/auth/isolation tests (`test/resolve-unmatched-api.test.js`) | 5 | 5 | 0 | 0 |
-| Base Sepolia browser-wallet tests (`test/base-pay.test.js`) | 29 | 29 | 0 | 0 |
+| Base Sepolia browser-wallet tests (`test/base-pay.test.js`) | 36 | 36 | 0 | 0 |
 | Fee tolerance tests (`test/fee-tolerance.test.js`) | 15 | 15 | 0 | 0 |
 | Soroban contract tests (`cargo test`) | 11 | 11 | 0 | 0 |
 | Earlier full-suite baseline (before Phase 2/3/4/5 additions) | 442 | 442 | 0 | 0 — **442/442 passed** |
-| Full suite (`npm test`) | 580 | 580 | 0 | 0 |
+| Full suite (`npm test`) | 607 | 607 | 0 | 0 |
 | Hard suite (309 tests) × **50 consecutive runs** (historical baseline, not rerun after auth edits) | 309 × 50 | 309 every run | 0 | 0 (all 50, earlier commit) |
 
 Coverage includes:
@@ -162,18 +172,24 @@ Coverage includes:
   settled-with-tolerance payment rejection, report JSON/HTML shortfall +
   contract status, buyer view privacy, dashboard rendering, and HTTP POST/buyer
   round-trip.
-- **29 Base Sepolia browser-wallet tests (`test/base-pay.test.js`):** minimal
+- **36 Base Sepolia browser-wallet/trustline tests (`test/base-pay.test.js`):** minimal
   fee gross-up across targets and fee rates, 6-decimal formatting, invoice
   remainder/settled/XLM/precision rejection, decoded `approve` +
   `depositForBurnWithHook` calldata and hook, fast-fee quote fetch/errors,
-  token-gated buyer `prepare`/`process` routes, burn memo/recipient ownership
+  token-gated buyer `prepare`/`process`/`trustline` routes, mocked-Horizon
+  USDC trustline preflight (missing/wrong issuer blocks before Iris, allow
+  returns status), resume trustline re-check and clear `NO_TRUSTLINE` message,
+  missing hosted-relayer message (burn saved, do not pay again, resume later),
+  burn memo/recipient ownership
   (including a burn already credited to another invoice), exactly-once PAID
   netting, and the `pay.html` flow with a mocked EIP-1193 wallet + Base RPC:
-  network switch rejection, insufficient balance, approve skip, rejected
-  wallet popups, reverted burn, process failure + Resume, reload resume with
-  receipt polling, stale pending cleanup on settled invoices, and an unverified
-  Stellar result never showing PAID (burn kept resumable). No live
-  browser-wallet Base Sepolia burn is claimed.
+  trustline warning/block before wallet tx, network switch rejection,
+  insufficient balance, approve skip, rejected wallet popups, reverted burn,
+  process failure + Resume, reload resume with receipt polling, stale pending
+  cleanup on settled invoices, and an unverified Stellar result never showing
+  PAID (burn kept resumable). The automated browser-wallet proof is offline;
+  Trial 1's real phone Base→Stellar `PAID` case is recorded in
+  [docs/proofs.md](proofs.md#trial-1--2026-12-24-phone-trial-role-only).
 - **23 auto-attestation tests (`test/attestation.test.js`):** registration and
   payment-attestation args (amount stroops, asset enum, due date, operator),
   persisted receipts, no double-write on re-sync/concurrent calls, retry of
@@ -184,7 +200,10 @@ Coverage includes:
 - **Freighter/Varial pay-button tests (`test/freighter.test.js`):** prepare/submit
   endpoints, XLM/USDC/path payments with automatic memo, network/balance/
   trustline errors, pay-page status updates without refresh, self-hosted
-  Varial SDK + license notice and "Varial (formerly Freighter)" wallet label.
+  Varial SDK + license notice and "Varial (formerly Freighter)" wallet label,
+  and the mobile manual-payment panel with copyable wallet/amount/asset/
+  issuer/memo, `Memo: None`/Unmatched/MetaMask guidance, and desktop flow
+  unchanged.
 - **26 merchant auth / tenant isolation / persistence tests (`test/auth-persistence.test.js`):** fail-closed 401 on dashboard/report/merchant API without a token, wrong-token rejection across Bearer / `X-Merchant-Token` / query / cookie, valid auth carriers, HttpOnly `sf_merchant` cookie from `/?token=`, tenant-scoped invoices/wallets/scan/unmatched/reports/CSV/HTML between two token tenants, shared-wallet isolation with unknown/missing/ambiguous memos failing closed, public/gated buyer routes, self-hosted Varial SDK and notice assets, new-vs-legacy Soroban proof artifacts, Rust auth/operation-identity source checks, atomic save rotation, `.bak` recovery after corrupt/missing main, restart reload, and corrupt-without-backup SyntaxError.
 - **11 Soroban Rust tests (`cargo test`):** trusted operator stored by `__constructor`; attacker with their own signature rejected with `Unauthorized` on every write; register requires operator auth and stores the merchant as data without a merchant signature; payment/hash commits require operator auth; duplicate operation attestations rejected; duplicate legacy tx ids rejected; two distinct operations in one transaction both count and replay is rejected; legacy tx-id fallback after a modern operation in the same tx is rejected; register/payment/hash events emitted and storage TTLs extended; rejected writes emit no events.
 - **6 operation-identity dedup tests (`test/dedup-identity.test.js`):**
@@ -212,14 +231,15 @@ Coverage includes:
   deterministic 20-case CCTP plan (`1.450000` USDC burn, `PAID` 8 /
   `PARTIAL` 4 / `OVERPAID` 4 / `UNMATCHED` 4), fast-fee bounds, unique wrong
   memos and simulated net-minted reconciliation.
-- **17 CCTP cross-chain tests (`test/crosschain.test.js`):** CctpForwarder
+- **18 CCTP cross-chain tests (`test/crosschain.test.js`):** CctpForwarder
   hook codec (24 zero magic, version 0, length, G strkey, trailing memo,
   corruption rejection), raw CCTP V2 message + BurnMessageV2 parser (header
   148 bytes, hookData at 376, fee/net amounts, null-hook handling), routing
   checks (TokenMessengerMinter recipient + CctpForwarder caller/mintRecipient),
-  sandbox Iris polling, Stellar `mint_and_forward` orchestration args, and
-  exactly-once reconciliation for exact `PAID`, partial `PARTIAL` and wrong
-  memo `UNMATCHED` using the Base burn tx hash as `txId`.
+  sandbox Iris polling, Stellar `mint_and_forward` orchestration args,
+  Contract #13 → clear USDC trustline error mapping with retry/unmatched
+  cleanup, and exactly-once reconciliation for exact `PAID`, partial `PARTIAL`
+  and wrong memo `UNMATCHED` using the Base burn tx hash as `txId`.
 - **16 agent auto-pay / private link tests (`test/agentpay.test.js`):** intent
   canonical JSON + HMAC signing/verification (tamper, wrong-secret, malformed
   signatures, 600s expiry), token gating on `/api/pay` + `/api/agent`
@@ -288,14 +308,14 @@ seed/demo-store.json             public proof state loaded on hosted boot (DEMO_
 docs/             proofs.md, product.md, development.md, operations.md + screenshots/
 .github/workflows/ci.yml  GitHub Actions: npm test + cargo test (no secrets)
 render.yaml                      Render Blueprint (free plan, no card)
-test/             node:test suite (offline; 580 tests: 32 original + 9 + 100 + 200 new hard
-                  + 16 any-asset + 16 agent auto-pay/private link + 17 CCTP cross-chain
+test/             node:test suite (offline; 607 tests: 32 original + 9 + 100 + 200 new hard
+                  + 16 any-asset + 16 agent auto-pay/private link + 18 CCTP cross-chain
                   + 17 endpoint audit/regression + 4 Volume 2 planner/simulation
                   + 6 operation-identity dedup + 25 merchant auth/tenant/persistence
                   + 9 Phase 5 token/Postgres snapshot + 4 Phase 6 CI/routes/docs
-                  + Freighter/Varial pay-button + 23 auto-attestation + 29 Base pay
+                  + 23 Freighter/Varial pay-button/mobile + 23 auto-attestation + 36 Base pay
                   + 20 resolve-unmatched unit/attestation/persistence
-                  + 5 resolve-unmatched HTTP/auth/isolation)
+                  + 5 resolve-unmatched HTTP/auth/isolation + 3 UI clarity/dashboard)
 proofs/           wallet-setup.json, proof-cases.json, circle-faucet-attempt.json,
                   usdc-sdex-quote.json, usdc-sdex-acquire.json, usdc-proof-cases.json,
                   volume-run.json, volume2.json, path-convert.json, agent-pay.json,

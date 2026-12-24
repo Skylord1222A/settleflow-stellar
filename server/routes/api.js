@@ -28,6 +28,12 @@ function createApiRouter(ctx) {
       && parts[0] === 'api'
       && (parts[1] === 'pay' || parts[1] === 'agent')
       && parts[2] && parts.length === 3;
+    const isBuyerTrustlineView = req.method === 'GET'
+      && parts[0] === 'api'
+      && parts[1] === 'pay'
+      && parts[2]
+      && parts[3] === 'trustline'
+      && parts.length === 4;
     const isBuyerPayAction = req.method === 'POST'
       && parts[0] === 'api'
       && parts[1] === 'pay'
@@ -41,7 +47,7 @@ function createApiRouter(ctx) {
       && parts[3] === 'base'
       && (parts[4] === 'prepare' || parts[4] === 'process')
       && parts.length === 5;
-    const isBuyerApi = isBuyerView || isBuyerPayAction || isBuyerBaseAction;
+    const isBuyerApi = isBuyerView || isBuyerTrustlineView || isBuyerPayAction || isBuyerBaseAction;
     let tenantId = null;
     if (url.pathname !== '/api/health' && !isBuyerApi) {
       const auth = authenticateRequest(req, url, ctx.merchantTokens);

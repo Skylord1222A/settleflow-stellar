@@ -566,6 +566,49 @@ test('crosschain recovery: crash after preserving mint result credits once and r
   }
 });
 
+test('crosschain: Contract #13 mint failure maps to clear USDC trustline message and resume succeeds after fixing trustline', async () => {
+  const tmp = tmpDir('sf-cctp-contract13-');
+  try {
+    const store = makeStore(tmp, [{ amount: '0.99987', memo: 'SF-ABC234' }]);
+    const message = buildMessage({
+      amount: 1000000n,
+      feeExecuted: 130n,
+      hookData: buildHookData({ forwardRecipient: MERCHANT, memo: 'SF-ABC234' }),
+    });
+    const { deps } = makeProcessor(store, message);
+    await assert.rejects(
+      () => processCrosschainBurn(store, {
+        burnTxHash: BURN_HASH,
+        ...deps,
+        mintAndForward: async () => { throw new Error('HostError: Error(Contract, #13)'); },
+      }),
+      (err) => {
+        assert.equal(err.statusCode, 400);
+        assert.equal(err.code, 'NO_TRUSTLINE');
+        assert.match(err.message, /Contract #13/);
+        assert.match(err.message, /USDC trustline/i);
+        assert.ok(err.message.includes(USDC_ISSUER));
+        assert.ok(err.message.includes(MERCHANT));
+        assert.match(err.message, /Resume interrupted payment/i);
+        assert.match(err.message, /do not pay again/i);
+        return true;
+      }
+    );
+    assert.equal(store.getInvoiceByMemo('SF-ABC234').status, 'UNPAID');
+    assert.equal(store.getInvoiceByMemo('SF-ABC234').payments.length, 0);
+
+    const retry = makeProcessor(store, message);
+    const result = await processCrosschainBurn(store, { burnTxHash: BURN_HASH, ...retry.deps });
+    assert.equal(result.status, 'PAID');
+    assert.equal(result.duplicate, false);
+    assert.equal(retry.mintCalls.length, 1);
+    assert.equal(store.getInvoiceByMemo('SF-ABC234').status, 'PAID');
+    assert.equal(store.getInvoiceByMemo('SF-ABC234').payments.length, 1);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 // ---------------------------------------------------------------------------
 // D. HTTP API route
 
@@ -605,7 +648,12 @@ test('api crosschain: unconfigured relayer is 503, malformed body is 400', async
     body: JSON.stringify({ burnTxHash: BURN_HASH }),
   });
   assert.equal(res.status, 503);
-  assert.match((await res.json()).error, /relayer not configured/i);
+  const body = await res.json();
+  assert.equal(body.code, 'RELAYER_NOT_CONFIGURED');
+  assert.match(body.error, /hosted cross-chain relayer not configured/i);
+  assert.match(body.error, /CROSSCHAIN_RELAYER_SECRET/);
+  assert.match(body.error, /do not pay again/i);
+  assert.match(body.error, /Resume interrupted payment/i);
 
   const bad = await fetch(`${baseUrl}/api/crosschain/process`, {
     method: 'POST',

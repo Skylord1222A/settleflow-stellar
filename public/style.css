@@ -90,3 +90,5 @@ a { color: var(--accent); }
   .table-wrap { border: 1px solid var(--border); border-radius: 6px; }
   .table-wrap table { border: none; }
 }
+.copy-btn { margin: 0 0 0 0.5rem; padding: 0.2rem 0.5rem; font-size: 0.72rem; vertical-align: middle; }
+.trustline-warning { color: #ffd479; }

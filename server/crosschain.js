@@ -658,6 +658,14 @@ async function processCrosschainBurn(store, {
       deleteCrosschainRecord(store, txId, true);
       await flushStore(store);
     } catch { /* preserve the original mint error */ }
+    const raw = String(err && err.message ? err.message : err || '');
+    if (/contract\s*,?\s*#13\b|error\s*\(\s*contract\s*,\s*#13\s*\)|\bcontract error\b.*\b13\b/i.test(raw)) {
+      throw Object.assign(new Error(
+        `Stellar mint failed (Contract #13): receiving wallet ${payment.to} is missing the USDC trustline for issuer ${usdcIssuer}. `
+        + `Add the exact testnet USDC trustline (asset code USDC, issuer ${usdcIssuer}) to the receiving wallet, then click `
+        + '"Resume interrupted payment" — do not pay again.'
+      ), { statusCode: 400, code: 'NO_TRUSTLINE', cause: err });
+    }
     throw err;
   }
 

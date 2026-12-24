@@ -15,6 +15,7 @@ const { decodeFunctionData, erc20Abi } = require('viem');
 
 const { Store } = require('../server/store');
 const { createInvoice } = require('../server/invoices');
+const { checkUsdcTrustline } = require('../server/horizon');
 const cc = require('../server/crosschain');
 const bp = require('../server/base-pay');
 const {
@@ -595,15 +596,26 @@ test('api base: prepare returns a fee-aware plan without merchant auth', async (
     dueDate: '2027-01-15', receivingWallet: MERCHANT,
   });
   const { result: res, calls } = await withOutboundMock(
-    () => jsonResponse([
-      { finalityThreshold: 500, minimumFee: 0 },
-      { finalityThreshold: 1000, minimumFee: 1.3 },
-    ]),
+    ({ url }) => {
+      if (url.includes('/accounts/')) {
+        return jsonResponse({
+          balances: [
+            { asset_type: 'native', balance: '10.0' },
+            { asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: USDC_ISSUER, balance: '0' },
+          ],
+        });
+      }
+      return jsonResponse([
+        { finalityThreshold: 500, minimumFee: 0 },
+        { finalityThreshold: 1000, minimumFee: 1.3 },
+      ]);
+    },
     () => postJson(`/api/pay/${memoCode}/base/prepare?token=${privateToken}`, {})
   );
   assert.equal(res.status, 200);
-  assert.equal(calls.length, 1);
-  assert.match(calls[0].url, /\/v2\/burn\/USDC\/fees\/6\/27$/);
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].url, /\/accounts\//);
+  assert.match(calls[1].url, /\/v2\/burn\/USDC\/fees\/6\/27$/);
   const plan = await res.json();
   assert.equal(plan.network, 'BASE_SEPOLIA');
   assert.equal(plan.memo, memoCode);
@@ -611,8 +623,98 @@ test('api base: prepare returns a fee-aware plan without merchant auth', async (
   assert.equal(plan.net, '10.0');
   assert.equal(plan.targetCanonical, '10000000');
   assert.equal(plan.burnAmountCanonical, '10001300');
+  assert.equal(plan.trustline.ok, true);
+  assert.equal(plan.trustline.hasTrustline, true);
+  assert.equal(plan.trustline.issuer, USDC_ISSUER);
   assert.equal(plan.calls.approve.to.toLowerCase(), CCTP.baseSepoliaUsdc.toLowerCase());
   assert.equal(plan.calls.burn.to.toLowerCase(), CCTP.tokenMessengerV2.toLowerCase());
+});
+
+test('api base: USDC trustline preflight blocks prepare before Iris/Base burn when missing or wrong issuer', async () => {
+  const { memoCode, privateToken } = await createApiInvoice({
+    customer: 'Base Trustline Co', amount: '10.00', asset: 'USDC',
+    dueDate: '2027-01-15', receivingWallet: MERCHANT,
+  });
+  const { result: missingRes, calls: missingCalls } = await withOutboundMock(
+    () => jsonResponse({ balances: [{ asset_type: 'native', balance: '10.0' }] }),
+    () => postJson(`/api/pay/${memoCode}/base/prepare?token=${privateToken}`, {})
+  );
+  assert.equal(missingRes.status, 400);
+  const missing = await missingRes.json();
+  assert.equal(missing.code, 'NO_TRUSTLINE');
+  assert.match(missing.error, /no testnet USDC trustline/i);
+  assert.ok(missing.error.includes(USDC_ISSUER));
+  assert.ok(missing.error.includes(MERCHANT));
+  assert.match(missing.error, /asset code USDC/i);
+  assert.equal(missingCalls.length, 1);
+  assert.match(missingCalls[0].url, /\/accounts\//);
+
+  const { result: wrongIssuerRes, calls: wrongCalls } = await withOutboundMock(
+    () => jsonResponse({
+      balances: [{
+        asset_type: 'credit_alphanum4', asset_code: 'USDC',
+        asset_issuer: OTHER_WALLET, balance: '10.0',
+      }],
+    }),
+    () => postJson(`/api/pay/${memoCode}/base/prepare?token=${privateToken}`, {})
+  );
+  assert.equal(wrongIssuerRes.status, 400);
+  const wrongIssuer = await wrongIssuerRes.json();
+  assert.equal(wrongIssuer.code, 'NO_TRUSTLINE');
+  assert.ok(wrongIssuer.error.includes(USDC_ISSUER));
+  assert.equal(wrongCalls.length, 1, 'missing trustline must block before the Iris fee quote');
+});
+
+test('api base: GET trustline is private-token gated and reports mocked Horizon status', async () => {
+  const { memoCode, privateToken } = await createApiInvoice({
+    customer: 'Base Check Co', amount: '10.00', asset: 'USDC',
+    dueDate: '2027-01-15', receivingWallet: MERCHANT,
+  });
+  const noToken = await httpReq(`/api/pay/${memoCode}/trustline`);
+  assert.equal(noToken.status, 403);
+  const badToken = await httpReq(`/api/pay/${memoCode}/trustline?token=bad`);
+  assert.equal(badToken.status, 403);
+  const unknown = await httpReq('/api/pay/SF-NOPE22/trustline?token=x');
+  assert.equal(unknown.status, 404);
+
+  const { result: missingRes, calls: missingCalls } = await withOutboundMock(
+    () => jsonResponse({ balances: [{ asset_type: 'native', balance: '10.0' }] }),
+    () => httpReq(`/api/pay/${memoCode}/trustline?token=${privateToken}`)
+  );
+  assert.equal(missingRes.status, 200);
+  const missing = await missingRes.json();
+  assert.equal(missing.trustline.checked, true);
+  assert.equal(missing.trustline.hasTrustline, false);
+  assert.equal(missing.trustline.ok, false);
+  assert.equal(missing.trustline.issuer, USDC_ISSUER);
+  assert.equal(missingCalls.length, 1);
+
+  const { result: okRes } = await withOutboundMock(
+    () => jsonResponse({
+      balances: [
+        { asset_type: 'native', balance: '10.0' },
+        { asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: USDC_ISSUER, balance: '1' },
+      ],
+    }),
+    () => httpReq(`/api/pay/${memoCode}/trustline?token=${privateToken}`)
+  );
+  assert.equal(okRes.status, 200);
+  assert.equal((await okRes.json()).trustline.hasTrustline, true);
+
+  const { result: horizonErrRes } = await withOutboundMock(
+    () => jsonResponse({ detail: 'horizon down' }, 503),
+    () => httpReq(`/api/pay/${memoCode}/trustline?token=${privateToken}`)
+  );
+  assert.equal(horizonErrRes.status, 502);
+  assert.equal((await horizonErrRes.json()).code, 'HORIZON_ERROR');
+
+  const xlm = await createApiInvoice({
+    customer: 'Base XLM Co', amount: '5.00', asset: 'XLM',
+    dueDate: '2027-01-15', receivingWallet: MERCHANT,
+  });
+  const xlmRes = await httpReq(`/api/pay/${xlm.memoCode}/trustline?token=${xlm.privateToken}`);
+  assert.equal(xlmRes.status, 400);
+  assert.equal((await xlmRes.json()).code, 'UNSUPPORTED_ASSET');
 });
 
 test('api base: process validates burn hash and reports unconfigured relayer as 503', async () => {
@@ -626,7 +728,81 @@ test('api base: process validates burn hash and reports unconfigured relayer as 
 
   const unconfigured = await postJson(`/api/pay/${memoCode}/base/process?token=${privateToken}`, { burnTxHash: BURN_HASH });
   assert.equal(unconfigured.status, 503);
-  assert.match((await unconfigured.json()).error, /relayer not configured/i);
+  const body = await unconfigured.json();
+  assert.equal(body.code, 'RELAYER_NOT_CONFIGURED');
+  assert.match(body.error, /hosted cross-chain relayer not configured/i);
+  assert.match(body.error, /CROSSCHAIN_RELAYER_SECRET/);
+  assert.match(body.error, /burn is saved/i);
+  assert.match(body.error, /do not pay again/i);
+  assert.match(body.error, /Resume interrupted payment/i);
+});
+
+test('api base: resume re-checks USDC trustline and gives clear NO_TRUSTLINE before minting', async () => {
+  const { memoCode, privateToken } = await createApiInvoice({
+    customer: 'Base Resume Co', amount: '10.00', asset: 'USDC',
+    dueDate: '2027-01-15', receivingWallet: MERCHANT,
+  });
+  const config = require('../server/config');
+  const previous = config.CROSSCHAIN_RELAYER_SECRET;
+  config.CROSSCHAIN_RELAYER_SECRET = 'test-only-relayer-secret';
+  try {
+    const { result: res, calls } = await withOutboundMock(
+      () => jsonResponse({ balances: [{ asset_type: 'native', balance: '10.0' }] }),
+      () => postJson(`/api/pay/${memoCode}/base/process?token=${privateToken}`, { burnTxHash: BURN_HASH })
+    );
+    assert.equal(res.status, 400);
+    const body = await res.json();
+    assert.equal(body.code, 'NO_TRUSTLINE');
+    assert.ok(body.error.includes(USDC_ISSUER));
+    assert.match(body.error, /no testnet USDC trustline/i);
+    assert.match(body.error, /burn .* is saved/i);
+    assert.match(body.error, /do not pay again/i);
+    assert.match(body.error, /Resume interrupted payment/i);
+    assert.doesNotMatch(body.error, /Contract #13/);
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, /\/accounts\//);
+  } finally {
+    config.CROSSCHAIN_RELAYER_SECRET = previous;
+  }
+});
+
+test('horizon: checkUsdcTrustline handles exact trustline, missing/wrong issuer, 404 and Horizon errors', async () => {
+  const params = { horizonUrl: 'https://horizon.test', wallet: MERCHANT, issuer: USDC_ISSUER };
+  const ok = await checkUsdcTrustline({
+    ...params,
+    fetchImpl: async () => jsonResponse({
+      balances: [{ asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: USDC_ISSUER, balance: '0' }],
+    }),
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.hasTrustline, true);
+  assert.equal(ok.error, false);
+
+  const wrong = await checkUsdcTrustline({
+    ...params,
+    fetchImpl: async () => jsonResponse({
+      balances: [{ asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: OTHER_WALLET, balance: '0' }],
+    }),
+  });
+  assert.equal(wrong.ok, false);
+  assert.equal(wrong.hasTrustline, false);
+  assert.ok(wrong.message.includes(USDC_ISSUER));
+
+  const unfunded = await checkUsdcTrustline({
+    ...params,
+    fetchImpl: async () => jsonResponse({}, 404),
+  });
+  assert.equal(unfunded.checked, true);
+  assert.equal(unfunded.accountFunded, false);
+  assert.equal(unfunded.hasTrustline, false);
+
+  const down = await checkUsdcTrustline({
+    ...params,
+    fetchImpl: async () => jsonResponse({ detail: 'down' }, 503),
+  });
+  assert.equal(down.error, true);
+  assert.equal(down.hasTrustline, null);
+  assert.match(down.message, /Could not check receiving wallet USDC trustline/);
 });
 
 test('api base: GET and unsupported subpaths are not routed', async () => {
@@ -732,6 +908,7 @@ function runBasePage({
   wallet = null,
   storage = makeStorage(),
   timer = (fn) => { fn(); return 1; },
+  navigator = undefined,
 } = {}) {
   const elements = new Map();
   function makeEl(id, extra = {}) {
@@ -753,9 +930,15 @@ function runBasePage({
     'instr-dest-wallet', 'instr-note', 'freighter-card', 'freighter-memo',
     'freighter-pay-btn', 'freighter-status', 'base-card', 'base-pay-btn', 'base-resume-btn',
     'base-steps', 'base-step-wallet', 'base-step-approve', 'base-step-burn',
-    'base-step-attest', 'base-status',
+    'base-step-attest', 'base-status', 'manual-pay-card', 'manual-wallet',
+    'manual-amount', 'manual-asset', 'manual-issuer', 'manual-memo',
+    'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
+    'copy-issuer-btn', 'copy-memo-btn', 'trustline-status',
   ]) makeEl(id);
-  for (const id of ['freighter-card', 'freighter-status', 'base-card', 'base-resume-btn', 'base-steps', 'base-status']) {
+  for (const id of [
+    'freighter-card', 'freighter-status', 'base-card', 'base-resume-btn', 'base-steps',
+    'base-status', 'manual-pay-card', 'manual-copy-status', 'trustline-status',
+  ]) {
     elements.get(id).hidden = true;
   }
   const calls = [];
@@ -775,6 +958,7 @@ function runBasePage({
     window: wallet ? { ethereum: wallet.provider } : {},
     localStorage: storage,
     setTimeout: timer,
+    ...(navigator ? { navigator } : {}),
   });
   vm.runInContext(payPageHtml(), context, { filename: 'pay.html' });
   return { elements, calls, storage, context };
@@ -787,8 +971,14 @@ function makePageFetch({
   processFirstError = null,
   processInvoice = null,
   onProcess = null,
+  onPrepare = null,
+  trustline = {
+    checked: true, error: false, ok: true, accountFunded: true, hasTrustline: true,
+    assetCode: 'USDC', issuer: USDC_ISSUER, wallet: MERCHANT,
+    message: `Receiving wallet has the testnet USDC trustline for issuer ${USDC_ISSUER}.`,
+  },
 } = {}) {
-  const state = { processCalls: 0, rpcCalls: [], prepareCalls: 0, processBodies: [] };
+  const state = { processCalls: 0, rpcCalls: [], prepareCalls: 0, processBodies: [], trustlineCalls: 0 };
   const receiptFor = (hash) => {
     const key = String(hash).toLowerCase();
     if (typeof receipts === 'function') return receipts(key, state.rpcCalls.length);
@@ -804,8 +994,13 @@ function makePageFetch({
       }
       throw new Error(`unexpected RPC method ${body.method}`);
     }
+    if (url.includes('/trustline?')) {
+      state.trustlineCalls += 1;
+      return jsonResponse({ trustline });
+    }
     if (url.includes('/base/prepare')) {
       state.prepareCalls += 1;
+      if (onPrepare) return onPrepare(state, { invoice, plan });
       return jsonResponse(plan);
     }
     if (url.includes('/base/process')) {
@@ -1071,4 +1266,102 @@ test('pay page: XLM invoice shows a network error instead of a Base plan if invo
   await run.elements.get('base-pay-btn').listeners.click();
   assert.equal(prepareCalls, 0);
   assert.match(run.elements.get('base-status').textContent, /only supported for USDC invoices/i);
+});
+
+test('pay page: missing USDC trustline warning is shown and Base approve/burn is blocked before any wallet tx', async () => {
+  const missing = {
+    checked: true, error: false, ok: false, accountFunded: true, hasTrustline: false,
+    assetCode: 'USDC', issuer: USDC_ISSUER, wallet: MERCHANT,
+    message: `Receiving wallet ${MERCHANT} has no testnet USDC trustline for issuer ${USDC_ISSUER}. `
+      + `Add the exact USDC trustline (asset code USDC, issuer ${USDC_ISSUER}) to the receiving wallet before paying from Base.`,
+  };
+  const page = makePageFetch({
+    trustline: missing,
+    onPrepare: () => jsonResponse({
+      error: missing.message, code: 'NO_TRUSTLINE', trustline: missing,
+    }, 400),
+  });
+  const wallet = makeWallet({ balance: 20000000n, allowance: 50000000n });
+  const run = runBasePage({ fetchHandler: page.handler, wallet });
+  await flush();
+
+  assert.equal(page.state.trustlineCalls, 1);
+  const warning = run.elements.get('trustline-status');
+  assert.equal(warning.hidden, false);
+  assert.equal(warning.className, 'msg err');
+  assert.match(warning.textContent, /USDC trustline warning/i);
+  assert.match(warning.textContent, /Base burn\/mint is blocked until this trustline is added/);
+  assert.ok(warning.textContent.includes(USDC_ISSUER));
+
+  await run.elements.get('base-pay-btn').listeners.click();
+  await flush();
+  assert.equal(page.state.prepareCalls, 1);
+  assert.equal(wallet.calls.filter((c) => c.method === 'eth_sendTransaction').length, 0);
+  assert.equal(wallet.calls.filter((c) => c.method === 'eth_call').length, 0);
+  assert.equal(run.storage.getItem('settleflow:base-pending:SF-ABCDEF'), null);
+  assert.equal(run.elements.get('base-status').className, 'msg err');
+  assert.match(run.elements.get('base-status').textContent, /no testnet USDC trustline/i);
+  assert.ok(run.elements.get('base-status').textContent.includes(USDC_ISSUER));
+});
+
+test('pay page: resume trustline failure keeps the saved burn and shows clear trustline guidance, not Contract #13', async () => {
+  const missing = {
+    checked: true, error: false, ok: false, accountFunded: true, hasTrustline: false,
+    assetCode: 'USDC', issuer: USDC_ISSUER, wallet: MERCHANT,
+    message: `Receiving wallet ${MERCHANT} has no testnet USDC trustline for issuer ${USDC_ISSUER}. `
+      + `Add the exact USDC trustline (asset code USDC, issuer ${USDC_ISSUER}) to the receiving wallet before paying from Base.`,
+  };
+  const saved = JSON.stringify({
+    burnTxHash: BURN_HASH_PAGE, chainId: 84532, memo: 'SF-ABCDEF',
+    createdAt: '2026-12-24T00:00:00.000Z',
+  });
+  const storage = makeStorage({ 'settleflow:base-pending:SF-ABCDEF': saved });
+  const page = makePageFetch({
+    trustline: missing,
+    onProcess: () => jsonResponse({
+      error: `${missing.message} Your Base burn ${BURN_HASH_PAGE.slice(0, 12)}… is saved — do not pay again. `
+        + 'Add the exact USDC trustline to the receiving wallet, then click "Resume interrupted payment".',
+      code: 'NO_TRUSTLINE',
+      trustline: missing,
+    }, 400),
+  });
+  const run = runBasePage({ fetchHandler: page.handler, wallet: null, storage });
+  await flush();
+  assert.equal(run.elements.get('base-resume-btn').hidden, false);
+  await run.elements.get('base-resume-btn').listeners.click();
+  await flush();
+
+  assert.equal(page.state.processCalls, 1);
+  assert.notEqual(storage.getItem('settleflow:base-pending:SF-ABCDEF'), null);
+  assert.equal(run.elements.get('base-resume-btn').hidden, false);
+  const status = run.elements.get('base-status').textContent;
+  assert.match(status, /no testnet USDC trustline/i);
+  assert.ok(status.includes(USDC_ISSUER));
+  assert.match(status, /do not pay again/i);
+  assert.match(status, /Resume interrupted payment/);
+  assert.doesNotMatch(status, /Contract #13/);
+  assert.equal(run.elements.get('trustline-status').className, 'msg err');
+  assert.match(run.elements.get('trustline-status').textContent, /Base burn\/mint is blocked/);
+});
+
+test('pay page: missing hosted relayer error says burn saved, do not pay again, resume later', async () => {
+  const relayerMessage = 'Hosted cross-chain relayer not configured (CROSSCHAIN_RELAYER_SECRET is missing on the server). '
+    + 'Your Base burn is saved on-chain — do not pay again. Contact the operator, then click "Resume interrupted payment" later.';
+  const page = makePageFetch({
+    onProcess: () => jsonResponse({ error: relayerMessage, code: 'RELAYER_NOT_CONFIGURED' }, 503),
+  });
+  const wallet = makeWallet({ balance: 20000000n, allowance: 50000000n });
+  const run = runBasePage({ fetchHandler: page.handler, wallet });
+  await flush();
+  await run.elements.get('base-pay-btn').listeners.click();
+  await flush();
+
+  assert.equal(wallet.calls.filter((c) => c.method === 'eth_sendTransaction').length, 1);
+  assert.equal(page.state.processCalls, 1);
+  assert.match(run.elements.get('base-status').textContent, /hosted cross-chain relayer not configured/i);
+  assert.match(run.elements.get('base-status').textContent, /burn is saved/i);
+  assert.match(run.elements.get('base-status').textContent, /do not pay again/i);
+  assert.match(run.elements.get('base-status').textContent, /Resume interrupted payment/i);
+  assert.notEqual(run.storage.getItem('settleflow:base-pending:SF-ABCDEF'), null);
+  assert.equal(run.elements.get('base-resume-btn').hidden, false);
 });

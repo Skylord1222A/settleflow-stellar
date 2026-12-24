@@ -87,13 +87,29 @@ machine-readable evidence in `proofs/`.
 
 Fresh live batch (2026-12-24): **11/11 cases passed** on **LIVE Stellar testnet / Base Sepolia** (A–K: XLM exact/partial/overpay/wrong-memo + resolve, USDC test-token exact/partial, XLM→USDC path payment, replay with no double-counting, Base Sepolia CCTP exact + wrong-memo resolve, canonical Soroban attestation read-back **30/30**). Spent `2.1105238` XLM, invoiced `1.849844` test-token USDC, burned `1.2` Base Sepolia USDC; all caps OK. The proof file was reconstructed read-only after an original proof-write crash (documented honestly; no new transactions during reconstruction): [`proofs/live-testnet-batch-2026-12-24.json`](proofs/live-testnet-batch-2026-12-24.json); full table in [docs/proofs.md](docs/proofs.md).
 
+**Trial 1 (2026-12-24, real phone trial — 1 completed trial, role-only Web3 dev/tester):**
+one tester completed a real phone trial on testnet (`SF-T5ZUW2`, Base Sepolia →
+Stellar `PAID`), plus two manual-settlement cases (`SF-ND4WMJ` XLM without
+memo arrived `PARTIAL -> PAID`, `SF-WRCDPB` `OVERPAID`). Report and CSV were
+checked; conditional WTP **$9–19/month**. **Zero paying users and zero
+revenue.** Frictions found: phone Chrome showed "Pay with Varial" as installed
+but unavailable (the Android Varial app is not a browser extension), the
+Android send flow showed `Memo: None` with no clear memo field, the hosted
+relayer secret was missing on Render, and the receiving wallet lacked the exact
+testnet USDC trustline (`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`,
+contract error #13). Fixes: a mobile manual-payment panel with copyable
+wallet/amount/asset/memo and clear memo warnings, USDC trustline preflight
+before Base approve/burn plus pay-page/dashboard warnings and re-check on
+resume, and clearer hosted `CROSSCHAIN_RELAYER_SECRET` setup/error wording.
+Tester name is not published. Details: [docs/proofs.md](docs/proofs.md#trial-1--2026-12-24-phone-trial-role-only).
+
 ## How to run
 
 Requires Node 24.11.0 (engines `>=22.12`) and Rust for contract tests.
 
 ```bash
 npm ci
-cp .env.example .env   # set MERCHANT_TOKENS; add optional operator/relayer/DB values
+cp .env.example .env   # set MERCHANT_TOKENS; add operator/DB values and CROSSCHAIN_RELAYER_SECRET for Base CCTP minting (env only, never commit)
 npm start              # http://localhost:3000/?token=<your-token>; DEMO_SEED=1 seeds an empty store
 npm test               # offline Node suite (run locally; historical test-count detail in docs/proofs.md)
 cargo test --manifest-path contracts/settlement-registry/Cargo.toml   # Soroban contract tests (11/11)
@@ -136,10 +152,7 @@ Full API, layout and test detail: [docs/development.md](docs/development.md).
   responding. Render's local disk is still ephemeral and the Postgres store is
   one JSONB row with last-write-wins semantics, not a backup/HA or
   multi-instance schema.
-- **Base Sepolia CCTP browser flow is offline-tested only.** No live
-  browser-wallet Base burn is claimed. It needs an injected EVM wallet, Circle
-  fee quote and funded Stellar relayer; pending burn hashes live only in the
-  browser's `localStorage`.
+- **Base Sepolia CCTP browser flow: one real phone trial, automated proof is offline-tested.** Trial 1 completed `SF-T5ZUW2` from Base Sepolia to Stellar `PAID`; the automated browser-wallet suite remains offline-tested. The flow needs an injected EVM wallet, Circle fee quote and funded Stellar relayer (`CROSSCHAIN_RELAYER_SECRET` is required for hosted Base CCTP resume/mint; set the value only in Render/local env, never commit). Before Base approve/burn, USDC invoices preflight the receiving wallet's testnet USDC trustline (`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`) and block the burn with the exact asset code + issuer if missing. Pending burn hashes live only in the browser's `localStorage`. If the hosted relayer secret is missing, the UI says the hosted relayer is not configured, the burn is saved, do not pay again, and to contact the operator and resume later.
 - **Agent auto-pay is scaffold-grade.** Intent signatures use shared symmetric
   HMAC (`INTENT_SECRET`, ephemeral per boot on the hosted demo); the demo agent
   is testnet-only and refuses tampered/expired/unknown intents, with no further

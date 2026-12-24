@@ -89,6 +89,47 @@ Stellar/Base network UTC (WAT = UTC+1). Evidence integrity is preserved: every
 hash and status in the table above is from the live run or a read-only
 reconstruction against chain state; no offline test is labelled live.
 
+## Trial 1 — 2026-12-24 phone trial (role-only)
+
+**Label:** 1 completed real phone trial on testnet, carried out by a role-only
+**Web3 developer/tester** (tester name not published). This is not a paying
+customer, signup, or revenue. **Zero paying users and zero revenue remain.**
+
+| Case | Invoice memo | Path / asset | Observed result | Notes |
+|---|---|---|---|---|
+| 1 | `SF-T5ZUW2` | USDC invoice, Base Sepolia → Stellar testnet CCTP | **`PAID`** | Burn succeeded; first mint failed because the hosted relayer secret was missing on Render, then failed with Stellar Contract #13 because the receiving wallet lacked the exact USDC trustline; after the correct trustline was added, resume completed and the invoice became `PAID`. |
+| 2 | `SF-ND4WMJ` | XLM invoice, paid from Android wallet | **`PARTIAL -> PAID`** | Android send flow showed `Memo: None` with no clear memo field; payment arrived without memo, was caught in Unmatched, and was resolved manually. |
+| 3 | `SF-WRCDPB` | XLM invoice, paid from Android wallet | **`OVERPAID`** | Amount exceeded the invoice; caught and shown as overpaid. |
+
+Settlement report and CSV were checked for the trial invoices. **Stated
+willingness-to-pay:** conditional **$9–19/month** (not a payment or validated
+price). **Zero paying users, zero revenue.**
+
+**Frictions found and fixes made:**
+
+1. Phone Chrome showed "Pay with Varial" as installed but unavailable because
+   the Android Varial app is not a browser extension. The pay page now detects
+   mobile / missing extension and shows a manual-payment panel with copyable
+   receiving wallet, exact amount, asset and memo, explaining that the laptop
+   Varial extension auto-adds the memo, phone users can pay manually only if
+   their wallet has a memo field or pay from Base inside MetaMask mobile
+   browser, and missing/wrong memos go to Unmatched for merchant resolution.
+   The desktop Varial flow is unchanged.
+2. The Android Varial send flow showed `Memo: None`; mobile instructions now
+   explicitly warn not to send without a memo if the wallet has no clear memo
+   field, and that missing/wrong-memo payments land in Unmatched.
+3. The hosted relayer secret was missing on Render. `CROSSCHAIN_RELAYER_SECRET`
+   is now documented as required for hosted Base CCTP resume/mint (value only
+   in Render's secret environment or local `.env`, never committed), and the
+   missing-secret UI/API says the hosted relayer is not configured, the burn is
+   saved, do not pay again, contact the operator and resume later.
+4. The receiving wallet lacked the correct USDC trustline issuer
+   `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` and minting failed
+   with raw Contract #13. USDC invoices now preflight the trustline on Horizon
+   testnet **before** Base approve/burn, block the burn with the exact asset
+   code + issuer to add, show trustline status/warning on the pay page and
+   dashboard row, and re-check on resume with the same clear message.
+
 ## Adversarial audit batch — 2026-12-24 (offline only)
 
 **Label:** offline/simulated only. No live testnet payments, contract deploys,
@@ -336,11 +377,16 @@ reuses `server/crosschain.js`:
    burn clears the saved entry and never calls process.
 
 `process` still requires the server's `CROSSCHAIN_RELAYER_SECRET` (returns
-`503` when unset) and the private invoice token; missing/wrong tokens return
-`403`. The Phase 4 flow is **offline tested only** (`test/base-pay.test.js`,
-28/28, mocked wallet/Base RPC/Iris): **no live browser-wallet Base Sepolia
-burn has been executed or claimed here** — the live CCTP proof files above
-come from the script-driven runs, not this browser flow.
+`503 RELAYER_NOT_CONFIGURED` with the hosted-relayer-not-configured message
+when unset) and the private invoice token; missing/wrong tokens return `403`.
+USDC invoices preflight the receiving wallet's testnet USDC trustline
+(`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`) before Base
+approve/burn and again on resume; missing trustlines are blocked with `400
+NO_TRUSTLINE` and the exact asset code + issuer. The Phase 4 automated browser
+suite is **offline tested** (`test/base-pay.test.js`, mocked
+wallet/Base RPC/Iris); a **real phone trial** completed `SF-T5ZUW2` from Base
+Sepolia to Stellar `PAID` (see Trial 1 above), while the script-driven live
+CCTP proof files above remain separate.
 
 ## Real examples — live Stellar testnet transactions
 
@@ -677,6 +723,12 @@ judge path and proof summary.
 - Live-batch docs + UI clarity tests (2026-12-24, pre-commit working tree):
   **597/597** passed (adds `test/ui-clarity.test.js` 2/2), 0 failed, exit 0;
   `cargo test` **11/11** passed, exit 0.
+- Mobile manual payment + USDC trustline preflight fix (2026-12-24, pre-commit
+  working tree): **607/607** passed (adds trustline/preflight/resume/relayer
+  and mobile manual-panel tests: `test/base-pay.test.js` 36/36,
+  `test/freighter.test.js` 23/23, `test/crosschain.test.js` 18/18,
+  `test/ui-clarity.test.js` 3/3), 0 failed, exit 0; `cargo test` **11/11**
+  passed, exit 0.
 - Soroban contract tests: **11/11** passed (`cargo test --manifest-path
   contracts/settlement-registry/Cargo.toml`).
 

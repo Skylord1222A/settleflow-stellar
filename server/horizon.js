@@ -205,6 +205,69 @@ function isValidPublicKey(key) {
   return typeof key === 'string' && StrKey.isValidEd25519PublicKey(key);
 }
 
+function usdcTrustlineMissingMessage(wallet, issuer) {
+  return `Receiving wallet ${wallet} has no testnet USDC trustline for issuer ${issuer}. `
+    + `Add the exact USDC trustline (asset code USDC, issuer ${issuer}) to the receiving wallet before paying from Base.`;
+}
+
+// Read-only Horizon check for the receiving wallet's USDC trustline. CCTP
+// mint_and_forward fails with Contract #13 when the receiver lacks the exact
+// issuer trustline, so callers block the Base burn/mint path until this passes.
+async function checkUsdcTrustline({
+  horizonUrl,
+  wallet,
+  issuer,
+  fetchImpl = fetch,
+} = {}) {
+  const base = { wallet, assetCode: 'USDC', issuer };
+  if (!isValidPublicKey(wallet)) {
+    return {
+      ...base, checked: false, error: true, ok: false, accountFunded: null, hasTrustline: null,
+      message: `Cannot check USDC trustline: invalid receiving wallet ${wallet}.`,
+    };
+  }
+  if (typeof issuer !== 'string' || !issuer.trim()) {
+    return {
+      ...base, checked: false, error: true, ok: false, accountFunded: null, hasTrustline: null,
+      message: 'Cannot check USDC trustline: USDC issuer is not configured.',
+    };
+  }
+  try {
+    const url = `${String(horizonUrl || '').replace(/\/$/, '')}/accounts/${encodeURIComponent(wallet)}`;
+    const res = await fetchImpl(url, { headers: { Accept: 'application/hal+json' } });
+    if (res.status === 404) {
+      return {
+        ...base, checked: true, error: false, ok: false, accountFunded: false, hasTrustline: false,
+        message: usdcTrustlineMissingMessage(wallet, issuer),
+      };
+    }
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      return {
+        ...base, checked: false, error: true, ok: false, accountFunded: null, hasTrustline: null,
+        message: `Could not check receiving wallet USDC trustline on Horizon (${res.status}): ${body.slice(0, 160)}`,
+      };
+    }
+    const account = await res.json();
+    const hasTrustline = (account.balances || []).some((b) =>
+      b
+      && b.asset_type !== 'native'
+      && b.asset_code === 'USDC'
+      && b.asset_issuer === issuer);
+    return {
+      ...base, checked: true, error: false, ok: hasTrustline, accountFunded: true, hasTrustline,
+      message: hasTrustline
+        ? `Receiving wallet has the testnet USDC trustline for issuer ${issuer}.`
+        : usdcTrustlineMissingMessage(wallet, issuer),
+    };
+  } catch (err) {
+    return {
+      ...base, checked: false, error: true, ok: false, accountFunded: null, hasTrustline: null,
+      message: `Could not check receiving wallet USDC trustline on Horizon: ${err && err.message ? err.message : err}`,
+    };
+  }
+}
+
 module.exports = {
   normalizeHorizonPayment,
   fetchWalletPayments,
@@ -212,4 +275,6 @@ module.exports = {
   ensureWalletBaseline,
   scanWallets,
   isValidPublicKey,
+  usdcTrustlineMissingMessage,
+  checkUsdcTrustline,
 };

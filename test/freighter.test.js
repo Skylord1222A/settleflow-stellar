@@ -660,7 +660,16 @@ async function flush(rounds = 20) {
   for (let i = 0; i < rounds; i++) await new Promise((r) => setImmediate(r));
 }
 
-function runPayPage({ freighterApi, fetchHandler, sourceValue = '', intervalHook = null }) {
+const DEFAULT_TRUSTLINE = {
+  checked: true, error: false, ok: true, accountFunded: true, hasTrustline: true,
+  assetCode: 'USDC', issuer: USDC_ISSUER, wallet: WALLET_A,
+  message: `Receiving wallet has the testnet USDC trustline for issuer ${USDC_ISSUER}.`,
+};
+
+function runPayPage({
+  freighterApi, fetchHandler, sourceValue = '', intervalHook = null,
+  navigator = undefined, trustline = DEFAULT_TRUSTLINE,
+}) {
   const elements = new Map();
   function makeEl(id, extra = {}) {
     const el = {
@@ -679,10 +688,17 @@ function runPayPage({ freighterApi, fetchHandler, sourceValue = '', intervalHook
     'issuer', 'due', 'status-line', 'source-heading', 'not-found', 'convert-card',
     'quote-error', 'instr-op', 'instr-sendmax', 'instr-dest', 'instr-path',
     'instr-dest-wallet', 'instr-note', 'freighter-card', 'freighter-memo',
-    'freighter-pay-btn', 'freighter-status',
+    'freighter-pay-btn', 'freighter-status', 'manual-pay-card', 'manual-wallet',
+    'manual-amount', 'manual-asset', 'manual-issuer', 'manual-memo',
+    'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
+    'copy-issuer-btn', 'copy-memo-btn', 'trustline-status', 'base-card',
   ]) makeEl(id);
   elements.get('freighter-card').hidden = true;
   elements.get('freighter-status').hidden = true;
+  elements.get('manual-pay-card').hidden = true;
+  elements.get('manual-copy-status').hidden = true;
+  elements.get('trustline-status').hidden = true;
+  elements.get('base-card').hidden = true;
   const xlmOption = { disabled: false, textContent: '' };
   makeEl('source-select', {
     value: sourceValue,
@@ -693,6 +709,7 @@ function runPayPage({ freighterApi, fetchHandler, sourceValue = '', intervalHook
   const fetchMock = async (url, opts = {}) => {
     const entry = { url: String(url), opts };
     calls.push(entry);
+    if (entry.url.includes('/trustline?')) return jsonResponse({ trustline });
     return fetchHandler(entry);
   };
   const context = vm.createContext({
@@ -704,6 +721,7 @@ function runPayPage({ freighterApi, fetchHandler, sourceValue = '', intervalHook
     Error,
     console,
     window: freighterApi ? { freighterApi } : {},
+    ...(navigator ? { navigator } : {}),
     ...(intervalHook || {}),
   });
   vm.runInContext(payPageHtml(), context, { filename: 'pay.html' });
@@ -789,6 +807,7 @@ test('pay page: Pay with Varial signs the prepared tx and updates the page to PA
   await flush();
   assert.equal(elements.get('invoice-card').hidden, false);
   assert.equal(elements.get('freighter-card').hidden, false);
+  assert.equal(elements.get('manual-pay-card').hidden, true);
   assert.equal(elements.get('freighter-memo').textContent, 'SF-ABCDEF');
   assert.equal(xlmOption.disabled, false);
 
@@ -895,6 +914,7 @@ test('pay page: missing wallet, wrong network, rejection, no trustline and low b
   const missing = await runClick({ freighterApi: null, fetchHandler: baseFetch() });
   assert.match(missing.elements.get('freighter-status').textContent, /Varial wallet not found/i);
   assert.equal(missing.calls.some((c) => c.opts.method === 'POST'), false);
+  assert.equal(missing.elements.get('manual-pay-card').hidden, false);
 
   // 2. Wallet on the wrong network.
   const publicNet = makeFreighterMock({
@@ -959,4 +979,66 @@ test('pay page: missing wallet, wrong network, rejection, no trustline and low b
   });
   assert.match(lowErr.elements.get('freighter-status').textContent, /Low XLM balance/i);
   assert.equal(lowBal.calls.sign.length, 0);
+});
+
+test('pay page: mobile shows manual payment panel, copyable exact fields and no extension-required message', async () => {
+  const copied = [];
+  const mobileNavigator = {
+    userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+    maxTouchPoints: 5,
+    clipboard: { writeText: async (value) => { copied.push(value); } },
+  };
+  const run = runPayPage({
+    freighterApi: { isConnected: async () => ({ isConnected: false }) },
+    navigator: mobileNavigator,
+    fetchHandler: async ({ url }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  await flush();
+  const { elements } = run;
+  assert.equal(elements.get('manual-pay-card').hidden, false);
+  assert.equal(elements.get('freighter-card').hidden, true);
+  assert.equal(elements.get('manual-wallet').textContent, WALLET_A);
+  assert.equal(elements.get('manual-amount').textContent, '10.0');
+  assert.equal(elements.get('manual-asset').textContent, 'USDC');
+  assert.equal(elements.get('manual-issuer').textContent, USDC_ISSUER);
+  assert.equal(elements.get('manual-memo').textContent, 'SF-ABCDEF');
+  assert.equal(elements.get('trustline-status').hidden, false);
+  assert.match(elements.get('trustline-status').textContent, /USDC trustline on receiving wallet: OK/);
+  assert.ok(elements.get('trustline-status').textContent.includes(USDC_ISSUER));
+
+  const html = fs.readFileSync(path.join(ROOT, 'public', 'pay.html'), 'utf8');
+  assert.match(html, /id="manual-pay-card"/);
+  assert.match(html, /On a phone, Varial is a wallet app, not a browser extension/i);
+  assert.match(html, /Memo: None/);
+  assert.match(html, /MetaMask&rsquo;s mobile browser/);
+  assert.match(html, /Missing or wrong memo payments go to Unmatched/);
+  assert.match(html, /laptop <strong>Varial \(formerly Freighter\)<\/strong> browser extension can sign/);
+
+  for (const [btnId, expected] of [
+    ['copy-wallet-btn', WALLET_A],
+    ['copy-amount-btn', '10.0'],
+    ['copy-asset-btn', 'USDC'],
+    ['copy-issuer-btn', USDC_ISSUER],
+    ['copy-memo-btn', 'SF-ABCDEF'],
+  ]) {
+    await elements.get(btnId).listeners.click();
+    assert.equal(copied[copied.length - 1], expected, btnId);
+  }
+  assert.equal(copied.length, 5);
+  await flush();
+  assert.match(elements.get('manual-copy-status').textContent, /^Copied /);
+  assert.equal(elements.get('manual-copy-status').className, 'msg ok');
+
+  await elements.get('freighter-pay-btn').listeners.click();
+  await flush();
+  const message = elements.get('freighter-status').textContent;
+  assert.match(message, /On a phone, Varial is a wallet app, not a browser extension/i);
+  assert.match(message, /manual payment details/i);
+  assert.match(message, /MetaMask.*mobile browser/i);
+  assert.match(message, /Missing or wrong memo payments go to Unmatched/i);
+  assert.doesNotMatch(message, /installed but not available/i);
+  assert.equal(run.calls.some((c) => c.opts && c.opts.method === 'POST'), false);
 });

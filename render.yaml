@@ -9,13 +9,18 @@
 #     DEMO_SEED=1 loads the bundled public proof state on boot when the store
 #     is empty. The hosted service has DATABASE_URL configured in Render's
 #     secret environment for Neon Postgres snapshot persistence (not in git).
-#   - no signing key is configured in this blueprint: the hosted demo never
-#     signs payments or contract writes. Automatic on-chain attestation stays
-#     disabled (the server never receives an operator key here), and
-#     "Verify on Stellar" is only shown after an invoice or payment is
-#     confirmed on-chain. Wallet keys stay in local .env only; an operator key
-#     for real automatic attestation belongs in Render's secret env, never in
-#     git.
+#   - no signing key value is committed in this blueprint. The hosted demo
+#     never receives an operator key (SOROBAN_OPERATOR_SECRET), so automatic
+#     on-chain attestation stays disabled, and "Verify on Stellar" is only
+#     shown after an invoice or payment is confirmed on-chain. Wallet keys stay
+#     in local .env only; an operator key for real automatic attestation
+#     belongs in Render's secret env, never in git.
+#   - CROSSCHAIN_RELAYER_SECRET is required for hosted Base Sepolia CCTP
+#     resume/mint (server-side Stellar relayer secret). Supply it only in
+#     Render's secret environment or local .env, never in this file or git.
+#     Without it, the Base UI reports the hosted relayer is not configured,
+#     keeps the saved burn, and tells the user not to pay again and to resume
+#     later.
 #   - MERCHANT_TOKENS is required and synced from Render's environment
 #     dashboard (sync: false), never committed in this file or git.
 services:
@@ -45,4 +50,6 @@ services:
       - key: SETTLEMENT_CONTRACT_ID
         value: CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT
       - key: MERCHANT_TOKENS
+        sync: false
+      - key: CROSSCHAIN_RELAYER_SECRET
         sync: false

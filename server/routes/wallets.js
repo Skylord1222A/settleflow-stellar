@@ -1,7 +1,7 @@
 'use strict';
 // Watched wallets, Horizon scan and unmatched-payment routes.
 
-const { scanWallets, isValidPublicKey } = require('../horizon');
+const { scanWallets, isValidPublicKey, checkUsdcTrustline } = require('../horizon');
 const { tenantUnmatched } = require('../tenant');
 const { isPlainObject, readBody } = require('./shared');
 
@@ -46,6 +46,21 @@ async function handle(req, res, url, parts, ctx) {
 
   if (req.method === 'GET' && url.pathname === '/api/unmatched') {
     await sendJson(res, 200, { unmatched: tenantUnmatched(store, tenantId) });
+    return true;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/trustline') {
+    const wallet = String(url.searchParams.get('wallet') || '').trim();
+    if (!isValidPublicKey(wallet)) {
+      await sendJson(res, 400, { error: 'wallet must be a valid Stellar public key (G...)' });
+      return true;
+    }
+    const trustline = await checkUsdcTrustline({
+      horizonUrl: config.HORIZON_URL,
+      wallet,
+      issuer: config.USDC_ISSUER,
+    });
+    await sendJson(res, 200, { trustline });
     return true;
   }
 

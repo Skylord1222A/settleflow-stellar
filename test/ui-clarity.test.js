@@ -141,3 +141,40 @@ test('ui: Reset demo requires confirmation and does nothing when cancelled', asy
   assert.equal(resetCalls[0].method, 'POST');
   assert.equal(harness.elements['#scan-msg'].textContent, 'Demo reset to seeded state.');
 });
+
+test('ui: dashboard USDC invoice row shows a missing trustline warning without breaking the 8-column layout', async () => {
+  const USDC_ISSUER = 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5';
+  const WALLET = 'GAKDEMUODSWEDDC65BH3EGAEAU6X6V6CGYS36VWOIY6FIQFEB4U5XCQK';
+  const usdcInvoice = {
+    memoCode: 'SF-USD123', customer: 'Trustline Co', amount: '10.0',
+    asset: { code: 'USDC', issuer: USDC_ISSUER }, receivedAmount: '0.0',
+    status: 'UNPAID', receivingWallet: WALLET, dueDate: '2026-12-31',
+  };
+  const xlmInvoice = {
+    memoCode: 'SF-XLM123', customer: 'Native Co', amount: '5.0',
+    asset: { code: 'XLM' }, receivedAmount: '0.0',
+    status: 'UNPAID', receivingWallet: WALLET, dueDate: '2026-12-31',
+  };
+  const harness = loadDashboard({
+    responses: {
+      '/api/invoices': { invoices: [usdcInvoice, xlmInvoice] },
+      [`/api/trustline?wallet=${WALLET}`]: {
+        trustline: {
+          checked: true, error: false, ok: false, hasTrustline: false,
+          issuer: USDC_ISSUER, wallet: WALLET,
+          message: `Receiving wallet ${WALLET} has no testnet USDC trustline for issuer ${USDC_ISSUER}.`,
+        },
+      },
+    },
+  });
+  await harness.context.refreshInvoices();
+  const html = harness.elements['#invoice-table tbody'].innerHTML;
+  assert.match(html, /trustline-warning/);
+  assert.match(html, /USDC trustline missing on receiving wallet/);
+  assert.ok(html.includes(USDC_ISSUER));
+  assert.match(html, /before paying from Base/);
+  assert.equal((html.match(/<td/g) || []).length, 16, 'two invoice rows keep the 8-column layout');
+  const trustlineCalls = harness.calls.filter((c) => c.url.startsWith('/api/trustline?wallet='));
+  assert.ok(trustlineCalls.length >= 1);
+  assert.ok(trustlineCalls.every((c) => c.url === `/api/trustline?wallet=${WALLET}`));
+});

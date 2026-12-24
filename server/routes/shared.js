@@ -5,6 +5,9 @@ const fs = require('fs');
 const path = require('path');
 
 const MAX_BODY_BYTES = 1e6;
+const RELAYER_NOT_CONFIGURED_MESSAGE =
+  'Hosted cross-chain relayer not configured (CROSSCHAIN_RELAYER_SECRET is missing on the server). '
+  + 'Your Base burn is saved on-chain — do not pay again. Contact the operator, then click "Resume interrupted payment" later.';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -124,6 +127,7 @@ function sendMerchantPageAuthRequired(res, isHtml) {
 
 module.exports = {
   MAX_BODY_BYTES,
+  RELAYER_NOT_CONFIGURED_MESSAGE,
   MIME,
   writeJson,
   createSendJson,

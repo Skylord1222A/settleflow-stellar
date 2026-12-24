@@ -2,7 +2,7 @@
 // Tenant-scoped CCTP V2 cross-chain settlement route.
 
 const { normalizeBurnTxHash } = require('../crosschain');
-const { isPlainObject, readBody } = require('./shared');
+const { isPlainObject, readBody, RELAYER_NOT_CONFIGURED_MESSAGE } = require('./shared');
 
 async function handle(req, res, url, parts, ctx) {
   const { store, config, sendJson, processCrosschainBurnOnce, tenantId } = ctx;
@@ -19,7 +19,10 @@ async function handle(req, res, url, parts, ctx) {
     return true;
   }
   if (!config.CROSSCHAIN_RELAYER_SECRET) {
-    await sendJson(res, 503, { error: 'cross-chain relayer not configured (CROSSCHAIN_RELAYER_SECRET)' });
+    await sendJson(res, 503, {
+      error: RELAYER_NOT_CONFIGURED_MESSAGE,
+      code: 'RELAYER_NOT_CONFIGURED',
+    });
     return true;
   }
   try {

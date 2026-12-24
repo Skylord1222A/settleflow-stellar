@@ -94,7 +94,8 @@ test('render.yaml: free plan, npm start, health check, no secrets, contract ID m
   assert.match(yaml, /key:\s*MERCHANT_TOKENS\s*\n\s*sync:\s*false/);
   assert.ok(!/key:\s*MERCHANT_TOKENS\s*\n\s*value:/.test(yaml), 'MERCHANT_TOKENS must not be committed in render.yaml');
   assert.ok(!SECRET_RE.test(yaml), 'render.yaml must not contain secret keys');
-  assert.ok(!/_SECRET/.test(yaml), 'render.yaml must not reference *_SECRET env vars');
+  assert.match(yaml, /key:\s*CROSSCHAIN_RELAYER_SECRET\s*\n\s*sync:\s*false/);
+  assert.ok(!/key:\s*\w*_SECRET\s*\n\s*value:/.test(yaml), 'secret env values must never be committed in render.yaml');
 
   const deploy = JSON.parse(fs.readFileSync(path.join(ROOT, 'proofs', 'soroban-deploy.json'), 'utf8'));
   assert.match(yaml, new RegExp(`value:\\s*${deploy.contractId}`));

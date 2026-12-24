@@ -85,7 +85,10 @@ The repo ships a Render Blueprint (`render.yaml`). Two ways to deploy:
      testnet Horizon/Soroban URLs, testnet USDC issuer,
      `SETTLEMENT_CONTRACT_ID=CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT`,
      `MERCHANT_TOKENS` (`sync: false` — set it in the Render dashboard; use
-     `demo-merchant-token=default` for the public demo)
+     `demo-merchant-token=default` for the public demo),
+     `CROSSCHAIN_RELAYER_SECRET` (`sync: false` — required for hosted Base
+     Sepolia CCTP resume/mint; set the value only in Render's secret
+     environment or local `.env`, never commit it)
 4. Auto-deploy is enabled on `master`; the live URL is
    `https://settleflow-stellar.onrender.com`.
 
@@ -118,13 +121,19 @@ Free-tier honest notes:
   connection string into `DATABASE_URL`; leave it unset to keep the original
   local JSON-only store. Single-row last-write-wins snapshot, not a backup/HA
   or multi-instance schema.
-- **No signing keys in this blueprint:** the hosted demo never signs payments
-  and gets no operator key (`SOROBAN_OPERATOR_SECRET`), so automatic on-chain
-  attestation stays disabled and no "Verify on Stellar" success link is shown
-  until an invoice or payment is confirmed on-chain. Only public testnet config
-  values are in `render.yaml`; `MERCHANT_TOKENS` is `sync: false` and supplied
+- **Hosted relayer config (Base Sepolia CCTP resume/mint):**
+  `CROSSCHAIN_RELAYER_SECRET` is required in Render's **secret** environment
+  for hosted Base CCTP resume/mint (`sync: false`; set the value in Render or
+  local `.env` only — never commit it or put a value in `render.yaml`). If it
+  is missing, the API returns `503 RELAYER_NOT_CONFIGURED` and the buyer UI
+  says the hosted cross-chain relayer is not configured, that the Base burn is
+  saved, not to pay again, and to contact the operator and use "Resume
+  interrupted payment" later. The hosted demo still configures no
+  `SOROBAN_OPERATOR_SECRET`, so automatic on-chain attestation stays disabled
+  and no "Verify on Stellar" success link is shown until an invoice or payment
+  is confirmed on-chain. `MERCHANT_TOKENS` is also `sync: false` and supplied
   from Render's secret env (use `demo-merchant-token=default` for the public
-  demo, or real tokens for any non-demo use), and any operator key belongs in
+  demo, or real tokens for any non-demo use). Any operator key belongs in
   Render secret env too (never in git).
 
 ## Next milestones
