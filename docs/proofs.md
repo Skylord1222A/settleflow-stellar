@@ -91,9 +91,10 @@ reconstruction against chain state; no offline test is labelled live.
 
 ## Trial 1 — 2026-12-24 phone trial (role-only)
 
-**Label:** 1 completed real phone trial on testnet, carried out by a role-only
-**Web3 developer/tester** (tester name not published). This is not a paying
-customer, signup, or revenue. **Zero paying users and zero revenue remain.**
+**Label:** Trial 1 of **2 completed real phone trials** on testnet, carried out
+by a role-only **Web3 developer/tester** (tester name not published). This is
+not a paying customer, signup, or revenue. **Zero paying users and zero revenue
+remain.**
 
 | Case | Invoice memo | Path / asset | Observed result | Notes |
 |---|---|---|---|---|
@@ -129,6 +130,40 @@ price). **Zero paying users, zero revenue.**
    testnet **before** Base approve/burn, block the burn with the exact asset
    code + issuer to add, show trustline status/warning on the pay page and
    dashboard row, and re-check on resume with the same clear message.
+
+## Trial 2 — 2026-12-24 phone trial (role-only)
+
+**Label:** Trial 2 of **2 completed real phone trials** on testnet, carried out
+by a role-only **Studio ops/agency manager** (tester name not published). This
+is not a paying customer, signup, or revenue. **Zero paying users and zero
+revenue remain.**
+
+| Step / case | Invoice / memo | Observed result | Evidence / notes |
+|---|---|---|---|
+| 1 | `SF-KTBXNV` | **Verified on Stellar** | Tester verified the seeded confirmed invoice on Stellar. |
+| 2 | `SF-NOPE99` → `SF-NOPE98` | **Resolved to `PAID`** | Wrong-memo payment reviewed in Unmatched and resolved to unpaid invoice `SF-NOPE98`; resolution confirmation set the invoice to `PAID`. |
+| 3 | `SF-ZXS887` | **`PARTIAL -> PAID`** | Created 2 XLM invoice; missing-memo payments were caught in Unmatched and resolved manually until `PAID`. Tx hashes: [`2a3dcfea76156caf50edf67f19661c6e93d7960ddd71475769b801d2040b19aa`](https://stellar.expert/explorer/testnet/tx/2a3dcfea76156caf50edf67f19661c6e93d7960ddd71475769b801d2040b19aa) and [`e012439c5739e01e947778f601e59381201a75d39bdd5bbc4d6c141b68855a4a`](https://stellar.expert/explorer/testnet/tx/e012439c5739e01e947778f601e59381201a75d39bdd5bbc4d6c141b68855a4a). |
+| 4 | `SF-46UR82` | **`OVERPAID`** | Created 2 XLM invoice; received 5 XLM and the invoice showed `OVERPAID`. Tx hash: [`aa1859a6cde7ee39ab27b32844c1ef6ce794c80bd5913feebeeec1f8bb9fcc45`](https://stellar.expert/explorer/testnet/tx/aa1859a6cde7ee39ab27b32844c1ef6ce794c80bd5913feebeeec1f8bb9fcc45). |
+
+Settlement report and CSV were checked for the trial invoices. **Stated
+willingness-to-pay:** conditional **$19/month** if mobile wallet connect/SEP-7
+is smooth (not a payment or validated price). **Zero paying users, zero
+revenue.**
+
+**Feedback:**
+
+- Mobile Varial connect was expected to work like MetaMask on Base.
+- The SEP-7 button/QR was present, but Varial opened black/stuck.
+- The Varial Android memo field was unclear.
+- The tester liked unmatched resolution, clear `PARTIAL`/`PAID`/`OVERPAID`
+  statuses, copyable manual fields, and the report/bookkeeping workflow.
+
+**Next upgrade — documented, not built:** Stellar WalletConnect mobile
+connect/sign with an editable buyer amount, destination/asset/memo locked, and
+projected `PARTIAL`/`PAID`/`OVERPAID` status before signing. Reown dashboard
+maintenance blocked project ID creation on 24 Dec 2026, so this upgrade is
+**not claimed as built**. The manual copy panel, SEP-7 button/QR and Base
+Sepolia fallbacks remain in place.
 
 ## Adversarial audit batch — 2026-12-24 (offline only)
 
@@ -665,7 +700,7 @@ before exposing any **Verify on Stellar** link (dashboard and full buyer page):
   `c87fea5ed5642253c1ff5640e9767b1c9e85496b82e32fc5338f6696f22b3099`) remains
   historical/legacy only.
 
-Testnet only, 1 completed trial, zero paying users and zero revenue.
+Testnet only, 2 completed phone trials, zero paying users and zero revenue.
 
 ## Automatic on-chain attestation (Phase 3)
 

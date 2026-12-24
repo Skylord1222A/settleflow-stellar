@@ -1,0 +1,54 @@
+{
+  "trial": 2,
+  "date": "2026-12-24",
+  "network": "TESTNET",
+  "roleOnly": true,
+  "testerRole": "Studio ops/agency manager",
+  "testerNamePublished": false,
+  "trialLabel": "Completed role-only phone trial; feedback, not a customer, signup or payment.",
+  "completedPhoneTrials": 2,
+  "payingUsers": 0,
+  "revenue": 0,
+  "evidence": {
+    "verifiedOnStellar": "SF-KTBXNV",
+    "resolvedWrongMemo": {
+      "wrongMemo": "SF-NOPE99",
+      "resolvedToInvoice": "SF-NOPE98",
+      "status": "PAID"
+    },
+    "missingMemoPartialToPaid": {
+      "invoiceMemo": "SF-ZXS887",
+      "invoiceAmount": "2 XLM",
+      "statusFlow": "PARTIAL -> PAID",
+      "txHashes": [
+        "2a3dcfea76156caf50edf67f19661c6e93d7960ddd71475769b801d2040b19aa",
+        "e012439c5739e01e947778f601e59381201a75d39bdd5bbc4d6c141b68855a4a"
+      ]
+    },
+    "overpaid": {
+      "invoiceMemo": "SF-46UR82",
+      "invoiceAmount": "2 XLM",
+      "receivedAmount": "5 XLM",
+      "status": "OVERPAID",
+      "txHash": "aa1859a6cde7ee39ab27b32844c1ef6ce794c80bd5913feebeeec1f8bb9fcc45"
+    },
+    "reportAndCsvChecked": true
+  },
+  "feedback": [
+    "Mobile Varial connect was expected to work like MetaMask on Base.",
+    "SEP-7 button/QR was present but Varial opened black/stuck.",
+    "Varial Android memo field was unclear.",
+    "Liked unmatched resolution, clear PARTIAL/PAID/OVERPAID statuses, copyable manual fields, and report/bookkeeping."
+  ],
+  "conditionalWtp": "$19/month if mobile wallet connect/SEP-7 is smooth; stated willingness-to-pay, not revenue",
+  "nextUpgradeNotBuilt": {
+    "summary": "Stellar WalletConnect mobile connect/sign with editable buyer amount, destination/asset/memo locked, and projected PARTIAL/PAID/OVERPAID status",
+    "status": "planned, not built or claimed as built",
+    "blocker": "Reown dashboard maintenance blocked project ID creation on 2026-12-24",
+    "fallbacksKept": [
+      "manual copy fields",
+      "SEP-7 button/QR",
+      "Base Sepolia"
+    ]
+  }
+}

@@ -811,6 +811,9 @@ test('report: buildHtml has mobile viewport/responsive CSS, badges and summary c
   assert.match(html, /1 paid, 0 partial/);
   assert.match(html, /1 unmatched payments/);
   assert.match(html, /Honest limits/);
+  assert.match(html, /2 completed phone trials/i);
+  assert.match(html, /zero paying users/i);
+  assert.match(html, /zero revenue/i);
 });
 
 // ===========================================================================
@@ -1509,7 +1512,7 @@ test('public: dashboard HTML has viewport, forms, wrapped tables, links, honest 
   assert.equal((html.match(/class="table-wrap"/g) || []).length, 2);
   assert.match(html, /Honest limits/);
   assert.match(html, /Testnet only/i);
-  assert.match(html, /1 completed trial/i);
+  assert.match(html, /2 completed phone trials/i);
   assert.match(html, /zero paying users/i);
   assert.match(html, /zero revenue/i);
   assert.match(html, /Deterministic, not AI/i);
@@ -1581,7 +1584,7 @@ test('docs: README has live URL/Node 24/contract+tx proof/honest limits; moved l
   assert.match(readme, /Legacy Soroban contract/i);
   assert.match(readme, /Honest limits/);
   assert.match(readme, /Testnet only/i);
-  assert.match(readme, /1 completed trial/i);
+  assert.match(readme, /2 completed phone trials/i);
   assert.match(readme, /zero paying users/i);
   assert.ok(proofsDoc.includes('CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7'));
   assert.ok(proofsDoc.includes('CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE'));

@@ -87,7 +87,7 @@ machine-readable evidence in `proofs/`.
 
 Fresh live batch (2026-12-24): **11/11 cases passed** on **LIVE Stellar testnet / Base Sepolia** (A–K: XLM exact/partial/overpay/wrong-memo + resolve, USDC test-token exact/partial, XLM→USDC path payment, replay with no double-counting, Base Sepolia CCTP exact + wrong-memo resolve, canonical Soroban attestation read-back **30/30**). Spent `2.1105238` XLM, invoiced `1.849844` test-token USDC, burned `1.2` Base Sepolia USDC; all caps OK. The proof file was reconstructed read-only after an original proof-write crash (documented honestly; no new transactions during reconstruction): [`proofs/live-testnet-batch-2026-12-24.json`](proofs/live-testnet-batch-2026-12-24.json); full table in [docs/proofs.md](docs/proofs.md).
 
-**Trial 1 (2026-12-24, real phone trial — 1 completed trial, role-only Web3 dev/tester):**
+**Trial 1 (2026-12-24, real phone trial — role-only Web3 dev/tester; 1 of 2 completed phone trials):**
 one tester completed a real phone trial on testnet (`SF-T5ZUW2`, Base Sepolia →
 Stellar `PAID`), plus two manual-settlement cases (`SF-ND4WMJ` XLM without
 memo arrived `PARTIAL -> PAID`, `SF-WRCDPB` `OVERPAID`). Report and CSV were
@@ -102,6 +102,29 @@ wallet/amount/asset/memo and clear memo warnings, USDC trustline preflight
 before Base approve/burn plus pay-page/dashboard warnings and re-check on
 resume, and clearer hosted `CROSSCHAIN_RELAYER_SECRET` setup/error wording.
 Tester name is not published. Details: [docs/proofs.md](docs/proofs.md#trial-1--2026-12-24-phone-trial-role-only).
+
+**Trial 2 (2026-12-24, real phone trial — role-only Studio ops/agency manager; 2 of 2 completed phone trials):**
+a second role-only tester (Studio ops/agency manager, name not published)
+completed a real phone trial on testnet. Evidence: verified `SF-KTBXNV` on
+Stellar; resolved wrong-memo `SF-NOPE99` to `SF-NOPE98` (`PAID`); created
+`SF-ZXS887` (2 XLM) and resolved missing-memo payments `PARTIAL -> PAID` (txs
+[`2a3dcfea76156caf50edf67f19661c6e93d7960ddd71475769b801d2040b19aa`](https://stellar.expert/explorer/testnet/tx/2a3dcfea76156caf50edf67f19661c6e93d7960ddd71475769b801d2040b19aa)
+and
+[`e012439c5739e01e947778f601e59381201a75d39bdd5bbc4d6c141b68855a4a`](https://stellar.expert/explorer/testnet/tx/e012439c5739e01e947778f601e59381201a75d39bdd5bbc4d6c141b68855a4a));
+created `SF-46UR82` (2 XLM), received 5 XLM, `OVERPAID` (tx
+[`aa1859a6cde7ee39ab27b32844c1ef6ce794c80bd5913feebeeec1f8bb9fcc45`](https://stellar.expert/explorer/testnet/tx/aa1859a6cde7ee39ab27b32844c1ef6ce794c80bd5913feebeeec1f8bb9fcc45)).
+Settlement report and CSV were checked. Feedback: mobile Varial connect was
+expected to work like MetaMask on Base; the SEP-7 button/QR was present but
+Varial opened black/stuck; the Varial Android memo field was unclear. The tester
+liked unmatched resolution, clear `PARTIAL`/`PAID`/`OVERPAID` statuses, copyable
+manual fields, and report/bookkeeping. Conditional WTP **$19/month** if mobile
+wallet connect/SEP-7 is smooth (**not revenue**). **Zero paying users and zero
+revenue remain.** Tester name is not published. **Next upgrade (planned, not
+built):** Stellar WalletConnect mobile connect/sign with editable buyer amount,
+destination/asset/memo locked, and projected `PARTIAL`/`PAID`/`OVERPAID`
+status. Reown dashboard maintenance blocked project ID creation on 24 Dec, so
+this is not claimed as built; manual, SEP-7 and Base fallbacks remain. Details:
+[docs/proofs.md](docs/proofs.md#trial-2--2026-12-24-phone-trial-role-only).
 
 ## How to run
 
@@ -120,10 +143,11 @@ Full API, layout and test detail: [docs/development.md](docs/development.md).
 
 ## Honest limits
 
-- **Testnet only; 1 completed trial, zero paying users and zero revenue.** No
-  mainnet, no real funds. One completed role-only phone trial on testnet is
-  documented above and in [docs/proofs.md](docs/proofs.md); it is feedback,
-  not a customer. Pricing (`$19/$49` on `/pricing`) is an unvalidated hypothesis:
+- **Testnet only; 2 completed phone trials, zero paying users and zero revenue.** No
+  mainnet, no real funds. Two completed role-only phone trials on testnet (Web3
+  developer/tester and studio ops/agency manager) are documented above and in
+  [docs/proofs.md](docs/proofs.md); they are feedback, not customers, signups or
+  payments. Pricing (`$19/$49` on `/pricing`) is an unvalidated hypothesis:
   nobody has paid or signed up, and stated willingness-to-pay in
   [docs/product.md](docs/product.md) is not revenue.
 - **Resolve demo uses a seeded copy.** The `SF-NOPE99` → `SF-NOPE98` flow uses a
@@ -154,7 +178,7 @@ Full API, layout and test detail: [docs/development.md](docs/development.md).
   **Reset demo** restores the seeded state for the default tenant only. Render's
   local disk is still ephemeral and the Postgres store is one JSONB row with
   last-write-wins semantics, not a backup/HA or multi-instance schema.
-- **Base Sepolia CCTP browser flow: one real phone trial, automated proof is offline-tested.** Trial 1 completed `SF-T5ZUW2` from Base Sepolia to Stellar `PAID`; the automated browser-wallet suite remains offline-tested. The flow needs an injected EVM wallet, Circle fee quote and funded Stellar relayer (`CROSSCHAIN_RELAYER_SECRET` is required for hosted Base CCTP resume/mint; set the value only in Render/local env, never commit). Before Base approve/burn, USDC invoices preflight the receiving wallet's testnet USDC trustline (`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`) and block the burn with the exact asset code + issuer if missing. Pending burn hashes live only in the browser's `localStorage`. If the hosted relayer secret is missing, the UI says the hosted relayer is not configured, the burn is saved, do not pay again, and to contact the operator and resume later.
+- **Base Sepolia CCTP browser flow: Trial 1 was the one real phone trial of this flow; automated proof is offline-tested.** Trial 1 completed `SF-T5ZUW2` from Base Sepolia to Stellar `PAID`; the automated browser-wallet suite remains offline-tested. The flow needs an injected EVM wallet, Circle fee quote and funded Stellar relayer (`CROSSCHAIN_RELAYER_SECRET` is required for hosted Base CCTP resume/mint; set the value only in Render/local env, never commit). Before Base approve/burn, USDC invoices preflight the receiving wallet's testnet USDC trustline (`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`) and block the burn with the exact asset code + issuer if missing. Pending burn hashes live only in the browser's `localStorage`. If the hosted relayer secret is missing, the UI says the hosted relayer is not configured, the burn is saved, do not pay again, and to contact the operator and resume later.
 - **Agent auto-pay is scaffold-grade.** Intent signatures use shared symmetric
   HMAC (`INTENT_SECRET`, ephemeral per boot on the hosted demo); the demo agent
   is testnet-only and refuses tampered/expired/unknown intents, with no further

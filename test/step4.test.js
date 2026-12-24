@@ -113,7 +113,7 @@ test('honest labels: pricing hypothesis is labelled unvalidated; dashboard state
   assert.match(dash, /Honest limits/);
   assert.match(dash, /Testnet only/i);
   assert.match(dash, /Deterministic, not AI/i);
-  assert.match(dash, /1 completed trial/i);
+  assert.match(dash, /2 completed phone trials/i);
   assert.match(dash, /zero paying users/i);
   assert.match(dash, /zero revenue/i);
   assert.match(dash, /Neon Postgres persistence/i);
@@ -121,13 +121,38 @@ test('honest labels: pricing hypothesis is labelled unvalidated; dashboard state
   assert.match(dash, /seeded state/i);
 });
 
-test('honest labels: README limits reflect 1 completed trial, paying users/revenue, Neon persistence and Reset demo', () => {
+test('honest labels: README limits reflect 2 completed phone trials, paying users/revenue, Neon persistence and Reset demo', () => {
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.match(readme, /1 completed trial/i);
+  const proofs = fs.readFileSync(path.join(ROOT, 'docs', 'proofs.md'), 'utf8');
+  const report = fs.readFileSync(path.join(ROOT, 'server', 'report.js'), 'utf8');
+  const trial2 = JSON.parse(fs.readFileSync(path.join(ROOT, 'proofs', 'trial-2.json'), 'utf8'));
+  assert.match(readme, /2 completed phone trials/i);
   assert.match(readme, /zero paying users/i);
   assert.match(readme, /zero revenue/i);
   assert.match(readme, /Neon Postgres persistence/i);
   assert.match(readme, /Reset demo/);
   assert.match(readme, /seeded state/i);
   assert.match(readme, /Testnet only/i);
+  assert.match(readme, /Trial 2/i);
+  assert.match(readme, /Studio ops\/agency manager/i);
+  assert.match(readme, /WalletConnect/i);
+  assert.match(readme, /Reown/i);
+  assert.match(readme, /not claimed as built/i);
+  assert.match(readme, /manual, SEP-7 and Base fallbacks remain/i);
+  assert.match(proofs, /## Trial 2 — 2026-12-24 phone trial \(role-only\)/);
+  assert.match(proofs, /2 completed phone trials/i);
+  assert.match(proofs, /Trial 2 of \*\*2 completed real phone trials\*\*/);
+  assert.match(proofs, /Studio ops\/agency manager/i);
+  assert.match(proofs, /projected `PARTIAL`\/`PAID`\/`OVERPAID`/);
+  assert.match(report, /2 completed phone trials/i);
+  const hashes = [
+    '2a3dcfea76156caf50edf67f19661c6e93d7960ddd71475769b801d2040b19aa',
+    'e012439c5739e01e947778f601e59381201a75d39bdd5bbc4d6c141b68855a4a',
+    'aa1859a6cde7ee39ab27b32844c1ef6ce794c80bd5913feebeeec1f8bb9fcc45',
+  ];
+  for (const h of hashes) {
+    assert.ok(readme.includes(h), `README missing Trial 2 tx ${h}`);
+    assert.ok(proofs.includes(h), `docs/proofs.md missing Trial 2 tx ${h}`);
+    assert.ok(JSON.stringify(trial2).includes(h), `proofs/trial-2.json missing Trial 2 tx ${h}`);
+  }
 });

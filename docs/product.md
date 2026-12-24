@@ -10,9 +10,9 @@ Pricing hypothesis, market feedback, and the deterministic matching/reporting ru
 | Business | **$49 / month** | **Unvalidated hypothesis** — nobody has paid |
 
 **Zero paying users. Zero revenue.** Nobody has signed up, nobody has paid $19
-or $49, and no merchant has processed a real invoice. One role-only phone trial
-completed on testnet (see [docs/proofs.md](proofs.md)) is feedback, not a
-customer or paying user. The `/pricing` page exists to
+or $49, and no merchant has processed a real invoice. Two role-only phone trials
+completed on testnet (see [docs/proofs.md](proofs.md)) are feedback, not
+customers or paying users. The `/pricing` page exists to
 state the hypothesis honestly and labels it **unvalidated** on the page and in
 the settlement report. $19/$49 are guesses, not validated market prices.
 
