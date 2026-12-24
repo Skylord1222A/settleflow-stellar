@@ -1,5 +1,5 @@
 'use strict';
-// SettleFlow Intelligence - Node server entry point.
+// SettleFlow - Node server entry point.
 // Wires storage, attestation, route modules and the background watcher.
 
 const http = require('http');
@@ -93,7 +93,7 @@ server.headersTimeout = 66_000;
 const PORT = Number(config.PORT);
 function listen() {
   server.listen(PORT, () => {
-    console.log(`SettleFlow Intelligence (testnet scaffold) running at http://localhost:${PORT}`);
+    console.log(`SettleFlow (testnet scaffold) running at http://localhost:${PORT}`);
     console.log(`  Horizon:  ${config.HORIZON_URL}`);
     console.log(`  Soroban:  ${config.SOROBAN_RPC_URL}${config.SETTLEMENT_CONTRACT_ID ? ` (registry: ${config.SETTLEMENT_CONTRACT_ID})` : ' (no registry configured)'}`);
     console.log(`  Persistence: ${snapshotStore ? 'Postgres snapshot (durable)' : 'local JSON file'}`);

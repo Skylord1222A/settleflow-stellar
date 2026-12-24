@@ -11,6 +11,16 @@ const ROOT = path.join(__dirname, '..');
 const SECRET_RE = /\bS[A-Z2-7]{55}\b/;
 const HASH_RE = /\b[0-9a-f]{64}\b/g;
 
+test('branding: visible name is SettleFlow, without the old Intelligence suffix', () => {
+  for (const file of [
+    'README.md', 'package.json', 'render.yaml', 'public/index.html',
+    'public/pricing.html', 'server/index.js', 'server/report.js',
+  ]) {
+    const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    assert.ok(!text.includes('Intelligence'), `${file} still shows old visible name`);
+  }
+});
+
 test('ci: GitHub Actions runs npm test and cargo test without secrets', () => {
   const workflowPath = path.join(ROOT, '.github', 'workflows', 'ci.yml');
   const yaml = fs.readFileSync(workflowPath, 'utf8');
@@ -50,14 +60,17 @@ test('routes: server/index.js delegates to route modules', () => {
   }
 });
 
-test('readme: problem, live link, 3-step judge path, key hashes, honest limits; details moved out', () => {
+test('readme: concise problem, 60-second demo, proof links, how to run, honest limits; details moved out', () => {
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  assert.match(readme, /^# SettleFlow — /m);
+  assert.ok(!readme.includes('Intelligence'), 'visible name must not include Intelligence');
   assert.match(readme, /^## Problem$/m);
-  assert.match(readme, /^## Live demo$/m);
-  assert.match(readme, /^## Judge in 3 steps$/m);
-  assert.match(readme, /^## Key transactions and contract$/m);
+  assert.match(readme, /^## 60-second judge demo$/m);
+  assert.match(readme, /^## Key proof links$/m);
+  assert.match(readme, /^## How to run$/m);
   assert.match(readme, /^## Honest limits$/m);
   assert.match(readme, /^## Docs$/m);
+  assert.equal((readme.match(/^## Honest limits$/gm) || []).length, 1, 'honest limits once');
   assert.ok(readme.includes('https://settleflow-stellar.onrender.com'));
   assert.ok((readme.match(HASH_RE) || []).length >= 10, 'key tx hashes stay in README');
   assert.ok(readme.includes('CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT'));
@@ -72,6 +85,9 @@ test('readme: problem, live link, 3-step judge path, key hashes, honest limits; 
   assert.ok(!SECRET_RE.test(readme), 'README must not contain secret keys');
 
   for (const movedHeading of [
+    /^## Live demo/m,
+    /^## Judge in 3 steps/m,
+    /^## Key transactions and contract/m,
     /^## Final proof table/m,
     /^## CCTP V2 cross-chain hook/m,
     /^## Run, API, stack/m,

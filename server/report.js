@@ -130,7 +130,7 @@ function buildHtml(report) {
 </style>
 </head>
 <body>
-  <h1>SettleFlow Intelligence &mdash; Settlement Report</h1>
+  <h1>SettleFlow &mdash; Settlement Report</h1>
   <p class="meta">Generated ${esc(report.generatedAt)} &middot; Stellar testnet &middot;
      deterministic rule-based matching (not AI)</p>
   <p class="meta">${report.summary.invoiceCount} invoices &middot;

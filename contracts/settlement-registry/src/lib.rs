@@ -1,5 +1,5 @@
 #![no_std]
-//! SettleFlow Intelligence — settlement registry (Stellar Soroban contract).
+//! SettleFlow — settlement registry (Stellar Soroban contract).
 //!
 //! TESTNET only. No users, no revenue, no real value. Deterministic, not AI.
 //! Deployed to Soroban TESTNET (see README for the current contract ID and tx

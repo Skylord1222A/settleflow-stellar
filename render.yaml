@@ -1,4 +1,4 @@
-# Render Blueprint — SettleFlow Intelligence (free plan, no credit card).
+# Render Blueprint — SettleFlow (free plan, no credit card).
 #
 # Deploy: Render Dashboard -> New -> Blueprint -> pick this repo -> Apply.
 # Render reads this file and creates the web service below.
