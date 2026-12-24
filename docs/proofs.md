@@ -159,17 +159,24 @@ revenue.**
   statuses, copyable manual fields, and the report/bookkeeping workflow.
 
 **Current phone flow:** manual copy-and-paste is the main phone method (receiving
-wallet, remaining amount, asset, issuer for non-XLM assets and memo, each
-copyable). SEP-7 is secondary/fallback because Varial Android opened black/stuck
-in Trial 2; Base from MetaMask is the USDC cross-chain secondary option. Desktop
-Chrome keeps Varial extension connect/sign.
+wallet, remaining balance, amount to send from the editable amount input, asset,
+issuer for non-XLM assets and memo, each copyable). **Pay from Base MetaMask** is
+second for USDC cross-chain; SEP-7 is third as a fallback with a blank/black-screen
+warning because Varial Android opened black/stuck in Trial 2. Desktop Chrome
+keeps Varial extension connect/sign prominent.
+
+**Buyer page update — built, offline-tested (2026-12-25):** editable buyer
+amount before signing, defaulting to remaining balance, with projected `PARTIAL`/`PAID`/`OVERPAID` status and remaining after payment; destination,
+asset, issuer and memo stay locked from the invoice. The edited amount applies to
+manual fields, Varial extension prepare/submit, and Base MetaMask prepare (Base
+rejects a non-zero 7th decimal because Base USDC has 6 decimals). Base
+burn/relayer/CCTP logic is unchanged; no live signing or payments were performed
+for this update.
 
 **Next upgrade — documented, not built:** Stellar WalletConnect mobile
-connect/sign with an editable buyer amount, destination/asset/memo locked, and
-projected `PARTIAL`/`PAID`/`OVERPAID` status before signing. Reown dashboard
-maintenance blocked project ID creation on 24 Dec 2026, so this upgrade is
-**not claimed as built**. The manual copy panel, SEP-7 button/QR and Base
-Sepolia fallbacks remain in place.
+connect/sign. Reown dashboard maintenance blocked project ID creation on 24 Dec
+2026, so this upgrade is **not claimed as built**. The manual copy panel, Base
+Sepolia flow and SEP-7 button/QR remain in place.
 
 ## Adversarial audit batch — 2026-12-24 (offline only)
 
@@ -270,14 +277,14 @@ No new live evidence is claimed.
 | `test/agent.test.js` — any-asset payment / agent link | **16/16 passed, exit 0** | offline, no network | `test/agent.test.js` |
 | `test/agentpay.test.js` — agent auto-pay / private link | **16/16 passed, exit 0** | offline, no network | `test/agentpay.test.js` |
 | `test/crosschain.test.js` — CCTP V2 cross-chain settlement | **17/17 passed, exit 0** | offline, no network | `test/crosschain.test.js` |
-| `test/base-pay.test.js` — Pay from Base (Phase 4): fee gross-up, plan/calldata, token-gated buyer endpoints, burn ownership, pay.html wallet/progress/resume | **28/28 passed, exit 0** | offline, mocked EIP-1193 wallet/Base RPC/server endpoints — no live browser-wallet burn claimed | `test/base-pay.test.js` |
+| `test/base-pay.test.js` — Pay from Base (Phase 4): fee gross-up, plan/calldata, token-gated buyer endpoints, burn ownership, pay.html wallet/progress/resume, editable Base amount | **41/41 passed, exit 0** | offline, mocked EIP-1193 wallet/Base RPC/server endpoints — no live browser-wallet burn claimed | `test/base-pay.test.js` |
 | `test/endpoints.test.js` — endpoint audit + regressions | **17/17 passed, exit 0** | offline, no network | `test/endpoints.test.js` |
 | `test/volume2.test.js` — Volume 2 planners + simulations | **4/4 passed, exit 0** | offline, no network | `test/volume2.test.js` |
 | `test/dedup-identity.test.js` — operation-id/paging-token dedup | **6/6 passed, exit 0** | offline, no network | `test/dedup-identity.test.js` |
 | `test/auth-persistence.test.js` — merchant token auth + tenant isolation + atomic persistence/recovery | **25/25 passed, exit 0** | offline, no network | `test/auth-persistence.test.js` |
 | `test/merchant-pg.test.js` — Phase 5: one active token per merchant tenant, ordered Postgres snapshot queue, redeploy simulation, HTTP wait/fail-closed on 503 | **9/9 passed, exit 0** | offline, fake `pg` pool + ephemeral server — this test does not exercise live Neon connectivity | `test/merchant-pg.test.js` |
 | `test/phase6.test.js` — Phase 6: GitHub Actions workflow, route-module split, README cleanup and docs link checks | **4/4 passed, exit 0** | offline, no network | `test/phase6.test.js` |
-| `test/freighter.test.js` — Varial (formerly Freighter) pay-button flow (Prepare/Submit API + pay-page UI) | all passed, exit 0 | offline, mocked wallet/Horizon | `test/freighter.test.js` |
+| `test/freighter.test.js` — Varial (formerly Freighter) pay-button flow (Prepare/Submit API + pay-page UI), editable buyer amount and phone card order | **37/37 passed, exit 0** | offline, mocked wallet/Horizon | `test/freighter.test.js` |
 | `test/attestation.test.js` — auto-attestation, watcher sync, retries, verify links | **23/23 passed, exit 0** | offline, mocked Soroban invoke | `test/attestation.test.js` |
 | `test/resolve-unmatched.test.js` — deterministic suggestions, confirm/undo, attestation lifecycle, persistence, report/CSV/buyer agreement, demo seed | **20/20 passed, exit 0** | offline, mocked Soroban invoke, fake Postgres snapshot pool | `test/resolve-unmatched.test.js` |
 | `test/resolve-unmatched-api.test.js` — merchant auth gate, tenant/shared-wallet isolation, simultaneous double-click resolution, undo lock, buyer/report/CSV agreement, demo reset | **5/5 passed, exit 0** | offline, ephemeral server + temp store | `test/resolve-unmatched-api.test.js` |
@@ -781,6 +788,11 @@ judge path and proof summary.
   encoder with Reed-Solomon error correction, feature patterns, mask selection,
   quiet-zone/finder checks and over-capacity fallback, no dependency added),
   0 failed, exit 0; `cargo test` **11/11** passed, exit 0.
+- Editable buyer amount + phone order fix (2026-12-25, pre-commit working
+  tree): **627/627** passed, 0 failed, exit 0 (`test/freighter.test.js` 37/37,
+  `test/base-pay.test.js` 41/41); `cargo test` **11/11** passed, 0 failed,
+  exit 0. Offline only — no live signing or payments; Base burn/relayer/CCTP
+  logic unchanged.
 - Soroban contract tests: **11/11** passed (`cargo test --manifest-path
   contracts/settlement-registry/Cargo.toml`).
 

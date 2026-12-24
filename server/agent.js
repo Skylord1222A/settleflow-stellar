@@ -69,7 +69,7 @@ async function quoteXlmPath(horizonUrl, { destinationAsset, destinationAmount })
 // invoice: store invoice record. quote: output of quoteXlmPath (required only
 // when source != invoice asset). Throws Errors with statusCode for bad input.
 // ---------------------------------------------------------------------------
-function buildPaymentInstructions(invoice, source, quote) {
+function buildPaymentInstructions(invoice, source, quote, options = {}) {
   if (typeof source !== 'string') {
     throw Object.assign(new Error('source must be "XLM" or the invoice asset code'), { statusCode: 400 });
   }
@@ -82,7 +82,15 @@ function buildPaymentInstructions(invoice, source, quote) {
       { statusCode: 409 }
     );
   }
-  const destAmount = fromStroops(remaining);
+  const requested = options && options.amountStroops;
+  const payStroops = requested === undefined || requested === null ? remaining : requested;
+  if (typeof payStroops !== 'bigint' || payStroops <= 0n) {
+    throw Object.assign(
+      new Error('payment amount must be greater than zero'),
+      { statusCode: 400, code: 'INVALID_AMOUNT' }
+    );
+  }
+  const destAmount = fromStroops(payStroops);
 
   // Direct payment in the invoice's own asset.
   if (src === invAsset) {

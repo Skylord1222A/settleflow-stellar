@@ -298,6 +298,83 @@ test('base plan: partial invoice charges only the remaining amount grossed up fo
   assert.equal(burn - BigInt(plan.fee.protocolFeeCanonical), 6750000n);
 });
 
+test('base plan: buyer-edited amount overrides target while hook recipient and memo stay locked', () => {
+  const inv = fixtureInvoice({ amount: '10.0' });
+  const target = basePaymentTarget(inv, '4.0');
+  assert.equal(target.remaining, '4.0');
+  assert.equal(target.invoiceRemaining, '10.0');
+  assert.equal(target.targetCanonical, 4000000n);
+
+  const plan = buildBasePaymentPlan({ invoice: inv, amount: '4.5', feeQuote: { minimumFee: 1.3 } });
+  assert.equal(plan.remaining, '4.5');
+  assert.equal(plan.invoiceRemaining, '10.0');
+  assert.equal(plan.target, '4.5');
+  assert.equal(plan.targetCanonical, '4500000');
+  assert.equal(plan.net, '4.5');
+  assert.equal(plan.netCanonical, '4500000');
+  const burn = BigInt(plan.burnAmountCanonical);
+  assert.ok(burn > 4500000n);
+  assert.equal(burn - BigInt(plan.fee.protocolFeeCanonical), 4500000n);
+  const hook = parseHookData(plan.hookData);
+  assert.equal(hook.forwardRecipient, MERCHANT);
+  assert.equal(hook.memo, 'SF-ABC234');
+
+  const over = buildBasePaymentPlan({ invoice: inv, amount: '12.5', feeQuote: { minimumFee: 1.3 } });
+  assert.equal(over.target, '12.5');
+  assert.equal(over.targetCanonical, '12500000');
+  assert.equal(over.invoiceRemaining, '10.0');
+
+  for (const bad of ['0', '0.0', '-1', 'abc', '1.00000001', '']) {
+    assert.throws(
+      () => basePaymentTarget(inv, bad),
+      (e) => e.code === 'INVALID_AMOUNT' && e.statusCode === 400,
+      bad
+    );
+  }
+  assert.throws(
+    () => basePaymentTarget(inv, '1.0000001'),
+    (e) => e.code === 'UNSUPPORTED_PRECISION' && e.statusCode === 400
+  );
+});
+
+test('base prepare: edited amount is validated before Iris and grossed up in the plan', async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls++;
+    return jsonResponse([
+      { finalityThreshold: 500, minimumFee: 0 },
+      { finalityThreshold: 1000, minimumFee: 1.3 },
+    ]);
+  };
+  const plan = await prepareBasePayment({
+    invoice: fixtureInvoice({ amount: '10.0' }),
+    amount: '4.0',
+    irisUrl: 'https://iris.test/',
+    fetchImpl,
+  });
+  assert.equal(calls, 1);
+  assert.equal(plan.remaining, '4.0');
+  assert.equal(plan.invoiceRemaining, '10.0');
+  assert.equal(plan.targetCanonical, '4000000');
+  assert.equal(plan.net, '4.0');
+  assert.ok(BigInt(plan.burnAmountCanonical) > 4000000n);
+
+  calls = 0;
+  await assert.rejects(
+    () => prepareBasePayment({
+      invoice: fixtureInvoice(), amount: '0', irisUrl: 'https://iris.test/', fetchImpl,
+    }),
+    (e) => e.code === 'INVALID_AMOUNT' && e.statusCode === 400
+  );
+  await assert.rejects(
+    () => prepareBasePayment({
+      invoice: fixtureInvoice(), amount: '1.0000001', irisUrl: 'https://iris.test/', fetchImpl,
+    }),
+    (e) => e.code === 'UNSUPPORTED_PRECISION'
+  );
+  assert.equal(calls, 0);
+});
+
 test('base plan: invalid fee quotes and threshold fallback are handled', () => {
   for (const bad of [undefined, null, {}, { minimumFee: 'x' }, { minimumFee: -1 }, { minimumFee: 10000 }]) {
     assert.throws(
@@ -630,6 +707,66 @@ test('api base: prepare returns a fee-aware plan without merchant auth', async (
   assert.equal(plan.calls.burn.to.toLowerCase(), CCTP.tokenMessengerV2.toLowerCase());
 });
 
+test('api base: prepare uses the buyer-edited amount in the fee-aware plan and calldata', async () => {
+  const { memoCode, privateToken } = await createApiInvoice({
+    customer: 'Base Edited Co', amount: '10.00', asset: 'USDC',
+    dueDate: '2027-01-15', receivingWallet: MERCHANT,
+  });
+  const { result: res, calls } = await withOutboundMock(
+    ({ url }) => {
+      if (url.includes('/accounts/')) {
+        return jsonResponse({
+          balances: [
+            { asset_type: 'native', balance: '10.0' },
+            { asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: USDC_ISSUER, balance: '0' },
+          ],
+        });
+      }
+      return jsonResponse([
+        { finalityThreshold: 500, minimumFee: 0 },
+        { finalityThreshold: 1000, minimumFee: 1.3 },
+      ]);
+    },
+    () => postJson(`/api/pay/${memoCode}/base/prepare?token=${privateToken}`, { amount: '4.0' })
+  );
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].url, /\/v2\/burn\/USDC\/fees\/6\/27$/);
+  const plan = await res.json();
+  assert.equal(plan.memo, memoCode);
+  assert.equal(plan.remaining, '4.0');
+  assert.equal(plan.invoiceRemaining, '10.0');
+  assert.equal(plan.target, '4.0');
+  assert.equal(plan.targetCanonical, '4000000');
+  assert.equal(plan.net, '4.0');
+  assert.equal(plan.netCanonical, '4000000');
+  const burn = BigInt(plan.burnAmountCanonical);
+  assert.ok(burn > 4000000n);
+  assert.equal(burn - BigInt(plan.fee.protocolFeeCanonical), 4000000n);
+  const decoded = decodeFunctionData({ abi: TOKEN_MESSENGER_V2_ABI, data: plan.calls.burn.data });
+  assert.equal(decoded.args[0], burn);
+  const hook = parseHookData(plan.hookData);
+  assert.equal(hook.forwardRecipient, MERCHANT);
+  assert.equal(hook.memo, memoCode);
+
+  const { result: bad } = await withOutboundMock(
+    ({ url }) => {
+      if (url.includes('/accounts/')) {
+        return jsonResponse({
+          balances: [
+            { asset_type: 'native', balance: '10.0' },
+            { asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: USDC_ISSUER, balance: '0' },
+          ],
+        });
+      }
+      throw new Error('Iris must not be called for an invalid amount');
+    },
+    () => postJson(`/api/pay/${memoCode}/base/prepare?token=${privateToken}`, { amount: '0' })
+  );
+  assert.equal(bad.status, 400);
+  assert.equal((await bad.json()).code, 'INVALID_AMOUNT');
+});
+
 test('api base: USDC trustline preflight blocks prepare before Iris/Base burn when missing or wrong issuer', async () => {
   const { memoCode, privateToken } = await createApiInvoice({
     customer: 'Base Trustline Co', amount: '10.00', asset: 'USDC',
@@ -913,7 +1050,7 @@ function runBasePage({
   const elements = new Map();
   function makeEl(id, extra = {}) {
     const el = {
-      id, hidden: false, textContent: '', className: '', disabled: false, listeners: {},
+      id, hidden: false, textContent: '', className: '', disabled: false, value: '', listeners: {},
       children: [], attributes: {},
       addEventListener(evt, fn) { this.listeners[evt] = fn; },
       querySelector() { return null; },
@@ -939,16 +1076,19 @@ function runBasePage({
     'freighter-pay-btn', 'freighter-status', 'base-card', 'base-pay-btn', 'base-resume-btn',
     'base-steps', 'base-step-wallet', 'base-step-approve', 'base-step-burn',
     'base-step-attest', 'base-status', 'manual-pay-card', 'manual-wallet',
-    'manual-amount', 'manual-asset', 'manual-issuer-dt', 'manual-issuer', 'manual-memo',
+    'manual-amount', 'manual-remaining', 'manual-asset', 'manual-issuer-dt', 'manual-issuer', 'manual-memo',
     'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
     'copy-issuer-btn', 'copy-memo-btn', 'sep7-card', 'sep7-uri', 'sep7-qr',
     'sep7-qr-note', 'sep7-open-link', 'copy-sep7-btn', 'sep7-copy-status',
-    'trustline-status',
+    'trustline-status', 'buyer-amount-box', 'buyer-amount-input',
+    'buyer-amount-asset', 'buyer-amount-help', 'buyer-amount-remaining',
+    'buyer-amount-projection', 'buyer-amount-error',
   ]) makeEl(id);
   for (const id of [
     'freighter-card', 'freighter-status', 'base-card', 'base-resume-btn', 'base-steps',
     'base-status', 'manual-pay-card', 'manual-copy-status', 'sep7-card',
     'sep7-qr', 'sep7-qr-note', 'sep7-copy-status', 'trustline-status',
+    'buyer-amount-box', 'buyer-amount-error',
   ]) {
     elements.get(id).hidden = true;
   }
@@ -1071,6 +1211,68 @@ test('pay page: Base card shows only for full USDC invoices and stays hidden for
   assert.equal(usdcRun.elements.get('base-pay-btn').disabled, false);
   assert.equal(usdcRun.elements.get('base-pay-btn').textContent, 'Pay from Base MetaMask');
   assert.equal(usdcRun.elements.get('base-resume-btn').hidden, true);
+});
+
+test('pay page: Base payment uses the buyer-edited amount and sends it to prepare', async () => {
+  const wallet = makeWallet({ balance: 20000000n, allowance: 50000000n });
+  const editedPlan = planFixture({
+    remaining: '4.0',
+    invoiceRemaining: '10.0',
+    target: '4.0',
+    targetCanonical: '4000000',
+    burnAmountCanonical: '4005200',
+    burnAmount: '4.0052',
+    netCanonical: '4000000',
+    net: '4.0',
+  });
+  const page = makePageFetch({ plan: editedPlan });
+  const run = runBasePage({ fetchHandler: page.handler, wallet });
+  await flush();
+  const input = run.elements.get('buyer-amount-input');
+  input.value = '4.0';
+  input.listeners.input();
+  assert.match(run.elements.get('buyer-amount-projection').textContent, /Projected status: PARTIAL/);
+  assert.match(run.elements.get('buyer-amount-projection').textContent, /Remaining after payment: 6\.0 USDC/);
+  assert.equal(run.elements.get('manual-amount').textContent, '4.0');
+  assert.equal(run.elements.get('manual-remaining').textContent, '10.0 USDC');
+  assert.equal(run.elements.get('base-pay-btn').disabled, false);
+
+  await run.elements.get('base-pay-btn').listeners.click();
+  const prepCall = run.calls.find((c) => c.url.includes('/base/prepare'));
+  assert.deepEqual(JSON.parse(prepCall.opts.body), { amount: '4.0' });
+  assert.equal(page.state.prepareCalls, 1);
+  assert.equal(page.state.processCalls, 1);
+  assert.match(run.elements.get('status-line').textContent, /^Status: PAID/);
+});
+
+test('pay page: invalid buyer amount blocks Base before wallet or prepare calls', async () => {
+  const wallet = makeWallet();
+  const page = makePageFetch();
+  const run = runBasePage({ fetchHandler: page.handler, wallet });
+  await flush();
+  const input = run.elements.get('buyer-amount-input');
+  for (const bad of ['0', '-1', 'abc', '1.00000001']) {
+    input.value = bad;
+    input.listeners.input();
+    assert.equal(run.elements.get('buyer-amount-error').hidden, false, bad);
+    assert.equal(run.elements.get('base-pay-btn').disabled, true, bad);
+    assert.equal(run.elements.get('freighter-pay-btn').disabled, true, bad);
+  }
+
+  input.value = '0';
+  input.listeners.input();
+  await run.elements.get('base-pay-btn').listeners.click();
+  assert.match(run.elements.get('base-status').textContent, /greater than zero/i);
+  assert.equal(page.state.prepareCalls, 0);
+  assert.equal(wallet.calls.length, 0);
+
+  input.value = '0.0000001';
+  input.listeners.input();
+  assert.equal(run.elements.get('base-pay-btn').disabled, false);
+  await run.elements.get('base-pay-btn').listeners.click();
+  assert.match(run.elements.get('base-status').textContent, /6 decimals/i);
+  assert.equal(page.state.prepareCalls, 0);
+  assert.equal(wallet.calls.length, 0);
 });
 
 test('pay page: Base flow approves USDC, burns with invoice hook, waits for receipts, processes and ends PAID', async () => {

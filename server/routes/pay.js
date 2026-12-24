@@ -111,6 +111,7 @@ async function handle(req, res, url, parts, ctx) {
           source,
           publicKey,
           horizonUrl: config.HORIZON_URL,
+          amount: body.amount,
         });
         await sendJson(res, 200, prepared);
       } catch (err) {
@@ -123,6 +124,7 @@ async function handle(req, res, url, parts, ctx) {
       const result = await submitSignedPayment({
         invoice,
         xdr: body.xdr,
+        amount: body.amount,
         horizonUrl: config.HORIZON_URL,
         beforeSubmit: () => ensureWalletBaseline(store, {
           horizonUrl: config.HORIZON_URL,
@@ -198,6 +200,7 @@ async function handle(req, res, url, parts, ctx) {
       try {
         const plan = await prepareBasePayment({
           invoice,
+          amount: body.amount,
           irisUrl: config.CROSSCHAIN_IRIS_URL,
           forwarderContractId: config.CCTP_FORWARDER_CONTRACT_ID,
         });

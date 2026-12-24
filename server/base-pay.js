@@ -9,7 +9,7 @@
 
 const { encodeFunctionData, parseAbi, erc20Abi } = require('viem');
 const cc = require('./crosschain');
-const { toStroops, fromStroops } = require('./money');
+const { toStroops, fromStroops, parsePositiveAmount } = require('./money');
 
 const { CCTP } = cc;
 
@@ -38,7 +38,7 @@ function canonicalToDecimal(canonical) {
   return fromStroops(canonical * 10n);
 }
 
-function basePaymentTarget(invoice) {
+function basePaymentTarget(invoice, amount) {
   if (!invoice || typeof invoice !== 'object') {
     throw basePayError(400, 'INVALID_INVOICE', 'invoice is required');
   }
@@ -48,32 +48,43 @@ function basePaymentTarget(invoice) {
   }
   const total = toStroops(invoice.amount);
   const received = toStroops(String(invoice.receivedAmount ?? '0'));
-  const remainingStroops = total - received;
-  if (remainingStroops <= 0n || invoice.toleranceApplied) {
+  const invoiceRemainingStroops = total - received;
+  if (invoiceRemainingStroops <= 0n || invoice.toleranceApplied) {
     throw basePayError(409, 'ALREADY_SETTLED',
       `invoice is already settled (status ${invoice.status}) - nothing left to pay`);
   }
+  let targetStroops = invoiceRemainingStroops;
+  if (amount !== undefined && amount !== null) {
+    try {
+      targetStroops = parsePositiveAmount(amount).stroops;
+    } catch (err) {
+      throw basePayError(400, 'INVALID_AMOUNT', err.message);
+    }
+  }
   // Base Sepolia USDC has 6 decimals while Stellar USDC has 7 decimals.
-  // A remainder with a non-zero 7th decimal cannot be matched exactly.
-  if (remainingStroops % 10n !== 0n) {
+  // A target with a non-zero 7th decimal cannot be matched exactly.
+  if (targetStroops % 10n !== 0n) {
     throw basePayError(400, 'UNSUPPORTED_PRECISION',
-      'Base Sepolia USDC has 6 decimals, so this invoice remainder cannot be paid exactly from Base');
+      'Base Sepolia USDC has 6 decimals, so this payment amount cannot be paid exactly from Base');
   }
   return {
-    remainingStroops,
-    targetCanonical: remainingStroops / 10n,
-    remaining: fromStroops(remainingStroops),
+    remainingStroops: targetStroops,
+    invoiceRemainingStroops,
+    targetCanonical: targetStroops / 10n,
+    remaining: fromStroops(targetStroops),
+    invoiceRemaining: fromStroops(invoiceRemainingStroops),
   };
 }
 
 function buildBasePaymentPlan({
   invoice,
+  amount,
   feeQuote,
   forwarderContractId = CCTP.forwarderContractId,
   usdcToken = CCTP.baseSepoliaUsdc,
   tokenMessengerV2 = CCTP.tokenMessengerV2,
 } = {}) {
-  const target = basePaymentTarget(invoice);
+  const target = basePaymentTarget(invoice, amount);
   const rawFee = feeQuote && feeQuote.minimumFee;
   const minimumFee = typeof rawFee === 'number' ? rawFee : Number.NaN;
   if (!Number.isFinite(minimumFee) || minimumFee < 0 || minimumFee >= 10000) {
@@ -144,6 +155,7 @@ function buildBasePaymentPlan({
       maxFee: canonicalToDecimal(maxFee),
     },
     remaining: target.remaining,
+    invoiceRemaining: target.invoiceRemaining,
     targetCanonical: target.targetCanonical.toString(),
     target: canonicalToDecimal(target.targetCanonical),
     burnAmountCanonical: burnAmountCanonical.toString(),
@@ -160,14 +172,15 @@ function buildBasePaymentPlan({
 
 async function prepareBasePayment({
   invoice,
+  amount,
   irisUrl = CCTP.irisUrl,
   forwarderContractId = CCTP.forwarderContractId,
   usdcToken = CCTP.baseSepoliaUsdc,
   tokenMessengerV2 = CCTP.tokenMessengerV2,
   fetchImpl = fetch,
 } = {}) {
-  // Validate the invoice before making any outbound fee-quote request.
-  basePaymentTarget(invoice);
+  // Validate the invoice and selected amount before any outbound fee-quote request.
+  basePaymentTarget(invoice, amount);
   const feeQuote = await cc.getFastFeeQuote({
     irisUrl,
     sourceDomain: CCTP.sourceDomain,
@@ -176,6 +189,7 @@ async function prepareBasePayment({
   });
   return buildBasePaymentPlan({
     invoice,
+    amount,
     feeQuote,
     forwarderContractId,
     usdcToken,

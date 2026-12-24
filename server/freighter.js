@@ -11,7 +11,7 @@ const {
   Account, Asset, BASE_FEE, Keypair, Memo, Networks, Operation, StrKey, TransactionBuilder,
 } = require('@stellar/stellar-sdk');
 const { buildPaymentInstructions, quoteXlmPath, remainingStroops } = require('./agent');
-const { toStroops, fromStroops } = require('./money');
+const { toStroops, fromStroops, parsePositiveAmount } = require('./money');
 
 const TESTNET_PASSPHRASE = Networks.TESTNET;
 const BASE_FEE_STROOPS = BigInt(BASE_FEE); // 100 stroops = 0.00001 XLM
@@ -164,7 +164,16 @@ function buildUnsignedTx({ publicKey, sequence, payment }) {
     .build();
 }
 
-async function preparePayment({ invoice, source, publicKey, horizonUrl }) {
+function resolvePayAmountStroops(remaining, amount) {
+  if (amount === undefined || amount === null) return remaining;
+  try {
+    return parsePositiveAmount(amount).stroops;
+  } catch (err) {
+    throw payError(400, 'INVALID_AMOUNT', err.message);
+  }
+}
+
+async function preparePayment({ invoice, source, publicKey, horizonUrl, amount }) {
   if (!isValidPublicKey(publicKey)) {
     throw payError(400, 'INVALID_WALLET', 'publicKey must be a valid Stellar public key (G...)');
   }
@@ -173,6 +182,7 @@ async function preparePayment({ invoice, source, publicKey, horizonUrl }) {
     throw payError(409, 'ALREADY_SETTLED',
       `invoice is already settled (status ${invoice.status}) - nothing left to pay`);
   }
+  const payStroops = resolvePayAmountStroops(remaining, amount);
   const src = typeof source === 'string' && source.trim()
     ? source.trim().toUpperCase()
     : invoice.asset.code;
@@ -187,10 +197,10 @@ async function preparePayment({ invoice, source, publicKey, horizonUrl }) {
   if (src === 'XLM' && invAsset === 'USDC') {
     quote = await quoteXlmPath(horizonUrl, {
       destinationAsset: invoice.asset,
-      destinationAmount: fromStroops(remaining),
+      destinationAmount: fromStroops(payStroops),
     });
   }
-  const payment = buildPaymentInstructions(invoice, src, quote);
+  const payment = buildPaymentInstructions(invoice, src, quote, { amountStroops: payStroops });
 
   const account = await fetchAccount(horizonUrl, publicKey);
   if (!account) {
@@ -253,12 +263,14 @@ function parseSignedTx(xdr) {
   return tx;
 }
 
-function validateSignedTx(xdr, invoice) {
+function validateSignedTx(xdr, invoice, options = {}) {
   const remaining = remainingStroops(invoice);
   if (remaining <= 0n || invoice.toleranceApplied) {
     throw payError(409, 'ALREADY_SETTLED',
       `invoice is already settled (status ${invoice.status}) - nothing left to pay`);
   }
+  const explicitAmount = options && options.amount !== undefined && options.amount !== null;
+  const expected = explicitAmount ? resolvePayAmountStroops(remaining, options.amount) : remaining;
   const tx = parseSignedTx(xdr);
   const memo = tx.memo && tx.memo.type === 'text'
     ? Buffer.from(tx.memo.value).toString('utf8')
@@ -279,9 +291,10 @@ function validateSignedTx(xdr, invoice) {
       throw payError(400, 'ASSET_MISMATCH',
         `transaction asset must match the invoice asset (${invoice.asset.code})`);
     }
-    if (toStroops(op.amount) !== remaining) {
-      throw payError(409, 'AMOUNT_CHANGED',
-        `invoice remaining amount is ${fromStroops(remaining)} ${invoice.asset.code} - request new instructions and try again`);
+    if (toStroops(op.amount) !== expected) {
+      throw payError(409, 'AMOUNT_CHANGED', explicitAmount
+        ? `transaction amount does not match the requested payment amount (${fromStroops(expected)} ${invoice.asset.code})`
+        : `invoice remaining amount is ${fromStroops(expected)} ${invoice.asset.code} - request new instructions and try again`);
     }
   } else if (op.type === 'pathPaymentStrictReceive') {
     if (!opAssetMatches(op.sendAsset, { code: 'XLM' })) {
@@ -291,9 +304,10 @@ function validateSignedTx(xdr, invoice) {
       throw payError(400, 'ASSET_MISMATCH',
         `path payment destination asset must match the invoice asset (${invoice.asset.code})`);
     }
-    if (toStroops(op.destAmount) !== remaining) {
-      throw payError(409, 'AMOUNT_CHANGED',
-        `invoice remaining amount is ${fromStroops(remaining)} ${invoice.asset.code} - request new instructions and try again`);
+    if (toStroops(op.destAmount) !== expected) {
+      throw payError(409, 'AMOUNT_CHANGED', explicitAmount
+        ? `transaction amount does not match the requested payment amount (${fromStroops(expected)} ${invoice.asset.code})`
+        : `invoice remaining amount is ${fromStroops(expected)} ${invoice.asset.code} - request new instructions and try again`);
     }
   } else {
     throw payError(400, 'INVALID_OPERATION',
@@ -353,8 +367,8 @@ async function waitForHorizonTx(horizonUrl, hash, { timeoutMs = 30000, intervalM
   }
 }
 
-async function submitSignedPayment({ invoice, xdr, horizonUrl, beforeSubmit }) {
-  const tx = validateSignedTx(xdr, invoice);
+async function submitSignedPayment({ invoice, xdr, horizonUrl, beforeSubmit, amount }) {
+  const tx = validateSignedTx(xdr, invoice, { amount });
   if (beforeSubmit) await beforeSubmit();
   const submitted = await submitHorizonTx(horizonUrl, tx.toXDR());
   const hash = submitted.hash || Buffer.from(tx.hash()).toString('hex');

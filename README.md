@@ -116,15 +116,18 @@ created `SF-46UR82` (2 XLM), received 5 XLM, `OVERPAID` (tx
 Settlement report and CSV were checked. Feedback: mobile Varial connect was
 expected to work like MetaMask on Base; Varial Android opened black/stuck on the
 SEP-7 link; the Varial Android memo field was unclear. Manual copy-and-paste is
-the main phone method; SEP-7 is secondary/fallback with Base from MetaMask as
-the USDC cross-chain option. The tester liked unmatched resolution, clear `PARTIAL`/`PAID`/`OVERPAID` statuses, copyable
+the main phone method; Base from MetaMask is second for USDC cross-chain, and
+SEP-7 is third as a fallback with a blank/black-screen warning. The tester liked unmatched resolution, clear `PARTIAL`/`PAID`/`OVERPAID` statuses, copyable
 manual fields, and report/bookkeeping. Conditional WTP **$19/month** if mobile
 wallet connect/SEP-7 is smooth (**not revenue**). **Zero paying users and zero
-revenue remain.** Tester name is not published. **Next upgrade (planned, not
-built):** Stellar WalletConnect mobile connect/sign with editable buyer amount,
-destination/asset/memo locked, and projected `PARTIAL`/`PAID`/`OVERPAID`
-status. Reown dashboard maintenance blocked project ID creation on 24 Dec, so
-this is not claimed as built; manual, SEP-7 and Base fallbacks remain. Details:
+revenue remain.** Tester name is not published. **Buyer page update
+(built, offline-tested):** editable buyer amount before signing, defaulting to
+remaining balance, with projected `PARTIAL`/`PAID`/`OVERPAID` status while
+destination, asset, issuer and memo stay locked from the invoice; applied to
+manual, Varial extension and Base MetaMask payments (Base rejects non-zero 7th
+decimal). **Next upgrade (planned, not built):** Stellar WalletConnect mobile
+connect/sign. Reown dashboard maintenance blocked project ID creation on 24 Dec,
+so this is not claimed as built; manual, SEP-7 and Base fallbacks remain (Base shown before SEP-7 on phone). Details:
 [docs/proofs.md](docs/proofs.md#trial-2--2026-12-24-phone-trial-role-only).
 
 ## How to run

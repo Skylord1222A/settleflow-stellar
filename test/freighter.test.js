@@ -190,24 +190,26 @@ test('pay page: Varial (formerly Freighter) label, self-hosted SDK and license n
   assert.match(notice, /MIT License/);
 });
 
-test('pay page: payment cards are ordered manual, SEP-7, Base with desktop Varial kept prominent', () => {
+test('pay page: payment cards are ordered manual, Base, SEP-7 with desktop Varial kept prominent', () => {
   const html = fs.readFileSync(path.join(ROOT, 'public', 'pay.html'), 'utf8');
   const manual = html.indexOf('id="manual-pay-card"');
   const sep7 = html.indexOf('id="sep7-card"');
   const base = html.indexOf('id="base-card"');
   const freighter = html.indexOf('id="freighter-card"');
   assert.ok(manual > 0, 'manual payment card must exist');
-  assert.ok(manual < sep7, 'manual payment must come before SEP-7');
-  assert.ok(sep7 < base, 'SEP-7 must come before Base');
-  assert.ok(base < freighter, 'desktop extension card must remain in the markup');
+  assert.ok(manual < base, 'manual payment must come before Base');
+  assert.ok(base < sep7, 'Base must come before SEP-7 on phones');
+  assert.ok(sep7 < freighter, 'desktop extension card must remain in the markup');
   assert.match(html, /<div class="pay-methods">/);
   assert.match(html, /<h3>Pay manually from phone wallet<\/h3>/);
   assert.match(html, /<h3>Try open in Stellar wallet app \(SEP-7\)<\/h3>/);
   assert.match(html, /<h3>Pay from Base MetaMask \(USDC\)<\/h3>/);
   assert.match(html, /<h3>Pay with Varial \(formerly Freighter\)<\/h3>/);
   assert.match(html, /opens blank\/black or does not load[\s\S]*?use the manual payment above/i);
-  assert.match(html, /Amount shown is the remaining balance/i);
+  assert.match(html, /Remaining balance on this invoice/i);
   assert.match(html, /dashboard will show PARTIAL, PAID or OVERPAID/i);
+  assert.match(html, /id="buyer-amount-input"/);
+  assert.match(html, /id="manual-remaining"/);
   assert.match(html, /id="trustline-status"/);
 
   const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
@@ -316,6 +318,71 @@ test('freighter prepare: a PARTIAL invoice asks only for the remainder', async (
   assert.equal(prepared.payment.amount, '6.0');
 });
 
+test('freighter prepare: buyer-edited partial amount keeps destination, asset, issuer and memo locked', async () => {
+  const inv = fixtureInvoice({ amount: '10.00', memoCode: 'SF-EDIT01' });
+  const { result: prepared } = await withOutboundMock(
+    () => jsonResponse(accountFixture({ xlm: '10.0', usdc: '20.0' })),
+    () => preparePayment({ invoice: inv, source: 'USDC', publicKey: PAYER, horizonUrl: HORIZON, amount: '4.0' })
+  );
+  assert.equal(prepared.payment.amount, '4.0');
+  assert.equal(prepared.payment.destination, WALLET_A);
+  assert.equal(prepared.payment.asset.code, 'USDC');
+  assert.equal(prepared.payment.asset.issuer, USDC_ISSUER);
+  assert.equal(prepared.payment.memo, 'SF-EDIT01');
+  const tx = TransactionBuilder.fromXDR(prepared.xdr, Networks.TESTNET);
+  const op = tx.operations[0];
+  assert.equal(toStroops(op.amount), toStroops('4.0'));
+  assert.equal(op.destination, WALLET_A);
+  assert.equal(op.asset.code, 'USDC');
+  assert.equal(op.asset.issuer, USDC_ISSUER);
+  assert.equal(Buffer.from(tx.memo.value).toString('utf8'), 'SF-EDIT01');
+});
+
+test('freighter prepare: buyer-edited overpayment and XLM path quote use the edited target', async () => {
+  const inv = fixtureInvoice({ amount: '10.00' });
+  const { result: over } = await withOutboundMock(
+    () => jsonResponse(accountFixture({ xlm: '10.0', usdc: '20.0' })),
+    () => preparePayment({ invoice: inv, source: 'USDC', publicKey: PAYER, horizonUrl: HORIZON, amount: '12.5' })
+  );
+  assert.equal(over.payment.amount, '12.5');
+
+  const quoteCalls = [];
+  const { result: path } = await withOutboundMock(({ url }) => {
+    quoteCalls.push(String(url));
+    if (url.includes('/paths/strict-receive')) {
+      return jsonResponse({ _embedded: { records: [
+        { source_asset_type: 'native', source_amount: '1.9', destination_amount: '4.0', path: [] },
+      ] } });
+    }
+    return jsonResponse(accountFixture({ xlm: '10.0' }));
+  }, () => preparePayment({ invoice: inv, source: 'XLM', publicKey: PAYER, horizonUrl: HORIZON, amount: '4.0' }));
+  assert.equal(path.payment.destAmount, '4.0');
+  assert.equal(path.payment.sendMax, '1.995');
+  const quoteUrl = new URL(quoteCalls[0]);
+  assert.equal(quoteUrl.searchParams.get('destination_amount'), '4.0');
+  const tx = TransactionBuilder.fromXDR(path.xdr, Networks.TESTNET);
+  assert.equal(toStroops(tx.operations[0].destAmount), toStroops('4.0'));
+  assert.equal(tx.operations[0].destination, WALLET_A);
+  assert.equal(tx.operations[0].destAsset.issuer, USDC_ISSUER);
+});
+
+test('freighter prepare: zero, negative, malformed and >7 decimal buyer amounts are rejected before Horizon', async () => {
+  const inv = fixtureInvoice({ amount: '10.00' });
+  for (const amount of ['0', '0.0', '-1', 'abc', '1.00000001', '']) {
+    const { calls } = await withOutboundMock(
+      () => { throw new Error('should not call Horizon'); },
+      async () => {
+        await assert.rejects(
+          () => preparePayment({ invoice: inv, source: 'USDC', publicKey: PAYER, horizonUrl: HORIZON, amount }),
+          (e) => e.code === 'INVALID_AMOUNT' && e.statusCode === 400
+        );
+        return {};
+      }
+    );
+    assert.equal(calls.length, 0, `invalid amount ${JSON.stringify(amount)} must not call Horizon`);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // B. signed transaction validation + submit
 
@@ -388,6 +455,68 @@ test('freighter validate: signed tx matching the invoice passes; malformed/misma
   assert.throws(
     () => validateSignedTx(makeSignedTx({ invoice: inv }), fixtureInvoice({ receivedAmount: '10.0', status: 'PAID' })),
     (e) => e.code === 'ALREADY_SETTLED' && e.statusCode === 409
+  );
+});
+
+test('freighter validate: explicit buyer amount accepts partial/overpaid tx and still locks destination, asset, issuer and memo', () => {
+  const inv = fixtureInvoice();
+  const partial = makeSignedTx({
+    invoice: inv,
+    operations: [Operation.payment({ destination: WALLET_A, asset: new Asset('USDC', USDC_ISSUER), amount: '4.0' })],
+  });
+  assert.equal(toStroops(validateSignedTx(partial, inv, { amount: '4.0' }).operations[0].amount), toStroops('4.0'));
+
+  const over = makeSignedTx({
+    invoice: inv,
+    operations: [Operation.payment({ destination: WALLET_A, asset: new Asset('USDC', USDC_ISSUER), amount: '12.5' })],
+  });
+  assert.equal(toStroops(validateSignedTx(over, inv, { amount: '12.5' }).operations[0].amount), toStroops('12.5'));
+
+  assert.throws(
+    () => validateSignedTx(partial, inv, { amount: '5.0' }),
+    (e) => e.code === 'AMOUNT_CHANGED' && e.statusCode === 409
+  );
+  assert.throws(
+    () => validateSignedTx(partial, inv, { amount: '0' }),
+    (e) => e.code === 'INVALID_AMOUNT' && e.statusCode === 400
+  );
+  assert.throws(
+    () => validateSignedTx(makeSignedTx({
+      invoice: inv,
+      operations: [Operation.payment({ destination: WALLET_B, asset: new Asset('USDC', USDC_ISSUER), amount: '4.0' })],
+    }), inv, { amount: '4.0' }),
+    (e) => e.code === 'DESTINATION_MISMATCH'
+  );
+  assert.throws(
+    () => validateSignedTx(makeSignedTx({
+      invoice: inv,
+      operations: [Operation.payment({ destination: WALLET_A, asset: new Asset('USDC', USDC_ISSUER), amount: '4.0' })],
+      memo: 'SF-WRONG1',
+    }), inv, { amount: '4.0' }),
+    (e) => e.code === 'MEMO_MISMATCH'
+  );
+  assert.throws(
+    () => validateSignedTx(makeSignedTx({
+      invoice: inv,
+      operations: [Operation.payment({ destination: WALLET_A, asset: Asset.native(), amount: '4.0' })],
+    }), inv, { amount: '4.0' }),
+    (e) => e.code === 'ASSET_MISMATCH'
+  );
+  const pathPartial = makeSignedTx({
+    invoice: inv,
+    operations: [Operation.pathPaymentStrictReceive({
+      sendAsset: Asset.native(),
+      sendMax: '1.995',
+      destination: WALLET_A,
+      destAsset: new Asset('USDC', USDC_ISSUER),
+      destAmount: '4.0',
+      path: [],
+    })],
+  });
+  assert.equal(toStroops(validateSignedTx(pathPartial, inv, { amount: '4.0' }).operations[0].destAmount), toStroops('4.0'));
+  assert.throws(
+    () => validateSignedTx(pathPartial, inv, { amount: '5.0' }),
+    (e) => e.code === 'AMOUNT_CHANGED'
   );
 });
 
@@ -590,6 +719,52 @@ test('api freighter: submit reconciles the invoice to PAID immediately after tes
   assert.equal(serverStore.getInvoiceByMemo(memoCode).status, 'PAID');
 });
 
+test('api freighter: submit accepts a buyer-edited partial amount and reconciles PARTIAL immediately', async () => {
+  const created = await postJson('/api/invoices', {
+    customer: 'Freighter Partial Co', amount: '10.00', asset: 'USDC',
+    dueDate: '2027-01-15', receivingWallet: WALLET_A,
+  });
+  assert.equal(created.status, 201);
+  const { memoCode, privateToken } = created.json.invoice;
+  const hash = 'feedface9876543210';
+  const signedXdr = makeSignedTx({
+    invoice: fixtureInvoice({ memoCode, receivingWallet: WALLET_A }),
+    operations: [Operation.payment({
+      destination: WALLET_A,
+      asset: new Asset('USDC', USDC_ISSUER),
+      amount: '4.0',
+    })],
+  });
+  const record = {
+    type: 'payment',
+    id: 'op-partial-1',
+    paging_token: '2',
+    transaction_hash: hash,
+    from: PAYER,
+    to: WALLET_A,
+    amount: '4.0',
+    asset_type: 'credit_alphanum4',
+    asset_code: 'USDC',
+    asset_issuer: USDC_ISSUER,
+    created_at: '2026-12-23T00:00:00Z',
+    transaction: { memo: memoCode },
+  };
+  const { result, calls } = await withOutboundMock(({ url, opts }) => {
+    if (url.endsWith('/transactions') && opts.method === 'POST') return jsonResponse({ hash });
+    if (url.endsWith(`/transactions/${hash}`)) return jsonResponse({ hash, successful: true, ledger: 79 });
+    if (url.includes(`/accounts/${WALLET_A}/payments`)) {
+      return jsonResponse({ _embedded: { records: [record] } });
+    }
+    throw new Error(`unexpected Horizon call ${url}`);
+  }, () => postJson(`/api/pay/${memoCode}/submit?token=${privateToken}`,
+    { xdr: signedXdr, amount: '4.0' }, { merchant: false }));
+  assert.equal(result.status, 200, JSON.stringify(result.json));
+  assert.equal(result.json.invoice.status, 'PARTIAL');
+  assert.equal(result.json.invoice.receivedAmount, '4.0');
+  assert.equal(serverStore.getInvoiceByMemo(memoCode).status, 'PARTIAL');
+  assert.ok(calls.some((c) => c.url.endsWith('/transactions') && c.opts.method === 'POST'));
+});
+
 test('api freighter: submit detects the first payment after confirm when the wallet cursor was "now"', async () => {
   const previousCursor = serverStore.data.cursors[WALLET_B];
   try {
@@ -699,7 +874,7 @@ function runPayPage({
   function makeEl(id, extra = {}) {
     const el = {
       id, hidden: false, textContent: '', className: '', listeners: {},
-      children: [], attributes: {},
+      value: '', children: [], attributes: {},
       addEventListener(evt, fn) { this.listeners[evt] = fn; },
       querySelector() { return null; },
       appendChild(child) { this.children.push(child); return child; },
@@ -722,12 +897,16 @@ function runPayPage({
     'quote-error', 'instr-op', 'instr-sendmax', 'instr-dest', 'instr-path',
     'instr-dest-wallet', 'instr-note', 'freighter-card', 'freighter-memo',
     'freighter-pay-btn', 'freighter-status', 'manual-pay-card', 'manual-wallet',
-    'manual-amount', 'manual-asset', 'manual-issuer-dt', 'manual-issuer', 'manual-memo',
+    'manual-amount', 'manual-remaining', 'manual-asset', 'manual-issuer-dt', 'manual-issuer', 'manual-memo',
     'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
     'copy-issuer-btn', 'copy-memo-btn', 'sep7-card', 'sep7-uri', 'sep7-qr',
     'sep7-qr-note', 'sep7-open-link', 'copy-sep7-btn', 'sep7-copy-status',
-    'trustline-status', 'base-card',
+    'trustline-status', 'base-card', 'buyer-amount-box', 'buyer-amount-input',
+    'buyer-amount-asset', 'buyer-amount-help', 'buyer-amount-remaining',
+    'buyer-amount-projection', 'buyer-amount-error',
   ]) makeEl(id);
+  elements.get('buyer-amount-box').hidden = true;
+  elements.get('buyer-amount-error').hidden = true;
   elements.get('freighter-card').hidden = true;
   elements.get('freighter-status').hidden = true;
   elements.get('manual-pay-card').hidden = true;
@@ -862,12 +1041,12 @@ test('pay page: Pay with Varial signs the prepared tx and updates the page to PA
   elements.get('freighter-pay-btn').listeners.click();
   await flush(30);
 
-  assert.deepEqual(prepareBodies, [{ source: 'USDC', publicKey: PAYER }]);
+  assert.deepEqual(prepareBodies, [{ source: 'USDC', publicKey: PAYER, amount: '10.0' }]);
   assert.equal(freighterMock.calls.sign.length, 1);
   assert.equal(freighterMock.calls.sign[0].xdr, 'unsigned-test-xdr');
   assert.equal(freighterMock.calls.sign[0].opts.network, 'TESTNET');
   assert.equal(freighterMock.calls.sign[0].opts.networkPassphrase, Networks.TESTNET);
-  assert.deepEqual(submitBodies, [{ xdr: 'signed-test-xdr' }]);
+  assert.deepEqual(submitBodies, [{ xdr: 'signed-test-xdr', amount: '10.0' }]);
   assert.match(elements.get('status-line').textContent, /^Status: PAID — received 10\.0 USDC of 10\.0/);
   assert.equal(elements.get('freighter-pay-btn').disabled, true);
   assert.equal(elements.get('freighter-pay-btn').textContent, 'Paid');
@@ -903,8 +1082,174 @@ test('pay page: source chooser XLM passes source XLM to prepare for path payment
   await flush();
   elements.get('freighter-pay-btn').listeners.click();
   await flush(30);
-  assert.deepEqual(prepareBodies, [{ source: 'XLM', publicKey: PAYER }]);
+  assert.deepEqual(prepareBodies, [{ source: 'XLM', publicKey: PAYER, amount: '10.0' }]);
   assert.equal(elements.get('status-line').textContent.includes('PAID'), true);
+});
+
+test('pay page: buyer amount defaults to remaining, projects PARTIAL/PAID/OVERPAID and updates manual + SEP-7', async () => {
+  const run = runPayPage({
+    freighterApi: makeFreighterMock().api,
+    fetchHandler: async ({ url }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  await flush();
+  const { elements } = run;
+  const input = elements.get('buyer-amount-input');
+  assert.equal(elements.get('buyer-amount-box').hidden, false);
+  assert.equal(input.value, '10.0');
+  assert.match(elements.get('buyer-amount-remaining').textContent, /Remaining balance: 10\.0 USDC/);
+  assert.match(elements.get('buyer-amount-projection').textContent, /Projected status: PAID/);
+  assert.match(elements.get('buyer-amount-projection').textContent, /Remaining after payment: 0\.0 USDC/);
+  assert.equal(elements.get('manual-amount').textContent, '10.0');
+  assert.equal(elements.get('manual-remaining').textContent, '10.0 USDC');
+  assert.equal(elements.get('buyer-amount-error').hidden, true);
+  assert.equal(elements.get('freighter-pay-btn').disabled, false);
+  let params = new URLSearchParams(elements.get('sep7-uri').textContent.slice('web+stellar:pay?'.length));
+  assert.equal(params.get('amount'), '10.0');
+
+  input.value = '4.0';
+  input.listeners.input();
+  assert.match(elements.get('buyer-amount-projection').textContent, /Projected status: PARTIAL/);
+  assert.match(elements.get('buyer-amount-projection').textContent, /Remaining after payment: 6\.0 USDC/);
+  assert.equal(elements.get('manual-amount').textContent, '4.0');
+  assert.equal(elements.get('manual-remaining').textContent, '10.0 USDC');
+  assert.equal(elements.get('buyer-amount-remaining').textContent, 'Remaining balance: 10.0 USDC.');
+  assert.equal(elements.get('freighter-pay-btn').disabled, false);
+  params = new URLSearchParams(elements.get('sep7-uri').textContent.slice('web+stellar:pay?'.length));
+  assert.equal(params.get('amount'), '4.0');
+  assert.equal(elements.get('sep7-open-link').href, elements.get('sep7-uri').textContent);
+
+  input.value = '12.5';
+  input.listeners.input();
+  assert.match(elements.get('buyer-amount-projection').textContent, /Projected status: OVERPAID/);
+  assert.match(elements.get('buyer-amount-projection').textContent, /Remaining after payment: 0\.0 USDC/);
+  assert.match(elements.get('buyer-amount-projection').textContent, /over by 2\.5 USDC/);
+  assert.equal(elements.get('manual-amount').textContent, '12.5');
+  params = new URLSearchParams(elements.get('sep7-uri').textContent.slice('web+stellar:pay?'.length));
+  assert.equal(params.get('amount'), '12.5');
+  assert.equal(params.get('destination'), WALLET_A);
+  assert.equal(params.get('asset_code'), 'USDC');
+  assert.equal(params.get('asset_issuer'), USDC_ISSUER);
+  assert.equal(params.get('memo'), 'SF-ABCDEF');
+});
+
+test('pay page: partial invoice buyer amount defaults to the remaining balance', async () => {
+  const inv = payInvoiceFixture({
+    amount: '10.3', receivedAmount: '3.1', status: 'PARTIAL', shortfallAmount: '7.2',
+  });
+  const run = runPayPage({
+    freighterApi: null,
+    fetchHandler: async ({ url }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(inv);
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  await flush();
+  const { elements } = run;
+  assert.equal(elements.get('buyer-amount-input').value, '7.2');
+  assert.equal(elements.get('buyer-amount-remaining').textContent, 'Remaining balance: 7.2 USDC.');
+  assert.match(elements.get('buyer-amount-projection').textContent, /Projected status: PAID/);
+  assert.match(elements.get('buyer-amount-projection').textContent, /Remaining after payment: 0\.0 USDC/);
+  assert.equal(elements.get('manual-amount').textContent, '7.2');
+  assert.equal(elements.get('manual-remaining').textContent, '7.2 USDC');
+  const params = new URLSearchParams(elements.get('sep7-uri').textContent.slice('web+stellar:pay?'.length));
+  assert.equal(params.get('amount'), '7.2');
+});
+
+test('pay page: zero, negative, malformed and >7 decimal buyer amounts are blocked before signing', async () => {
+  const freighterMock = makeFreighterMock();
+  const run = runPayPage({
+    freighterApi: freighterMock.api,
+    fetchHandler: async ({ url }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  await flush();
+  const { elements } = run;
+  const input = elements.get('buyer-amount-input');
+  for (const [bad, pattern] of [
+    ['0', /greater than zero/i],
+    ['0.0000000', /greater than zero/i],
+    ['-1', /positive amount/i],
+    ['abc', /positive amount/i],
+    ['1.00000001', /at most 7 decimals/i],
+  ]) {
+    input.value = bad;
+    input.listeners.input();
+    assert.equal(elements.get('buyer-amount-error').hidden, false, bad);
+    assert.match(elements.get('buyer-amount-error').textContent, pattern, bad);
+    assert.match(elements.get('buyer-amount-projection').textContent, /unavailable until the amount above is valid/i, bad);
+    assert.equal(elements.get('manual-amount').textContent, '—');
+    assert.equal(elements.get('freighter-pay-btn').disabled, true, bad);
+    assert.match(elements.get('sep7-uri').textContent, /Enter a valid amount above/i, bad);
+    assert.equal(elements.get('sep7-open-link').href, '#', bad);
+  }
+  input.value = '';
+  input.listeners.input();
+  assert.match(elements.get('buyer-amount-error').textContent, /greater than zero/i);
+  assert.equal(elements.get('freighter-pay-btn').disabled, true);
+
+  input.value = '0';
+  input.listeners.input();
+  elements.get('freighter-pay-btn').listeners.click();
+  await flush(10);
+  assert.match(elements.get('freighter-status').textContent, /greater than zero/i);
+  assert.equal(freighterMock.calls.access, 0);
+  assert.equal(freighterMock.calls.sign.length, 0);
+  assert.equal(run.calls.some((c) => c.opts && c.opts.method === 'POST'), false);
+});
+
+test('pay page: Varial signs the buyer-edited amount with locked destination, asset, issuer and memo', async () => {
+  const freighterMock = makeFreighterMock();
+  const prepareBodies = [];
+  const submitBodies = [];
+  const { elements } = runPayPage({
+    freighterApi: freighterMock.api,
+    fetchHandler: async ({ url, opts }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
+      if (url.startsWith('/api/pay/SF-ABCDEF/prepare?token=priv-token-123') && opts.method === 'POST') {
+        prepareBodies.push(JSON.parse(opts.body));
+        return jsonResponse({
+          xdr: 'unsigned-partial-xdr',
+          networkPassphrase: Networks.TESTNET,
+          memo: 'SF-ABCDEF',
+          op: 'payment',
+          source: 'USDC',
+        });
+      }
+      if (url.startsWith('/api/pay/SF-ABCDEF/submit?token=priv-token-123') && opts.method === 'POST') {
+        submitBodies.push(JSON.parse(opts.body));
+        return jsonResponse({
+          txHash: 'partial1234567890',
+          ledger: 101,
+          successful: true,
+          invoice: payInvoiceFixture({
+            status: 'PARTIAL', receivedAmount: '4.0', shortfallAmount: '6.0',
+          }),
+        });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  await flush();
+  const input = elements.get('buyer-amount-input');
+  input.value = '4.0';
+  input.listeners.input();
+  assert.equal(elements.get('manual-wallet').textContent, WALLET_A);
+  assert.equal(elements.get('manual-asset').textContent, 'USDC');
+  assert.equal(elements.get('manual-issuer').textContent, USDC_ISSUER);
+  assert.equal(elements.get('manual-memo').textContent, 'SF-ABCDEF');
+  assert.equal(elements.get('manual-amount').textContent, '4.0');
+
+  elements.get('freighter-pay-btn').listeners.click();
+  await flush(30);
+  assert.deepEqual(prepareBodies, [{ source: 'USDC', publicKey: PAYER, amount: '4.0' }]);
+  assert.deepEqual(submitBodies, [{ xdr: 'signed-test-xdr', amount: '4.0' }]);
+  assert.equal(freighterMock.calls.sign.length, 1);
+  assert.match(elements.get('status-line').textContent, /^Status: PARTIAL — received 4\.0/);
 });
 
 test('pay page: polling refreshes status to PARTIAL then PAID without manual reload', async () => {

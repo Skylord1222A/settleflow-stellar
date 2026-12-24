@@ -36,6 +36,21 @@ function fromStroops(stroops) {
   return `${neg ? '-' : ''}${whole}.${frac}`;
 }
 
+// Parse a buyer-entered payment amount: strict positive decimal with at most
+// 7 decimals (no sign, exponent, zero, negative or extra precision).
+function parsePositiveAmount(input) {
+  if (typeof input !== 'string' && typeof input !== 'number') {
+    throw new Error('amount must be a positive decimal string with at most 7 decimals');
+  }
+  const s = String(input).trim();
+  if (!/^\d+(\.\d{1,7})?$/.test(s)) {
+    throw new Error('amount must be a positive decimal with at most 7 decimals');
+  }
+  const stroops = toStroops(s);
+  if (stroops <= 0n) throw new Error('amount must be greater than zero');
+  return { stroops, amount: fromStroops(stroops) };
+}
+
 // Compare two decimal strings numerically: -1, 0, 1
 function compareAmounts(a, b) {
   const x = toStroops(a);
@@ -43,4 +58,4 @@ function compareAmounts(a, b) {
   return x < y ? -1 : x > y ? 1 : 0;
 }
 
-module.exports = { toStroops, fromStroops, compareAmounts, SCALE, SCALE_POW };
+module.exports = { toStroops, fromStroops, parsePositiveAmount, compareAmounts, SCALE, SCALE_POW };

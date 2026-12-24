@@ -62,6 +62,15 @@
     <p class="msg" id="verify-line" hidden>
       <a id="verify-link" href="#" target="_blank" rel="noopener">Verify on Stellar ↗</a>
     </p>
+    <div class="callout" id="buyer-amount-box" hidden>
+      <h3>Amount to pay</h3>
+      <label for="buyer-amount-input">Amount (<span id="buyer-amount-asset">USDC</span>)</label>
+      <input id="buyer-amount-input" class="amount-input" type="text" inputmode="decimal" autocomplete="off" aria-describedby="buyer-amount-help buyer-amount-error">
+      <p class="msg" id="buyer-amount-help">Default is the remaining balance. You can lower it for a partial payment or raise it for an overpayment/top-up. Destination, asset, issuer and memo stay locked from this invoice.</p>
+      <p class="msg" id="buyer-amount-remaining"></p>
+      <p class="msg" id="buyer-amount-projection" role="status"></p>
+      <p class="msg err" id="buyer-amount-error" role="alert" hidden></p>
+    </div>
     <div class="pay-methods">
       <div class="callout" id="manual-pay-card" hidden>
         <h3>Pay manually from phone wallet</h3>
@@ -78,11 +87,13 @@
         <p><strong>The memo is required. If you can't find where to enter it, don't send yet; ask the merchant.</strong>
            If the wallet shows <span class="mono">Memo: None</span> and has no clear way to edit it, do not send yet.
            If a payment was already sent without the memo, the merchant can resolve it in the dashboard.</p>
-        <p class="msg">Amount shown is the remaining balance. You may pay partially or overpay in your wallet; the dashboard will show PARTIAL, PAID or OVERPAID.</p>
+        <p class="msg">Remaining balance on this invoice: <strong id="manual-remaining"></strong>.
+           The amount to send updates from the amount box above — you can pay partially or overpay;
+           the dashboard will show PARTIAL, PAID or OVERPAID.</p>
         <dl class="pay-details">
           <dt>Send to (receiving wallet) <button type="button" class="copy-btn" id="copy-wallet-btn">Copy</button></dt>
           <dd id="manual-wallet" class="mono"></dd>
-          <dt>Exact amount (remaining balance) <button type="button" class="copy-btn" id="copy-amount-btn">Copy</button></dt>
+          <dt>Amount to send (from amount above) <button type="button" class="copy-btn" id="copy-amount-btn">Copy</button></dt>
           <dd id="manual-amount" class="num mono"></dd>
           <dt>Asset <button type="button" class="copy-btn" id="copy-asset-btn">Copy</button></dt>
           <dd id="manual-asset"></dd>
@@ -95,29 +106,14 @@
            auto-matched; the merchant can resolve them manually.</p>
         <p class="msg" id="manual-copy-status" role="status" hidden></p>
       </div>
-      <div class="callout" id="sep7-card" hidden>
-        <h3>Try open in Stellar wallet app (SEP-7)</h3>
-        <p>This is a secondary/fallback option to the manual payment above. Use this
-           <span class="mono">web+stellar:pay</span> link to open a Stellar
-           wallet app with the testnet destination, amount, asset and memo prefilled.</p>
-        <p class="mono sep7-uri" id="sep7-uri"></p>
-        <div class="sep7-qr" id="sep7-qr" hidden></div>
-        <p class="msg" id="sep7-qr-note" role="status" hidden></p>
-        <p>
-          <a class="button-link" id="sep7-open-link" href="#">Open in Stellar wallet app</a>
-          <button type="button" class="copy-btn" id="copy-sep7-btn">Copy SEP-7 link</button>
-        </p>
-        <p class="msg" id="sep7-copy-status" role="status" hidden></p>
-        <p><strong>If the wallet app opens blank/black or does not load, return to this page and use the manual payment above.</strong>
-           If the wallet app opens with details prefilled, review amount/address/memo before signing.</p>
-      </div>
       <div class="callout" id="base-card" hidden>
         <h3>Pay from Base MetaMask (USDC)</h3>
         <p>Use MetaMask (or another EVM browser wallet) on <strong>Base Sepolia</strong>.
            On a phone, open this page inside MetaMask&rsquo;s mobile browser to pay
            from Base MetaMask. Circle CCTP V2 burns USDC on Base Sepolia and mints it
            on Stellar testnet for this invoice. The fast-transfer fee is added on top
-           so the invoice receives its full remaining amount and ends <strong>PAID</strong>.</p>
+           so the invoice receives the amount above from your Base payment. Base
+           Sepolia USDC has 6 decimals, so a non-zero 7th decimal is rejected.</p>
         <p class="msg" id="trustline-status" role="status" hidden></p>
         <button type="button" id="base-pay-btn">Pay from Base MetaMask</button>
         <button type="button" id="base-resume-btn" hidden>Resume interrupted payment</button>
@@ -128,6 +124,22 @@
           <li id="base-step-attest">Circle attestation + Stellar mint</li>
         </ol>
         <p class="msg" id="base-status" role="status" hidden></p>
+      </div>
+      <div class="callout" id="sep7-card" hidden>
+        <h3>Try open in Stellar wallet app (SEP-7)</h3>
+        <p>This is a secondary/fallback option to the manual payment above. Use this
+           <span class="mono">web+stellar:pay</span> link to open a Stellar
+           wallet app with the testnet destination, amount above, asset and memo prefilled.</p>
+        <p class="mono sep7-uri" id="sep7-uri"></p>
+        <div class="sep7-qr" id="sep7-qr" hidden></div>
+        <p class="msg" id="sep7-qr-note" role="status" hidden></p>
+        <p>
+          <a class="button-link" id="sep7-open-link" href="#">Open in Stellar wallet app</a>
+          <button type="button" class="copy-btn" id="copy-sep7-btn">Copy SEP-7 link</button>
+        </p>
+        <p class="msg" id="sep7-copy-status" role="status" hidden></p>
+        <p><strong>If the wallet app opens blank/black or does not load, return to this page and use the manual payment above.</strong>
+           If the wallet app opens with details prefilled, review amount/address/memo before signing.</p>
       </div>
       <div class="callout" id="freighter-card" hidden>
         <h3>Pay with Varial (formerly Freighter)</h3>
@@ -169,6 +181,8 @@ let payBusy = false;
 let baseBusy = false;
 let trustlineCache = { key: '', status: null, pending: null };
 let currentSep7Uri = '';
+let buyerAmountEdited = false;
+let buyerAmountInvoiceKey = '';
 
 function setTextIfPresent(id, value) {
   const el = document.getElementById(id);
@@ -198,7 +212,12 @@ function renderManualFields(inv) {
   const nativeXlm = inv.asset.code === 'XLM';
   const issuer = nativeXlm ? '' : (inv.usdcIssuer || inv.asset.issuer || '');
   setTextIfPresent('manual-wallet', inv.receivingWallet);
-  setTextIfPresent('manual-amount', sep7PayAmount(inv));
+  const parsed = parseBuyerAmount(inv);
+  setTextIfPresent('manual-amount', parsed.ok ? parsed.amount : '—');
+  const remaining = invoiceRemainingStroops(inv);
+  setTextIfPresent('manual-remaining', remaining === null
+    ? ''
+    : `${stroopsToAmount(remaining)} ${inv.asset.code}`);
   setTextIfPresent('manual-asset', inv.asset.code);
   setTextIfPresent('manual-issuer', issuer);
   setTextIfPresent('manual-memo', inv.memoCode);
@@ -221,21 +240,135 @@ function stroopsToAmount(stroops) {
   return `${whole}.${frac}`;
 }
 
-function sep7PayAmount(inv) {
-  if (inv.status === 'PARTIAL') {
-    const total = amountToStroops(inv.amount);
-    const received = amountToStroops(inv.receivedAmount ?? '0');
-    if (total !== null && received !== null && total > received) {
-      return stroopsToAmount(total - received);
+function invoiceRemainingStroops(inv) {
+  const total = amountToStroops(inv.amount);
+  const received = amountToStroops(inv.receivedAmount ?? '0');
+  if (total === null || received === null) return null;
+  const remaining = total - received;
+  return remaining > 0n ? remaining : 0n;
+}
+
+function defaultBuyerAmount(inv) {
+  const remaining = invoiceRemainingStroops(inv);
+  if (remaining !== null && remaining > 0n) {
+    if (inv.status !== 'PARTIAL') {
+      const total = amountToStroops(inv.amount);
+      if (total !== null && total === remaining) return String(inv.amount ?? '');
     }
+    return stroopsToAmount(remaining);
   }
   return String(inv.amount ?? '');
 }
 
-function buildSep7PayUri(inv) {
+function buyerAmountRaw(inv) {
+  const input = document.getElementById('buyer-amount-input');
+  if (input && typeof input.value === 'string') return input.value.trim();
+  return defaultBuyerAmount(inv);
+}
+
+function parseBuyerAmount(inv, rawValue) {
+  const raw = rawValue === undefined ? buyerAmountRaw(inv) : String(rawValue ?? '').trim();
+  if (!raw) return { ok: false, message: 'Enter an amount greater than zero.' };
+  if (!/^\d+(\.\d{1,7})?$/.test(raw)) {
+    if (/^\d+\.\d{8,}$/.test(raw)) return { ok: false, message: 'Amount can have at most 7 decimals.' };
+    return { ok: false, message: 'Enter a positive amount with up to 7 decimals (zero, negative and invalid values are blocked).' };
+  }
+  const stroops = amountToStroops(raw);
+  if (stroops === null || stroops <= 0n) {
+    return { ok: false, message: 'Amount must be greater than zero.' };
+  }
+  return { ok: true, raw, stroops, amount: stroopsToAmount(stroops) };
+}
+
+function buyerAmountForSigning() {
+  if (!currentInvoice) return { ok: false, message: 'Invoice is not loaded yet.' };
+  if (currentInvoice.status === 'PAID' || currentInvoice.status === 'OVERPAID') {
+    return { ok: false, message: 'This invoice is already settled - nothing left to pay.' };
+  }
+  return parseBuyerAmount(currentInvoice);
+}
+
+function syncBuyerAmountViews(inv) {
+  const parsed = parseBuyerAmount(inv);
+  const remaining = invoiceRemainingStroops(inv);
+  const code = inv.asset && inv.asset.code ? inv.asset.code : '';
+  const remainingText = remaining === null ? `0.0 ${code}` : `${stroopsToAmount(remaining)} ${code}`;
+  setTextIfPresent('buyer-amount-remaining', `Remaining balance: ${remainingText}.`);
+  setTextIfPresent('manual-remaining', remainingText);
+  const errEl = document.getElementById('buyer-amount-error');
+  const projEl = document.getElementById('buyer-amount-projection');
+  if (!parsed.ok) {
+    if (errEl) {
+      errEl.textContent = parsed.message;
+      errEl.hidden = false;
+      errEl.className = 'msg err';
+    }
+    if (projEl) {
+      projEl.textContent = 'Projected status: unavailable until the amount above is valid.';
+      projEl.hidden = false;
+      projEl.className = 'msg';
+    }
+    setTextIfPresent('manual-amount', '—');
+  } else {
+    if (errEl) {
+      errEl.textContent = '';
+      errEl.hidden = true;
+    }
+    setTextIfPresent('manual-amount', parsed.amount);
+    if (projEl) {
+      projEl.className = 'msg';
+      projEl.hidden = false;
+      if (remaining === null) {
+        projEl.textContent = 'Projected status: unavailable for this invoice.';
+      } else if (remaining === 0n) {
+        projEl.textContent = `Projected status: OVERPAID. Remaining after payment: 0.0 ${code}.`;
+      } else if (parsed.stroops < remaining) {
+        projEl.textContent = `Projected status: PARTIAL. Remaining after payment: ${stroopsToAmount(remaining - parsed.stroops)} ${code}.`;
+      } else if (parsed.stroops === remaining) {
+        projEl.textContent = `Projected status: PAID. Remaining after payment: 0.0 ${code}.`;
+      } else {
+        projEl.textContent = `Projected status: OVERPAID. Remaining after payment: 0.0 ${code} (over by ${stroopsToAmount(parsed.stroops - remaining)} ${code}).`;
+      }
+    }
+  }
+  updatePayButton();
+  updateBaseButtons();
+}
+
+function renderBuyerAmountControl(inv) {
+  const box = document.getElementById('buyer-amount-box');
+  if (box) box.hidden = Boolean(inv.private);
+  setTextIfPresent('buyer-amount-asset', inv.asset && inv.asset.code ? inv.asset.code : '');
+  const input = document.getElementById('buyer-amount-input');
+  const key = [inv.memoCode, inv.amount, inv.receivedAmount ?? '', inv.status].join('|');
+  if (input) {
+    if (!buyerAmountEdited || buyerAmountInvoiceKey !== key) {
+      input.value = defaultBuyerAmount(inv);
+      buyerAmountEdited = false;
+      buyerAmountInvoiceKey = key;
+    }
+    const settled = inv.status === 'PAID' || inv.status === 'OVERPAID';
+    input.disabled = settled;
+  }
+  syncBuyerAmountViews(inv);
+}
+
+function handleBuyerAmountInput() {
+  if (!currentInvoice || currentInvoice.private) return;
+  buyerAmountEdited = true;
+  syncBuyerAmountViews(currentInvoice);
+  renderSep7(currentInvoice);
+}
+
+function sep7PayAmount(inv) {
+  const parsed = parseBuyerAmount(inv);
+  return parsed.ok ? parsed.amount : defaultBuyerAmount(inv);
+}
+
+function buildSep7PayUri(inv, amountOverride) {
   const params = [
     ['destination', inv.receivingWallet || ''],
-    ['amount', sep7PayAmount(inv)],
+    ['amount', amountOverride || sep7PayAmount(inv)],
   ];
   const code = inv.asset && inv.asset.code;
   if (code && code !== 'XLM') {
@@ -585,13 +718,32 @@ function renderSep7Qr(uri) {
 }
 
 function renderSep7(inv) {
-  const uri = buildSep7PayUri(inv);
+  const card = document.getElementById('sep7-card');
+  const link = document.getElementById('sep7-open-link');
+  const parsed = parseBuyerAmount(inv);
+  if (!parsed.ok) {
+    currentSep7Uri = '';
+    setTextIfPresent('sep7-uri', 'Enter a valid amount above to build the SEP-7 link.');
+    if (link) link.href = '#';
+    const qr = document.getElementById('sep7-qr');
+    if (qr) {
+      clearSep7Qr(qr);
+      qr.hidden = true;
+    }
+    const note = document.getElementById('sep7-qr-note');
+    if (note) {
+      note.hidden = true;
+      note.textContent = '';
+      note.className = 'msg';
+    }
+    if (card) card.hidden = false;
+    return;
+  }
+  const uri = buildSep7PayUri(inv, parsed.amount);
   currentSep7Uri = uri;
   setTextIfPresent('sep7-uri', uri);
-  const link = document.getElementById('sep7-open-link');
   if (link) link.href = uri;
   renderSep7Qr(uri);
-  const card = document.getElementById('sep7-card');
   if (card) card.hidden = false;
 }
 
@@ -740,6 +892,8 @@ function renderInvoice(inv) {
     if (trustlineEl) trustlineEl.hidden = true;
     const baseCard = document.getElementById('base-card');
     if (baseCard) baseCard.hidden = true;
+    const buyerAmountBox = document.getElementById('buyer-amount-box');
+    if (buyerAmountBox) buyerAmountBox.hidden = true;
     const baseResume = document.getElementById('base-resume-btn');
     if (baseResume) baseResume.hidden = true;
     document.getElementById('status-line').textContent = `Status: ${inv.status} — details hidden (private invoice)`;
@@ -768,6 +922,7 @@ function renderInvoice(inv) {
   document.getElementById('status-line').textContent =
     `Status: ${inv.status} — received ${inv.receivedAmount} ${inv.asset.code} of ${inv.amount}${shortfallSuffix}`;
   renderVerifyLink(inv.verifyUrl);
+  renderBuyerAmountControl(inv);
   renderManualFields(inv);
   renderSep7(inv);
   updateWalletGuidance();
@@ -891,7 +1046,8 @@ function updatePayButton() {
   const btn = document.getElementById('freighter-pay-btn');
   if (!btn) return;
   const settled = currentInvoice && (currentInvoice.status === 'PAID' || currentInvoice.status === 'OVERPAID');
-  btn.disabled = Boolean(payBusy || settled);
+  const amountValid = !currentInvoice || parseBuyerAmount(currentInvoice).ok;
+  btn.disabled = Boolean(payBusy || settled || !amountValid);
   if (payBusy) btn.textContent = 'Waiting for Varial…';
   else if (settled) btn.textContent = 'Paid';
   else if (currentInvoice && currentInvoice.status === 'PARTIAL') btn.textContent = 'Pay remaining with Varial';
@@ -938,6 +1094,13 @@ async function handleFreighterPay() {
     );
     return;
   }
+  const amountCheck = buyerAmountForSigning();
+  if (!amountCheck.ok) {
+    setPayMessage(amountCheck.message, 'err');
+    syncBuyerAmountViews(currentInvoice);
+    return;
+  }
+  const selectedAmount = amountCheck.amount;
   payBusy = true;
   updatePayButton();
   setPayMessage('Connecting to Varial…', 'info');
@@ -980,7 +1143,7 @@ async function handleFreighterPay() {
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source, publicKey: address }),
+        body: JSON.stringify({ source, publicKey: address, amount: selectedAmount }),
       }
     );
     const prepared = await prepRes.json().catch(() => ({}));
@@ -1007,7 +1170,7 @@ async function handleFreighterPay() {
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ xdr: signed.signedTxXdr }),
+        body: JSON.stringify({ xdr: signed.signedTxXdr, amount: selectedAmount }),
       }
     );
     const submitted = await subRes.json().catch(() => ({}));
@@ -1103,8 +1266,9 @@ function updateBaseButtons() {
   if (!btn && !resume) return;
   const settled = Boolean(currentInvoice && (currentInvoice.status === 'PAID' || currentInvoice.status === 'OVERPAID'));
   const usdc = Boolean(currentInvoice && !currentInvoice.private && currentInvoice.asset && currentInvoice.asset.code === 'USDC');
+  const amountValid = !currentInvoice || parseBuyerAmount(currentInvoice).ok;
   if (btn) {
-    btn.disabled = Boolean(baseBusy || settled || !usdc);
+    btn.disabled = Boolean(baseBusy || settled || !usdc || !amountValid);
     if (baseBusy) btn.textContent = 'Processing Base payment…';
     else if (settled) btn.textContent = 'Paid';
     else if (usdc && currentInvoice.status === 'PARTIAL') btn.textContent = 'Pay remaining from Base MetaMask';
@@ -1305,6 +1469,17 @@ async function handleBasePay() {
     setBaseMessage('Base Sepolia USDC payments are only supported for USDC invoices.', 'err');
     return;
   }
+  const amountCheck = buyerAmountForSigning();
+  if (!amountCheck.ok) {
+    setBaseMessage(amountCheck.message, 'err');
+    syncBuyerAmountViews(currentInvoice);
+    return;
+  }
+  if (amountCheck.stroops % 10n !== 0n) {
+    setBaseMessage('Base Sepolia USDC has 6 decimals, so a non-zero 7th decimal cannot be paid exactly from Base.', 'err');
+    return;
+  }
+  const selectedAmount = amountCheck.amount;
   baseBusy = true;
   updateBaseButtons();
   resetBaseSteps();
@@ -1332,7 +1507,7 @@ async function handleBasePay() {
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: '{}',
+        body: JSON.stringify({ amount: selectedAmount }),
       }
     );
     const plan = await prepRes.json().catch(() => ({}));
@@ -1343,13 +1518,19 @@ async function handleBasePay() {
     if (!plan.calls || !plan.calls.approve || !plan.calls.burn || !plan.burnAmountCanonical || !plan.targetCanonical) {
       throw new Error('Server returned an incomplete Base payment plan.');
     }
+    if (plan.target && plan.target !== selectedAmount) {
+      throw new Error(`Server returned a Base payment plan for ${plan.target} USDC instead of ${selectedAmount} USDC.`);
+    }
     const burnCanonical = BigInt(plan.burnAmountCanonical);
     const targetCanonical = BigInt(plan.targetCanonical);
     if (burnCanonical <= BigInt(0) || targetCanonical <= BigInt(0)) {
       throw new Error('Server returned a zero Base payment plan.');
     }
+    const selectedDisplay = plan.target || plan.remaining;
+    const invoiceRemaining = plan.invoiceRemaining || plan.remaining;
     setBaseMessage(
-      `Invoice needs ${plan.remaining} USDC. You will burn ${plan.burnAmount} USDC on Base Sepolia ` +
+      `Selected payment: ${selectedDisplay} USDC (invoice remaining balance: ${invoiceRemaining} USDC). ` +
+      `You will burn ${plan.burnAmount} USDC on Base Sepolia ` +
       `(fast-transfer fee up to ${plan.fee.maxFee} USDC is included; net ${plan.net} USDC reaches the invoice).`,
       'info'
     );
@@ -1489,6 +1670,8 @@ for (const [btnId, targetId] of [
 }
 const copySep7Btn = document.getElementById('copy-sep7-btn');
 if (copySep7Btn) copySep7Btn.addEventListener('click', copySep7Link);
+const buyerAmountInputEl = document.getElementById('buyer-amount-input');
+if (buyerAmountInputEl) buyerAmountInputEl.addEventListener('input', handleBuyerAmountInput);
 
 load();
 </script>
