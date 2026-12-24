@@ -22,8 +22,8 @@ No AI, no custody — exact rules, no model, no machine learning.
 | What | Link |
 |---|---|
 | Health check | https://settleflow-stellar.onrender.com/api/health |
-| Dashboard (8 seeded testnet proof invoices) | https://settleflow-stellar.onrender.com/?token=demo-merchant-token |
-| Buyer payment page (`SF-KTBXNV`) | https://settleflow-stellar.onrender.com/pay/SF-KTBXNV?token=demo-sf-ktbxnv |
+| Dashboard (8 proof invoices + 1 unpaid USDC demo invoice) | https://settleflow-stellar.onrender.com/?token=demo-merchant-token |
+| Buyer payment page (`SF-DMUSDC`, unpaid USDC demo) | https://settleflow-stellar.onrender.com/pay/SF-DMUSDC?token=demo-sf-dmusdc |
 | Printable settlement report | https://settleflow-stellar.onrender.com/report.html?token=demo-merchant-token |
 | Machine-readable report | https://settleflow-stellar.onrender.com/api/report.json?token=demo-merchant-token · https://settleflow-stellar.onrender.com/api/report.csv?token=demo-merchant-token |
 | Pricing hypothesis (labelled unvalidated) | https://settleflow-stellar.onrender.com/pricing |
@@ -37,7 +37,7 @@ in `render.yaml`, not a secret.
 1. **Open the dashboard:** https://settleflow-stellar.onrender.com/?token=demo-merchant-token
    — inspect the seeded proof invoices (`PAID`, `PARTIAL`, `OVERPAID`, `UNPAID`),
    create one, and open its private payment link.
-2. **Open the buyer payment page:** https://settleflow-stellar.onrender.com/pay/SF-KTBXNV?token=demo-sf-ktbxnv
+2. **Open the buyer payment page:** https://settleflow-stellar.onrender.com/pay/SF-DMUSDC?token=demo-sf-dmusdc
    — see the memo, amount, receiving wallet, "Verify on Stellar" link, Freighter
    XLM/USDC/path-payment options, and the Base Sepolia CCTP flow (browser-wallet
    Base flow is offline-tested only; hosted demo has no operator/relayer keys).

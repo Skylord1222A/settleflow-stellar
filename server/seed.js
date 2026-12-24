@@ -6,6 +6,21 @@
 
 const fs = require('fs');
 
+const DEMO_USDC_INVOICE = {
+  id: '7a7e2f6c-3b0e-4d55-9a4e-2d8c4f1b6c11',
+  memoCode: 'SF-DMUSDC',
+  customer: 'Demo USDC Buyer',
+  customerSalt: '33f383a21399cf5607b0b775967e50eb7b33e2e996dbd5aefbf6a16e6efd776e',
+  amount: '5.0',
+  asset: { code: 'USDC' },
+  dueDate: '2026-12-31',
+  privateToken: 'demo-sf-dmusdc',
+  createdAt: '2026-12-24T00:00:00.000Z',
+  payments: [],
+  receivedAmount: '0.0',
+  status: 'UNPAID',
+};
+
 function seedIfEmpty(store, seedPath) {
   const data = store.data;
   const hasData = ['invoices', 'payments', 'unmatched', 'wallets']
@@ -19,10 +34,20 @@ function seedIfEmpty(store, seedPath) {
   }
   const seed = JSON.parse(fs.readFileSync(seedPath, 'utf8'));
 
-  store.data.invoices = seed.invoices || [];
+  const wallets = seed.wallets || [];
+  store.data.invoices = [...(seed.invoices || [])];
   store.data.payments = seed.payments || [];
   store.data.unmatched = seed.unmatched || [];
-  store.data.wallets = seed.wallets || [];
+  store.data.wallets = wallets;
+  if (wallets.length > 0 && store.data.invoices.length > 0
+    && !store.data.invoices.some((i) => String(i.memoCode).toUpperCase() === DEMO_USDC_INVOICE.memoCode)) {
+    const { USDC_ISSUER } = require('./config');
+    store.data.invoices.push({
+      ...DEMO_USDC_INVOICE,
+      asset: { code: 'USDC', issuer: USDC_ISSUER },
+      receivingWallet: wallets[0],
+    });
+  }
   // Watch from "now" on a fresh host so old history is not re-ingested.
   store.data.cursors = {};
   for (const w of store.data.wallets) store.data.cursors[w] = 'now';

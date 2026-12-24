@@ -41,17 +41,26 @@ test('seed: demo seed is public proof data with no secrets and the 8 proof invoi
 test('seed: seeds an empty store once, resets cursors to now, never overwrites', () => {
   const { dir, store } = tmpStore();
   try {
-    // Empty store + seed -> seeded.
+    // Empty store + seed -> seeded (8 proof invoices + 1 demo USDC invoice).
     const r1 = seedIfEmpty(store, SEED_PATH);
     assert.equal(r1.seeded, true);
-    assert.equal(r1.invoices, 8);
-    assert.equal(store.listInvoices().length, 8);
+    assert.equal(r1.invoices, 9);
+    assert.equal(store.listInvoices().length, 9);
     assert.equal(store.listPayments().length, 10);
     for (const w of store.listWallets()) assert.equal(store.getCursor(w), 'now');
+    const demo = store.getInvoiceByMemo('SF-DMUSDC');
+    assert.equal(demo.status, 'UNPAID');
+    assert.equal(demo.amount, '5.0');
+    assert.equal(demo.asset.code, 'USDC');
+    assert.equal(demo.asset.issuer, 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5');
+    assert.ok(store.listWallets().includes(demo.receivingWallet));
+    assert.equal(demo.privateToken, 'demo-sf-dmusdc');
+    assert.deepEqual(demo.payments, []);
+    assert.equal(demo.receivedAmount, '0.0');
 
     // Persisted to disk.
     const reloaded = new Store(store.filePath);
-    assert.equal(reloaded.listInvoices().length, 8);
+    assert.equal(reloaded.listInvoices().length, 9);
     assert.equal(reloaded.getInvoiceByMemo('SF-KTBXNV').status, 'PAID');
 
     // Non-empty store -> untouched (no overwrite of live data).

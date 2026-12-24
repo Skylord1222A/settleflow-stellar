@@ -545,8 +545,8 @@ test('seed: seeds an empty store once and sets cursors to now', () => {
   try {
     const store = new Store(path.join(dir, 'store.json'));
     const result = seedIfEmpty(store, SEED_PATH);
-    assert.deepEqual(result, { seeded: true, invoices: 8 });
-    assert.equal(store.listInvoices().length, 8);
+    assert.deepEqual(result, { seeded: true, invoices: 9 });
+    assert.equal(store.listInvoices().length, 9);
     assert.equal(store.listPayments().length, 10);
     assert.equal(store.listUnmatchedTxIds().length, 2);
     assert.equal(store.listWallets().length, 2);
