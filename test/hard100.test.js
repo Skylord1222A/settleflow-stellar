@@ -1471,6 +1471,8 @@ test('render: blueprint service settings, Node 24.11.0 env and contract match de
   assert.match(yaml, /key:\s*NODE_VERSION\s*\n\s*value:\s*24\.11\.0/);
   assert.match(yaml, /key:\s*NODE_ENV\s*\n\s*value:\s*production/);
   assert.match(yaml, /key:\s*DEMO_SEED\s*\n\s*value:\s*"1"/);
+  assert.match(yaml, /key:\s*MERCHANT_TOKENS\s*\n\s*sync:\s*false/);
+  assert.ok(!/key:\s*MERCHANT_TOKENS\s*\n\s*value:/.test(yaml));
   assert.ok(yaml.includes(`key: USDC_ISSUER\n        value: ${USDC_ISSUER}`));
   assert.ok(yaml.includes(`value: ${deploy.contractId}`));
   assert.ok(!SECRET_RE.test(yaml));

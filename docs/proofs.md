@@ -32,7 +32,7 @@ Detailed proof tables, live testnet runs, CCTP V2 hook/API details, Soroban cont
 | `test/auth-persistence.test.js` — merchant token auth + tenant isolation + atomic persistence/recovery | **25/25 passed, exit 0** | offline, no network | `test/auth-persistence.test.js` |
 | `test/merchant-pg.test.js` — Phase 5: one active token per merchant tenant, ordered Postgres snapshot queue, redeploy simulation, HTTP wait/fail-closed on 503 | **9/9 passed, exit 0** | offline, fake `pg` pool + ephemeral server — no live Neon database claimed | `test/merchant-pg.test.js` |
 | `test/phase6.test.js` — Phase 6: GitHub Actions workflow, route-module split, README cleanup and docs link checks | **4/4 passed, exit 0** | offline, no network | `test/phase6.test.js` |
-| `test/freighter.test.js` — Freighter pay-button flow (Prepare/Submit API + pay-page UI) | **19/19 passed, exit 0** | offline, mocked wallet/Horizon | `test/freighter.test.js` |
+| `test/freighter.test.js` — Varial (formerly Freighter) pay-button flow (Prepare/Submit API + pay-page UI) | all passed, exit 0 | offline, mocked wallet/Horizon | `test/freighter.test.js` |
 | `test/attestation.test.js` — auto-attestation, watcher sync, retries, verify links | **23/23 passed, exit 0** | offline, mocked Soroban invoke | `test/attestation.test.js` |
 | **Full suite — total** (`npm test`: 512 baseline + 9 Phase 5 + 4 Phase 6) | **525/525 passed, 0 failed, exit 0** | offline, no network | `npm test` |
 
@@ -428,8 +428,8 @@ logged, returned, or committed), the server attests automatically:
   operator public key, merchant = receiving wallet, memo, customer, amount in
   stroops, asset enum and due date. Invoice creation still succeeds if the
   contract call fails; the failure is persisted and retried.
-- **Matched payments:** after the Horizon watcher (manual scan, Freighter
-  submit scan, or the 60s background poll) matches payments, it calls
+- **Matched payments:** after the Horizon watcher (manual scan, Varial
+  (formerly Freighter) submit scan, or the 60s background poll) matches payments, it calls
   `record_payment` for each matched payment operation using operation identity
   (`operationId`, then `pagingToken`, then legacy `txId`).
 - **Never double-write:** receipts are persisted in `data/store.json` under
@@ -442,12 +442,15 @@ logged, returned, or committed), the server attests automatically:
   truncated error and retried by `processPending()` on startup, on manual
   `POST /api/scan`, and on every background watcher cycle.
 - **Verify links:** dashboard rows and the buyer page (full private-token view
-  only) show **Verify on Stellar** pointing to Stellar Expert testnet — the
-  registration transaction when available, otherwise the contract page. The
+  only) show **Verify on Stellar** only after that invoice or payment is
+  confirmed on-chain — the registration/attestation transaction when available,
+  otherwise the contract page for an already-on-chain record. Before
+  confirmation (unregistered, pending or failed) no success link is shown. The
   minimal private buyer view without the token hides the link.
 - **Disabled by default:** blank/unset `SOROBAN_OPERATOR_SECRET` disables
-  automatic writes; verify links still resolve to the public contract. The
-  hosted Render demo configures no operator key, so it remains read-only.
+  automatic writes; unconfirmed invoices show no "Verify on Stellar" success
+  link. The hosted Render demo configures no operator key, so it remains
+  read-only.
 - **Honest scope:** Phase 3 was tested offline with a mocked Soroban client;
   no live automatic-attestation transaction is claimed. `npm run register`
   remains the manual proof script.
@@ -458,7 +461,7 @@ logged, returned, or committed), the server attests automatically:
 Screenshots from the running server (headless Chrome against
 `http://localhost:3000`, the same app deployed at the live URL):
 
-| Dashboard (8 seeded testnet proof invoices) | Buyer payment page (`/pay/SF-KTBXNV?token=demo-sf-ktbxnv`) |
+| Dashboard (8 seeded proof invoices + `SF-DMUSDC` demo invoice) | Buyer payment page (`/pay/SF-DMUSDC?token=demo-sf-dmusdc`) — Varial (formerly Freighter) + Base CCTP |
 |---|---|
 | ![Dashboard](screenshots/01-dashboard.png) | ![Buyer payment page](screenshots/02-buyer-payment-page.png) |
 

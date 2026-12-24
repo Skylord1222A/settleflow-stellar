@@ -162,11 +162,20 @@ test('http auth: unauthenticated dashboard, report and merchant API fail closed 
   assert.equal((await request('/api/health')).status, 200);
 });
 
-test('http auth: public assets and buyer pages stay public', async () => {
-  for (const p of ['/pricing', '/app.js', '/style.css', '/pay/SF-ABC234']) {
+test('http auth: public assets, self-hosted Varial SDK + notice and buyer pages stay public', async () => {
+  for (const p of [
+    '/pricing', '/app.js', '/style.css', '/pay/SF-ABC234',
+    '/vendor/varial-sdk-7.0.0.min.js', '/vendor/varial-sdk-7.0.0.NOTICE.md',
+  ]) {
     const r = await request(p);
     assert.equal(r.status, 200, p);
   }
+  const sdk = await request('/vendor/varial-sdk-7.0.0.min.js');
+  assert.match(sdk.headers.get('content-type') || '', /javascript/);
+  assert.match(sdk.text, /freighterApi/);
+  const notice = await request('/vendor/varial-sdk-7.0.0.NOTICE.md');
+  assert.match(notice.text, /Apache|Stellar Development Foundation/);
+  assert.match(notice.text, /MIT License/);
 });
 
 test('http auth: wrong tokens are rejected across all auth carriers without echoing them', async () => {
@@ -561,7 +570,7 @@ test('store: default tenant helpers keep legacy unscoped callers working', () =>
   }
 });
 
-test('store: shared wallet ownership resolves by invoice memo tenant', () => {
+test('store: shared wallet ownership resolves only unique invoice memos and fails closed otherwise', () => {
   const dir = tmpDir('sf-store-shared-');
   try {
     const s = new Store(path.join(dir, 'store.json'));
@@ -570,8 +579,17 @@ test('store: shared wallet ownership resolves by invoice memo tenant', () => {
     s.addWallet(WALLET_A, 'tenant-y');
     assert.equal(s.paymentBelongsToTenant({ to: WALLET_A, memo: 'SF-SHAR01' }, 'tenant-x'), true);
     assert.equal(s.paymentBelongsToTenant({ to: WALLET_A, memo: 'SF-SHAR01' }, 'tenant-y'), false);
-    assert.equal(s.paymentBelongsToTenant({ to: WALLET_A }, 'tenant-x'), true);
-    assert.equal(s.paymentBelongsToTenant({ to: WALLET_A }, 'tenant-y'), true);
+    // Unknown, missing and ambiguous memos are hidden from both shared-wallet owners.
+    assert.equal(s.paymentBelongsToTenant({ to: WALLET_A }, 'tenant-x'), false);
+    assert.equal(s.paymentBelongsToTenant({ to: WALLET_A }, 'tenant-y'), false);
+    assert.equal(s.paymentBelongsToTenant({ to: WALLET_A, memo: 'SF-NOPE99' }, 'tenant-x'), false);
+    assert.equal(s.paymentBelongsToTenant({ to: WALLET_A, memo: 'SF-NOPE99' }, 'tenant-y'), false);
+
+    s.addInvoice({ ...makeInvoice('SF-AMB001'), receivingWallet: WALLET_A, tenantId: 'tenant-x' });
+    s.addInvoice({ ...makeInvoice('SF-AMB001'), receivingWallet: WALLET_A, tenantId: 'tenant-y' });
+    assert.equal(s.paymentBelongsToTenant({ to: WALLET_A, memo: 'SF-AMB001' }, 'tenant-x'), false);
+    assert.equal(s.paymentBelongsToTenant({ to: WALLET_A, memo: 'SF-AMB001' }, 'tenant-y'), false);
+
     assert.equal(s.paymentBelongsToTenant({ to: WALLET_B }, DEFAULT_TENANT), true);
     assert.equal(s.paymentBelongsToTenant({ to: WALLET_B }, 'tenant-x'), false);
     assert.equal(s.paymentBelongsToTenant({ to: '' }, DEFAULT_TENANT), false);
@@ -579,4 +597,109 @@ test('store: shared wallet ownership resolves by invoice memo tenant', () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('tenant isolation: two merchants sharing a wallet cannot see each other or unknown/ambiguous payments', async () => {
+  // Both tenants watch/use the same merchant wallet.
+  for (const token of [TOKEN_A, TOKEN_B]) {
+    const add = await request('/api/wallets', {
+      method: 'POST', headers: bearer(token), body: jsonBody({ wallet: WALLET_C }),
+    });
+    assert.equal(add.status, 201);
+  }
+  const createdA = await request('/api/invoices', {
+    method: 'POST',
+    headers: bearer(TOKEN_A),
+    body: jsonBody(invoiceBody(WALLET_C, { customer: 'Shared Alpha Co' })),
+  });
+  const createdB = await request('/api/invoices', {
+    method: 'POST',
+    headers: bearer(TOKEN_B),
+    body: jsonBody(invoiceBody(WALLET_C, { customer: 'Shared Beta Co' })),
+  });
+  assert.equal(createdA.status, 201);
+  assert.equal(createdB.status, 201);
+  const sharedA = createdA.json.invoice;
+  const sharedB = createdB.json.invoice;
+
+  // Duplicate/ambiguous memo exists for both tenants on the shared wallet.
+  const ambiguousA = {
+    ...makeInvoice('SF-AMB234', 'Ambiguous Alpha Co'),
+    receivingWallet: WALLET_C, tenantId: 'tenant-a',
+  };
+  const ambiguousB = {
+    ...makeInvoice('SF-AMB234', 'Ambiguous Beta Co'),
+    receivingWallet: WALLET_C, tenantId: 'tenant-b',
+  };
+  store.addInvoice(ambiguousA);
+  store.addInvoice(ambiguousB);
+
+  const addPayment = (txId, patch = {}) => store.addPayment({
+    txId, from: 'GSHAREDPAYER', to: WALLET_C, amount: '2.0', asset: XLM,
+    ledgerCreatedAt: '2026-12-23T02:00:00Z', ...patch,
+  });
+  addPayment('tx-shared-own-a', { memo: sharedA.memoCode });
+  addPayment('tx-shared-own-b', { memo: sharedB.memoCode });
+  for (const [txId, memo] of [
+    ['tx-shared-unknown', 'SF-NOPE99'],
+    ['tx-shared-missing', ''],
+    ['tx-shared-ambiguous', 'SF-AMB234'],
+  ]) {
+    addPayment(txId, { memo });
+    store.markUnmatched(txId);
+  }
+
+  const repA = await request('/api/report.json', { headers: bearer(TOKEN_A) });
+  const repB = await request('/api/report.json', { headers: bearer(TOKEN_B) });
+  assert.equal(repA.status, 200);
+  assert.equal(repB.status, 200);
+
+  const aInvoice = repA.json.invoices.find((i) => i.memoCode === sharedA.memoCode);
+  const bInvoice = repB.json.invoices.find((i) => i.memoCode === sharedB.memoCode);
+  assert.equal(aInvoice.receivedAmount, '2.0');
+  assert.equal(aInvoice.status, 'PARTIAL');
+  assert.equal(bInvoice.receivedAmount, '2.0');
+  assert.equal(bInvoice.status, 'PARTIAL');
+  assert.ok(!repA.json.invoices.some((i) => i.memoCode === sharedB.memoCode));
+  assert.ok(!repB.json.invoices.some((i) => i.memoCode === sharedA.memoCode));
+  const ambA = repA.json.invoices.find((i) => i.memoCode === 'SF-AMB234');
+  const ambB = repB.json.invoices.find((i) => i.memoCode === 'SF-AMB234');
+  assert.equal(ambA.customer, 'Ambiguous Alpha Co');
+  assert.equal(ambB.customer, 'Ambiguous Beta Co');
+  assert.equal(ambA.receivedAmount, '0.0');
+  assert.equal(ambB.receivedAmount, '0.0');
+
+  const hiddenTxIds = ['tx-shared-unknown', 'tx-shared-missing', 'tx-shared-ambiguous'];
+  for (const txId of hiddenTxIds) {
+    assert.ok(!repA.json.unmatchedPayments.some((p) => p.txId === txId), `A leaked ${txId}`);
+    assert.ok(!repB.json.unmatchedPayments.some((p) => p.txId === txId), `B leaked ${txId}`);
+  }
+  assert.ok(!repA.json.unmatchedPayments.some((p) => p.txId === 'tx-shared-own-b'));
+  assert.ok(!repB.json.unmatchedPayments.some((p) => p.txId === 'tx-shared-own-a'));
+  assert.ok(!repA.json.invoices.some((i) => (i.payments || []).some((p) => p.txId === 'tx-shared-own-b')));
+  assert.ok(!repB.json.invoices.some((i) => (i.payments || []).some((p) => p.txId === 'tx-shared-own-a')));
+
+  const unmatchedA = await request('/api/unmatched', { headers: bearer(TOKEN_A) });
+  const unmatchedB = await request('/api/unmatched', { headers: bearer(TOKEN_B) });
+  for (const txId of hiddenTxIds) {
+    assert.ok(!unmatchedA.json.unmatched.some((p) => p.txId === txId), `A unmatched leaked ${txId}`);
+    assert.ok(!unmatchedB.json.unmatched.some((p) => p.txId === txId), `B unmatched leaked ${txId}`);
+  }
+
+  const csvA = await request('/api/report.csv', { headers: bearer(TOKEN_A) });
+  const csvB = await request('/api/report.csv', { headers: bearer(TOKEN_B) });
+  assert.ok(csvA.text.includes('tx-shared-own-a'));
+  assert.ok(!csvA.text.includes('tx-shared-own-b'));
+  assert.ok(csvB.text.includes('tx-shared-own-b'));
+  assert.ok(!csvB.text.includes('tx-shared-own-a'));
+  for (const txId of hiddenTxIds) {
+    assert.ok(!csvA.text.includes(txId), `A CSV leaked ${txId}`);
+    assert.ok(!csvB.text.includes(txId), `B CSV leaked ${txId}`);
+  }
+  const htmlA = await request('/report.html', { headers: bearer(TOKEN_A) });
+  const htmlB = await request('/report.html', { headers: bearer(TOKEN_B) });
+  assert.ok(htmlA.text.includes('Shared Alpha Co'));
+  assert.ok(!htmlA.text.includes('Shared Beta Co'));
+  assert.ok(htmlB.text.includes('Shared Beta Co'));
+  assert.ok(!htmlB.text.includes('Shared Alpha Co'));
 });

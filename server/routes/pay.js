@@ -1,6 +1,6 @@
 'use strict';
-// Buyer payment routes: private pay view, Freighter prepare/submit, and
-// Base Sepolia CCTP V2 prepare/process.
+// Buyer payment routes: private pay view, Varial (formerly Freighter)
+// prepare/submit, and Base Sepolia CCTP V2 prepare/process.
 
 const { scanWallets, ensureWalletBaseline } = require('../horizon');
 const { preparePayment, submitSignedPayment } = require('../freighter');
@@ -35,9 +35,9 @@ async function handle(req, res, url, parts, ctx) {
     return true;
   }
 
-  // Freighter pay button: build an unsigned testnet transaction for this
-  // invoice (exact memo included) after checking the payer's account funds.
-  // Both POST routes require the invoice's private token.
+  // Varial (formerly Freighter) pay button: build an unsigned testnet
+  // transaction for this invoice (exact memo included) after checking the
+  // payer's account funds. Both POST routes require the invoice's private token.
   if (req.method === 'POST' && parts[0] === 'api' && parts[1] === 'pay'
     && parts[2] && (parts[3] === 'prepare' || parts[3] === 'submit') && parts.length === 4) {
     const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));

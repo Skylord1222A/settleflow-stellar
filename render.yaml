@@ -9,13 +9,13 @@
 #     DEMO_SEED=1 loads the bundled public proof state on boot
 #   - no signing key is configured in this blueprint: the hosted demo never
 #     signs payments or contract writes. Automatic on-chain attestation stays
-#     disabled (the server never receives an operator key here), while buyer
-#     and dashboard "Verify on Stellar" links point at the public testnet
-#     contract. Wallet keys stay in local .env only; an operator key for real
-#     automatic attestation belongs in Render's secret env, never in git.
-#   - MERCHANT_TOKENS below is a PUBLIC demo bearer token for the hosted demo
-#     (not a secret; do not reuse for real data). Real tokens belong in Render's
-#     dashboard secret env, never in git.
+#     disabled (the server never receives an operator key here), and
+#     "Verify on Stellar" is only shown after an invoice or payment is
+#     confirmed on-chain. Wallet keys stay in local .env only; an operator key
+#     for real automatic attestation belongs in Render's secret env, never in
+#     git.
+#   - MERCHANT_TOKENS is required and synced from Render's environment
+#     dashboard (sync: false), never committed in this file or git.
 services:
   - type: web
     name: settleflow-stellar
@@ -43,4 +43,4 @@ services:
       - key: SETTLEMENT_CONTRACT_ID
         value: CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT
       - key: MERCHANT_TOKENS
-        value: demo-merchant-token=default
+        sync: false

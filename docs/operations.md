@@ -24,7 +24,10 @@ Merchant auth and tenant isolation, persistence, Render hosting, next milestones
   report JSON/CSV/HTML and cross-chain processing are scoped to the
   authenticated tenant. Legacy/seeded data without `tenantId` (and unowned
   legacy wallets/payments) map to the `default` tenant. Create requests cannot
-  override their token's tenant via the request body.
+  override their token's tenant via the request body. When two tenants share a
+  wallet, a payment is attributed only when its memo uniquely names one invoice
+  on that wallet; unknown, missing and ambiguous memos are hidden from both
+  tenants.
 - **Durable Postgres snapshots (Phase 5 — Neon Free selected, $0/month).**
   Because Render's free web service has an ephemeral disk, Phase 5 adds an
   optional durable snapshot store (`server/pg-store.js`, `pg` dependency)
@@ -59,10 +62,10 @@ Merchant auth and tenant isolation, persistence, Render hosting, next milestones
   atomically; a corrupt main with no valid backup still throws `SyntaxError`.
   `test/auth-persistence.test.js` covers atomic save (no temp leftovers),
   restart reload, corrupt/missing recovery, and corrupt-without-backup failure.
-- **Hosted demo token:** `render.yaml` sets the public, non-secret
-  `MERCHANT_TOKENS=demo-merchant-token=default` so judges can open
-  `/?token=demo-merchant-token`. Do not reuse it for real data; set real
-  tokens in Render's secret environment variables.
+- **Hosted demo token:** `render.yaml` sets `MERCHANT_TOKENS` to `sync: false`,
+  so the value is supplied from Render's environment dashboard and never
+  committed to git. Set it to `demo-merchant-token=default` for the public demo
+  (or real tokens for real data) in Render's secret environment variables.
 
 
 ## Hosting on Render (free plan, no credit card)
@@ -81,7 +84,8 @@ The repo ships a Render Blueprint (`render.yaml`). Two ways to deploy:
    - env: `NODE_VERSION=24.11.0`, `DEMO_SEED=1`, `NODE_ENV=production`,
      testnet Horizon/Soroban URLs, testnet USDC issuer,
      `SETTLEMENT_CONTRACT_ID=CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT`,
-     `MERCHANT_TOKENS=demo-merchant-token=default` (public demo bearer token)
+     `MERCHANT_TOKENS` (`sync: false` — set it in the Render dashboard; use
+     `demo-merchant-token=default` for the public demo)
 4. Auto-deploy is enabled on `master`; the live URL is
    `https://settleflow-stellar.onrender.com`.
 
@@ -106,11 +110,12 @@ Free-tier honest notes:
   unset to keep the local JSON store.
 - **No signing keys in this blueprint:** the hosted demo never signs payments
   and gets no operator key (`SOROBAN_OPERATOR_SECRET`), so automatic on-chain
-  attestation stays disabled and dashboard/buyer "Verify on Stellar" links
-  point at the public contract. Only public testnet config values are in
-  `render.yaml`. The `MERCHANT_TOKENS` value is a public demo bearer token;
-  replace it with real tokens in Render's secret env for any non-demo use, and
-  put any operator key in Render secret env too (never in git).
+  attestation stays disabled and no "Verify on Stellar" success link is shown
+  until an invoice or payment is confirmed on-chain. Only public testnet config
+  values are in `render.yaml`; `MERCHANT_TOKENS` is `sync: false` and supplied
+  from Render's secret env (use `demo-merchant-token=default` for the public
+  demo, or real tokens for any non-demo use), and any operator key belongs in
+  Render secret env too (never in git).
 
 ## Next milestones
 

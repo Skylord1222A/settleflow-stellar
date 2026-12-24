@@ -114,7 +114,7 @@ test('attestation helpers: operation identity prefers operationId, then pagingTo
   assert.throws(() => operationIdentity(null), /missing payment/);
 });
 
-test('attestation helpers: explorer URLs are strict and verify URL prefers register tx then contract', () => {
+test('attestation helpers: explorer URLs are strict and verify URL requires on-chain confirmation', () => {
   assert.equal(explorerContractUrl(CONTRACT_ID), `${EXPLORER_BASE}/contract/${CONTRACT_ID}`);
   assert.equal(explorerContractUrl('bad'), null);
   assert.equal(explorerTxUrl(TX_A), `${EXPLORER_BASE}/tx/${TX_A}`);
@@ -122,12 +122,34 @@ test('attestation helpers: explorer URLs are strict and verify URL prefers regis
   assert.equal(explorerTxUrl('a'.repeat(63)), null);
 
   assert.equal(
-    buildVerifyUrl({ contractId: CONTRACT_ID, attestation: { contractId: CONTRACT_ID, registerTxHash: TX_A } }),
+    buildVerifyUrl({
+      contractId: CONTRACT_ID,
+      attestation: { contractId: CONTRACT_ID, status: 'REGISTERED', registerTxHash: TX_A },
+    }),
     `${EXPLORER_BASE}/tx/${TX_A}`
   );
   assert.equal(
-    buildVerifyUrl({ contractId: CONTRACT_ID, attestation: { contractId: CONTRACT_ID, registerTxHash: null } }),
+    buildVerifyUrl({
+      contractId: CONTRACT_ID,
+      attestation: { contractId: CONTRACT_ID, status: 'REGISTERED', registerTxHash: null },
+    }),
     `${EXPLORER_BASE}/contract/${CONTRACT_ID}`
+  );
+  assert.equal(
+    buildVerifyUrl({
+      contractId: CONTRACT_ID,
+      attestation: { contractId: CONTRACT_ID, status: 'PENDING', registerTxHash: null },
+    }),
+    null
+  );
+  assert.equal(buildVerifyUrl({ contractId: CONTRACT_ID, attestation: { status: 'FAILED' } }), null);
+  assert.equal(buildVerifyUrl({ contractId: CONTRACT_ID, attestation: { status: 'NOT_REGISTERED' } }), null);
+  assert.equal(
+    buildVerifyUrl({
+      contractId: CONTRACT_ID,
+      attestation: { status: 'NOT_REGISTERED', payments: { op: { status: 'ATTESTED', attestTxHash: TX_B } } },
+    }),
+    `${EXPLORER_BASE}/tx/${TX_B}`
   );
   assert.equal(buildVerifyUrl({ contractId: '', attestation: null }), null);
 });
@@ -153,7 +175,7 @@ test('attestation helpers: summarizeAttestation covers disabled, unregistered an
   });
   const unregistered = summarizeAttestation(null, CONTRACT_ID);
   assert.equal(unregistered.status, 'NOT_REGISTERED');
-  assert.equal(unregistered.verifyUrl, `${EXPLORER_BASE}/contract/${CONTRACT_ID}`);
+  assert.equal(unregistered.verifyUrl, null);
 
   const record = {
     contractId: CONTRACT_ID,
@@ -313,7 +335,7 @@ test('registerInvoice: failed registration is persisted and retried by processPe
     assert.equal(record.status, 'FAILED');
     assert.equal(record.attempts, 1);
     assert.match(record.lastError, /rpc unavailable/);
-    assert.equal(service.viewFor(invoice).verifyUrl, `${EXPLORER_BASE}/contract/${CONTRACT_ID}`);
+    assert.equal(service.viewFor(invoice).verifyUrl, null);
 
     fail = false;
     const pending = await service.processPending();
@@ -347,7 +369,7 @@ test('registerInvoice: InvoiceAlreadyExists is treated as registered without a t
   });
 });
 
-test('disabled attestation: register/sync/processPending skip with no calls and views still link contract', async () => {
+test('disabled attestation: register/sync/processPending skip with no calls and views do not claim verification', async () => {
   await withStore(async (store) => {
     const invoice = store.addInvoice(makeInvoice());
     const { service } = makeService(store, { secret: '' });
@@ -358,10 +380,11 @@ test('disabled attestation: register/sync/processPending skip with no calls and 
     assert.equal(pending.skipped, true);
     assert.equal(pending.processed, 0);
     assert.equal(store.getAttestation(invoice.memoCode), null);
-    // Contract configured but no operator key: buyer/dashboard still get a public verify link.
+    // Contract configured but no operator key: nothing is confirmed on-chain,
+    // so no "Verify on Stellar" success link is shown yet.
     const view = service.viewFor(invoice);
     assert.equal(view.attestation.status, 'NOT_REGISTERED');
-    assert.equal(view.verifyUrl, `${EXPLORER_BASE}/contract/${CONTRACT_ID}`);
+    assert.equal(view.verifyUrl, null);
 
     const noContract = makeService(store, { contractId: '' });
     const view2 = noContract.service.viewFor(invoice);
@@ -771,7 +794,7 @@ test('http: verify links appear on dashboard + full buyer view, hidden on privat
     assert.equal(created.status, 201);
     const createdBody = JSON.parse(createdText);
     const inv = createdBody.invoice;
-    assert.equal(inv.verifyUrl, `${EXPLORER_BASE}/contract/${CONTRACT_ID}`);
+    assert.equal(inv.verifyUrl, null);
     assert.equal(inv.attestation.status, 'NOT_REGISTERED');
     assert.equal(inv.attestation.registerTxHash, null);
     assert.equal(createdText.includes('SOROBAN_OPERATOR_SECRET'), false);
@@ -790,7 +813,7 @@ test('http: verify links appear on dashboard + full buyer view, hidden on privat
     assert.equal(priv.attestation, undefined);
 
     const full = await (await fetch(`${baseUrl}/api/pay/${inv.memoCode}?token=${createdBody.privateToken}`)).json();
-    assert.equal(full.verifyUrl, `${EXPLORER_BASE}/contract/${CONTRACT_ID}`);
+    assert.equal(full.verifyUrl, null);
     assert.equal(full.amount, '5.0');
 
     store.setAttestation(inv.memoCode, {

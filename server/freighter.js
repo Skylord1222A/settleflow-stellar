@@ -1,5 +1,5 @@
 'use strict';
-// Browser-wallet (Freighter) payment flow for Stellar TESTNET.
+// Browser-wallet (Varial, formerly Freighter) payment flow for Stellar TESTNET.
 //
 // Builds an unsigned payment / pathPaymentStrictReceive transaction for an
 // invoice (exact memo included automatically), checks the payer's testnet
@@ -105,7 +105,7 @@ function checkSufficientFunds(account, payment) {
       400,
       'NO_TRUSTLINE',
       `Your wallet has no ${payment.asset.code} trustline for issuer ${payment.asset.issuer}. `
-        + `Add the testnet ${payment.asset.code} trustline in Freighter, then try again.`
+        + `Add the testnet ${payment.asset.code} trustline in Varial (formerly Freighter), then try again.`
     );
   }
   let balance = 0n;
@@ -233,7 +233,7 @@ function parseSignedTx(xdr) {
     throw payError(400, 'INVALID_XDR', 'signed transaction is not a valid Stellar testnet transaction');
   }
   if (!tx.signatures || tx.signatures.length === 0) {
-    throw payError(400, 'UNSIGNED_TX', 'transaction is not signed - sign it in Freighter and try again');
+    throw payError(400, 'UNSIGNED_TX', 'transaction is not signed - sign it in Varial (formerly Freighter) and try again');
   }
   let signedBySource = false;
   try {

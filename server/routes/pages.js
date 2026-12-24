@@ -31,6 +31,14 @@ function createPageRouter({ PUBLIC_DIR, store, merchantTokens }) {
     if (url.pathname === '/style.css') {
       return serveStatic(res, path.join(PUBLIC_DIR, 'style.css'));
     }
+    if (url.pathname === '/vendor/varial-sdk-7.0.0.min.js') {
+      return serveStatic(res, path.join(PUBLIC_DIR, 'vendor', 'varial-sdk-7.0.0.min.js'), {
+        'Cache-Control': 'public, max-age=3600',
+      });
+    }
+    if (url.pathname === '/vendor/varial-sdk-7.0.0.NOTICE.md') {
+      return serveStatic(res, path.join(PUBLIC_DIR, 'vendor', 'varial-sdk-7.0.0.NOTICE.md'));
+    }
     if (url.pathname === '/report.html') {
       const auth = authenticateRequest(req, url, merchantTokens);
       if (!auth) return sendMerchantPageAuthRequired(res, true);

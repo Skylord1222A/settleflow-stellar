@@ -77,11 +77,22 @@ function explorerTxUrl(txHash) {
 }
 
 function buildVerifyUrl({ contractId, attestation } = {}) {
-  const txUrl = explorerTxUrl(attestation && attestation.registerTxHash);
-  if (txUrl) return txUrl;
-  const id = (attestation && CONTRACT_ID_RE.test(attestation.contractId || ''))
-    ? attestation.contractId
-    : contractId;
+  if (!attestation || typeof attestation !== 'object') return null;
+  const payments = attestation.payments && typeof attestation.payments === 'object'
+    ? Object.values(attestation.payments)
+    : [];
+  const attestedPayment = payments.find((p) => p && p.status === 'ATTESTED') || null;
+  const registerTxUrl = explorerTxUrl(attestation.registerTxHash);
+  const paymentTxUrl = explorerTxUrl(attestedPayment && attestedPayment.attestTxHash);
+  const invoiceConfirmed = attestation.status === 'REGISTERED'
+    || attestation.status === 'ATTESTED'
+    || Boolean(registerTxUrl);
+  // "Verify on Stellar" is only a success link once the invoice or a payment
+  // has actually been confirmed on-chain (not merely configured/pending).
+  if (!invoiceConfirmed && !attestedPayment && !paymentTxUrl) return null;
+  if (registerTxUrl) return registerTxUrl;
+  if (paymentTxUrl) return paymentTxUrl;
+  const id = CONTRACT_ID_RE.test(attestation.contractId || '') ? attestation.contractId : contractId;
   return explorerContractUrl(id);
 }
 

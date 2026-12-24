@@ -43,7 +43,7 @@ async function refreshInvoices() {
         <td><a href="${escapeHtml(payPageHref(inv))}" target="_blank" rel="noopener">/pay/${escapeHtml(inv.memoCode)} ↗</a></td>
         <td>${inv.verifyUrl
           ? `<a href="${escapeHtml(inv.verifyUrl)}" target="_blank" rel="noopener">Verify on Stellar ↗</a>`
-          : '<em>not attested</em>'}</td>
+          : '<em>not confirmed on-chain</em>'}</td>
       </tr>`).join('');
   } catch (err) {
     $('#scan-msg').textContent = err.message;

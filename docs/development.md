@@ -35,10 +35,12 @@ target (`cargo`). The built wasm is committed at
 - `POST /api/invoices` — `{customer, amount, asset: "USDC"|"XLM", dueDate, receivingWallet}`;
   response includes `invoice.attestation` + `invoice.verifyUrl`
 - `GET /api/invoices`, `GET /api/invoices/:memo` — include `attestation`
-  summary and `verifyUrl` (registration tx when attested, else contract link)
+  summary and `verifyUrl` (`null` until the invoice or a payment is confirmed
+  on-chain; then the confirmation tx URL, or contract URL if already on-chain
+  without a stored tx hash)
 - `GET /api/pay/:memo[?token=…]` — buyer view: **memo + status only** without
   the private token (no `verifyUrl`/`attestation`); full (still limited) view
-  with it includes `verifyUrl`
+  with it includes `verifyUrl` (also `null` until confirmed on-chain)
 - `GET /api/agent/:memo?token=…[&source=XLM|USDC]` — **agent invoice link**:
   JSON invoice + exact payment instructions + a **signed payment intent**
   (HMAC-SHA256); 403 without a valid private token
@@ -63,8 +65,9 @@ target (`cargo`). The built wasm is committed at
 
 | Route | What it is |
 |---|---|
-| `/` | Merchant dashboard: create invoices, watch wallets, scan, unmatched view, per-invoice "Verify on Stellar" link |
-| `/pay/SF-XXXXXX[?token=…]` | Buyer payment page: **private link** (memo/status only until the token); with token: choose XLM or USDC, live path quote, memo to include, "Verify on Stellar" link, Freighter pay, and **Pay from Base Sepolia** (EVM browser wallet, fee-aware CCTP V2 plan, step progress, resumable after interruption) |
+| `/` | Merchant dashboard: create invoices, watch wallets, scan, unmatched view, per-invoice "Verify on Stellar" link once confirmed on-chain |
+| `/pay/SF-XXXXXX[?token=…]` | Buyer payment page: **private link** (memo/status only until the token); with token: choose XLM or USDC, live path quote, memo to include, "Verify on Stellar" link once confirmed on-chain, Varial (formerly Freighter) pay, and **Pay from Base Sepolia** (EVM browser wallet, fee-aware CCTP V2 plan, step progress, resumable after interruption) |
+| `/vendor/varial-sdk-7.0.0.min.js` | Self-hosted `@stellar/varial-sdk` 7.0.0 browser build (no unpkg/CDN); license notices at `/vendor/varial-sdk-7.0.0.NOTICE.md` |
 | `/pricing` | Pricing hypothesis, clearly labelled unvalidated |
 | `/report.html` | Printable settlement report |
 
@@ -100,7 +103,7 @@ node --test test/dedup-identity.test.js                                   # 6 op
 node --test test/auth-persistence.test.js                                 # 25 merchant auth/tenant/persistence tests: 25/25
 node --test test/merchant-pg.test.js                                      # 9 Phase 5 token + Postgres snapshot tests: 9/9
 node --test test/phase6.test.js                                           # 4 Phase 6 CI + route-module + README/docs tests: 4/4
-node --test test/freighter.test.js                                        # 19 Freighter pay-button tests: 19/19
+node --test test/freighter.test.js                                        # Freighter/Varial pay-button tests
 node --test test/attestation.test.js                                      # 23 auto-attestation tests: 23/23
 node --test test/base-pay.test.js                                         # 28 Base Sepolia browser-wallet tests: 28/28
 node --test test/hard.test.js test/hard100.test.js test/hard200.test.js   # hard suite: 309 tests
@@ -119,15 +122,15 @@ cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 8 So
 | Endpoint audit/regression tests (`test/endpoints.test.js`) | 17 | 17 | 0 | 0 |
 | Volume 2 planner/simulation tests (`test/volume2.test.js`) | 4 | 4 | 0 | 0 |
 | Operation-identity dedup tests (`test/dedup-identity.test.js`) | 6 | 6 | 0 | 0 |
-| Merchant auth / tenant isolation / persistence (`test/auth-persistence.test.js`) | 25 | 25 | 0 | 0 |
+| Merchant auth / tenant isolation / persistence (`test/auth-persistence.test.js`) | 26 | 26 | 0 | 0 |
 | Phase 5 tokens + Postgres snapshot persistence (`test/merchant-pg.test.js`) | 9 | 9 | 0 | 0 |
 | Phase 6 CI + route modules + README/docs (`test/phase6.test.js`) | 4 | 4 | 0 | 0 |
-| Freighter pay-button tests (`test/freighter.test.js`) | 19 | 19 | 0 | 0 |
+| Freighter/Varial pay-button tests (`test/freighter.test.js`) | 21 | 21 | 0 | 0 |
 | Auto-attestation tests (`test/attestation.test.js`) | 23 | 23 | 0 | 0 |
-| Base Sepolia browser-wallet tests (`test/base-pay.test.js`) | 28 | 28 | 0 | 0 |
-| Soroban contract tests (`cargo test`) | 8 | 8 | 0 | 0 |
+| Base Sepolia browser-wallet tests (`test/base-pay.test.js`) | 29 | 29 | 0 | 0 |
+| Soroban contract tests (`cargo test`) | 11 | 11 | 0 | 0 |
 | Earlier full-suite baseline (before Phase 2/3/4/5 additions) | 442 | 442 | 0 | 0 — **442/442 passed** |
-| Full suite (`npm test`) | 525 | 525 | 0 | 0 |
+| Full suite (`npm test`) | 540 | 540 | 0 | 0 |
 | Hard suite (309 tests) × **50 consecutive runs** (historical baseline, not rerun after auth edits) | 309 × 50 | 309 every run | 0 | 0 (all 50, earlier commit) |
 
 Coverage includes:
@@ -141,7 +144,7 @@ Coverage includes:
   snapshot, tenant isolation preserved), invalid snapshot rejection, and HTTP
   mutations waiting for snapshot commit or returning `503 persistence
   unavailable` without leaking database details.
-- **28 Base Sepolia browser-wallet tests (`test/base-pay.test.js`):** minimal
+- **29 Base Sepolia browser-wallet tests (`test/base-pay.test.js`):** minimal
   fee gross-up across targets and fee rates, 6-decimal formatting, invoice
   remainder/settled/XLM/precision rejection, decoded `approve` +
   `depositForBurnWithHook` calldata and hook, fast-fee quote fetch/errors,
@@ -150,7 +153,8 @@ Coverage includes:
   netting, and the `pay.html` flow with a mocked EIP-1193 wallet + Base RPC:
   network switch rejection, insufficient balance, approve skip, rejected
   wallet popups, reverted burn, process failure + Resume, reload resume with
-  receipt polling, stale pending cleanup on settled invoices. No live
+  receipt polling, stale pending cleanup on settled invoices, and an unverified
+  Stellar result never showing PAID (burn kept resumable). No live
   browser-wallet Base Sepolia burn is claimed.
 - **23 auto-attestation tests (`test/attestation.test.js`):** registration and
   payment-attestation args (amount stroops, asset enum, due date, operator),
@@ -159,11 +163,12 @@ Coverage includes:
   recovery, disabled-service behavior, watcher integration, verify-link
   exposure/privacy on API + UI, and secret non-leakage. Soroban invoke is
   mocked; no live Phase 3 transaction is claimed.
-- **19 Freighter pay-button tests (`test/freighter.test.js`):** prepare/submit
+- **Freighter/Varial pay-button tests (`test/freighter.test.js`):** prepare/submit
   endpoints, XLM/USDC/path payments with automatic memo, network/balance/
-  trustline errors, and pay-page status updates without refresh.
-- **25 merchant auth / tenant isolation / persistence tests (`test/auth-persistence.test.js`):** fail-closed 401 on dashboard/report/merchant API without a token, wrong-token rejection across Bearer / `X-Merchant-Token` / query / cookie, valid auth carriers, HttpOnly `sf_merchant` cookie from `/?token=`, tenant-scoped invoices/wallets/scan/unmatched/reports/CSV/HTML between two token tenants, public/gated buyer routes, new-vs-legacy Soroban proof artifacts, Rust auth/operation-identity source checks, atomic save rotation, `.bak` recovery after corrupt/missing main, restart reload, and corrupt-without-backup SyntaxError.
-- **8 Soroban Rust tests (`cargo test`):** trusted operator stored by `__constructor`; attacker with their own signature rejected with `Unauthorized` on every write; register requires operator auth and stores the merchant as data without a merchant signature; payment/hash commits require operator auth; duplicate operation attestations rejected; duplicate legacy tx ids rejected; two distinct operations in one transaction both count and replay is rejected; legacy tx-id fallback after a modern operation in the same tx is rejected.
+  trustline errors, pay-page status updates without refresh, self-hosted
+  Varial SDK + license notice and "Varial (formerly Freighter)" wallet label.
+- **26 merchant auth / tenant isolation / persistence tests (`test/auth-persistence.test.js`):** fail-closed 401 on dashboard/report/merchant API without a token, wrong-token rejection across Bearer / `X-Merchant-Token` / query / cookie, valid auth carriers, HttpOnly `sf_merchant` cookie from `/?token=`, tenant-scoped invoices/wallets/scan/unmatched/reports/CSV/HTML between two token tenants, shared-wallet isolation with unknown/missing/ambiguous memos failing closed, public/gated buyer routes, self-hosted Varial SDK and notice assets, new-vs-legacy Soroban proof artifacts, Rust auth/operation-identity source checks, atomic save rotation, `.bak` recovery after corrupt/missing main, restart reload, and corrupt-without-backup SyntaxError.
+- **11 Soroban Rust tests (`cargo test`):** trusted operator stored by `__constructor`; attacker with their own signature rejected with `Unauthorized` on every write; register requires operator auth and stores the merchant as data without a merchant signature; payment/hash commits require operator auth; duplicate operation attestations rejected; duplicate legacy tx ids rejected; two distinct operations in one transaction both count and replay is rejected; legacy tx-id fallback after a modern operation in the same tx is rejected; register/payment/hash events emitted and storage TTLs extended; rejected writes emit no events.
 - **6 operation-identity dedup tests (`test/dedup-identity.test.js`):**
   operation id + paging token aliases with txId legacy fallback; Horizon
   normalization captures `operationId`; two payment operations in one tx both
@@ -269,7 +274,7 @@ test/             node:test suite (offline; 525 tests: 32 original + 9 + 100 + 2
                   + 17 endpoint audit/regression + 4 Volume 2 planner/simulation
                   + 6 operation-identity dedup + 25 merchant auth/tenant/persistence
                   + 9 Phase 5 token/Postgres snapshot + 4 Phase 6 CI/routes/docs
-                  + 19 Freighter pay-button + 23 auto-attestation + 28 Base pay)
+                  + Freighter/Varial pay-button + 23 auto-attestation + 29 Base pay)
 proofs/           wallet-setup.json, proof-cases.json, circle-faucet-attempt.json,
                   usdc-sdex-quote.json, usdc-sdex-acquire.json, usdc-proof-cases.json,
                   volume-run.json, volume2.json, path-convert.json, agent-pay.json,

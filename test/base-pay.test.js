@@ -892,6 +892,27 @@ test('pay page: Base flow approves USDC, burns with invoice hook, waits for rece
   assert.equal(run.storage.getItem('settleflow:base-pending:SF-ABCDEF'), null);
 });
 
+test('pay page: an unverified Stellar result never shows PAID and keeps the burn resumable', async () => {
+  const wallet = makeWallet({ balance: 20000000n, allowance: 50000000n });
+  const page = makePageFetch({
+    processInvoice: pageInvoice({ status: 'UNPAID', receivedAmount: '0.0' }),
+  });
+  const run = runBasePage({ fetchHandler: page.handler, wallet });
+  await flush();
+  await run.elements.get('base-pay-btn').listeners.click();
+
+  assert.equal(page.state.processCalls, 1);
+  assert.equal(run.elements.get('base-status').className, 'msg');
+  assert.match(run.elements.get('base-status').textContent, /not yet verified on Stellar/i);
+  assert.doesNotMatch(run.elements.get('base-status').textContent, /Invoice status: PAID/);
+  assert.match(run.elements.get('status-line').textContent, /^Status: UNPAID/);
+  assert.notEqual(run.elements.get('base-step-attest').className, 'done');
+  assert.equal(run.elements.get('base-pay-btn').textContent, 'Pay from Base Sepolia');
+  const saved = JSON.parse(run.storage.getItem('settleflow:base-pending:SF-ABCDEF'));
+  assert.equal(saved.burnTxHash, BURN_HASH_PAGE);
+  assert.equal(run.elements.get('base-resume-btn').hidden, false);
+});
+
 test('pay page: sufficient existing allowance skips approve and only sends the burn', async () => {
   const wallet = makeWallet({ balance: 20000000n, allowance: 50000000n });
   const page = makePageFetch();

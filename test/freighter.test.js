@@ -174,6 +174,22 @@ test('freighter prepare: XLM->USDC uses live Horizon quote and pathPaymentStrict
   assert.equal(Buffer.from(tx.memo.value).toString('utf8'), 'SF-ABCDEF');
 });
 
+test('pay page: Varial (formerly Freighter) label, self-hosted SDK and license notice', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'public', 'pay.html'), 'utf8');
+  assert.match(html, /Pay with Varial \(formerly Freighter\)/);
+  assert.match(html, /href="\/vendor\/varial-sdk-7\.0\.0\.NOTICE\.md"/);
+  assert.match(html, /<script src="\/vendor\/varial-sdk-7\.0\.0\.min\.js"><\/script>/);
+  assert.ok(!html.includes('unpkg.com'), 'SDK must be self-hosted, not loaded from unpkg');
+  assert.ok(!/https?:\/\/[^"']*varial-sdk/.test(html), 'SDK must not load from a remote host');
+
+  const sdk = fs.readFileSync(path.join(ROOT, 'public', 'vendor', 'varial-sdk-7.0.0.min.js'), 'utf8');
+  assert.ok(sdk.length > 10000);
+  assert.match(sdk, /exports\.freighterApi/);
+  const notice = fs.readFileSync(path.join(ROOT, 'public', 'vendor', 'varial-sdk-7.0.0.NOTICE.md'), 'utf8');
+  assert.match(notice, /Apache|Stellar Development Foundation/);
+  assert.match(notice, /MIT License/);
+});
+
 test('freighter prepare: missing USDC trustline is a clear NO_TRUSTLINE error', async () => {
   const inv = fixtureInvoice({ amount: '10.00' });
   await withOutboundMock(
@@ -720,7 +736,7 @@ function makeFreighterMock(overrides = {}) {
   return { api, calls };
 }
 
-test('pay page: Pay with Freighter signs the prepared tx and updates the page to PAID without reload', async () => {
+test('pay page: Pay with Varial signs the prepared tx and updates the page to PAID without reload', async () => {
   const freighterMock = makeFreighterMock();
   const prepareBodies = [];
   const submitBodies = [];
@@ -835,7 +851,7 @@ test('pay page: polling refreshes status to PARTIAL then PAID without manual rel
   await intervalFn();
   await flush();
   assert.match(elements.get('status-line').textContent, /^Status: PARTIAL — received 4\.0 USDC of 10\.0/);
-  assert.equal(elements.get('freighter-pay-btn').textContent, 'Pay remaining with Freighter');
+  assert.equal(elements.get('freighter-pay-btn').textContent, 'Pay remaining with Varial');
   state = 'PAID';
   await intervalFn();
   await flush();
@@ -857,9 +873,9 @@ test('pay page: missing wallet, wrong network, rejection, no trustline and low b
     throw new Error(`unexpected fetch ${url}`);
   };
 
-  // 1. Missing Freighter extension.
+  // 1. Missing Varial extension.
   const missing = await runClick({ freighterApi: null, fetchHandler: baseFetch() });
-  assert.match(missing.elements.get('freighter-status').textContent, /Freighter wallet not found/i);
+  assert.match(missing.elements.get('freighter-status').textContent, /Varial wallet not found/i);
   assert.equal(missing.calls.some((c) => c.opts.method === 'POST'), false);
 
   // 2. Wallet on the wrong network.
@@ -873,7 +889,7 @@ test('pay page: missing wallet, wrong network, rejection, no trustline and low b
   assert.match(wrongNet.elements.get('freighter-status').textContent, /not TESTNET/i);
   assert.equal(wrongNet.calls.some((c) => c.opts.method === 'POST'), false);
 
-  // 3. User rejects the signature in Freighter.
+  // 3. User rejects the signature in Varial.
   const rejecting = makeFreighterMock({
     signTransaction: async () => ({ error: { message: 'The user rejected this request.' } }),
   });
@@ -887,7 +903,7 @@ test('pay page: missing wallet, wrong network, rejection, no trustline and low b
       throw new Error(`unexpected fetch ${url} ${opts.method}`);
     },
   });
-  assert.match(rejected.elements.get('freighter-status').textContent, /rejected in Freighter/i);
+  assert.match(rejected.elements.get('freighter-status').textContent, /rejected in Varial/i);
   assert.equal(rejected.calls.some((c) => c.url.includes('/submit')), false);
 
   // 4. No USDC trustline (server prepare error).
@@ -898,7 +914,7 @@ test('pay page: missing wallet, wrong network, rejection, no trustline and low b
       if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
       if (url.startsWith('/api/pay/SF-ABCDEF/prepare')) {
         return jsonResponse({
-          error: `Your wallet has no USDC trustline for issuer ${USDC_ISSUER}. Add the testnet USDC trustline in Freighter, then try again.`,
+          error: `Your wallet has no USDC trustline for issuer ${USDC_ISSUER}. Add the testnet USDC trustline in Varial (formerly Freighter), then try again.`,
           code: 'NO_TRUSTLINE',
         }, 400);
       }

@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pay invoice — SettleFlow</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="license" href="/vendor/varial-sdk-7.0.0.NOTICE.md">
+<!-- Wallet SDK: @stellar/varial-sdk 7.0.0 (Apache-2.0); notices: /vendor/varial-sdk-7.0.0.NOTICE.md -->
 </head>
 <body>
 <header>
@@ -60,11 +62,11 @@
       <a id="verify-link" href="#" target="_blank" rel="noopener">Verify on Stellar ↗</a>
     </p>
     <div class="callout" id="freighter-card" hidden>
-      <h3>Pay with Freighter</h3>
-      <p>Connect your Freighter wallet on <strong>TESTNET</strong> and sign one
+      <h3>Pay with Varial (formerly Freighter)</h3>
+      <p>Connect your Varial (formerly Freighter) wallet on <strong>TESTNET</strong> and sign one
          transaction. The exact memo <span class="mono" id="freighter-memo"></span>
          is added automatically.</p>
-      <button type="button" id="freighter-pay-btn">Pay with Freighter</button>
+      <button type="button" id="freighter-pay-btn">Pay with Varial (formerly Freighter)</button>
       <p class="msg" id="freighter-status" role="status" hidden></p>
     </div>
     <div class="callout" id="base-card" hidden>
@@ -96,7 +98,7 @@
     </ul>
   </section>
 </main>
-<script src="https://unpkg.com/@stellar/varial-sdk@7.0.0/build/index.min.js"></script>
+<script src="/vendor/varial-sdk-7.0.0.min.js"></script>
 <script>
 'use strict';
 const TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015';
@@ -238,12 +240,12 @@ async function loadInstructions(source, token) {
 }
 
 // ---------------------------------------------------------------------------
-// Freighter pay button
+// Varial (formerly Freighter) pay button
 
 function getFreighterApi() {
   const api = typeof window !== 'undefined' ? window.freighterApi : undefined;
   if (!api) {
-    throw new Error('Freighter wallet not found. Install the Freighter browser extension, switch it to TESTNET, and reload this page.');
+    throw new Error('Varial wallet not found. Install the Varial (formerly Freighter) browser extension, switch it to TESTNET, and reload this page.');
   }
   return api;
 }
@@ -252,13 +254,13 @@ function freighterMessage(err, context) {
   const raw = err && (err.message || (typeof err === 'string' ? err : '')) || '';
   if (/reject|cancel|declin/i.test(raw)) {
     return context === 'connect'
-      ? 'Wallet connection was rejected. Click "Pay with Freighter" to try again.'
-      : 'Payment was rejected in Freighter. Nothing was submitted.';
+      ? 'Wallet connection was rejected. Click "Pay with Varial (formerly Freighter)" to try again.'
+      : 'Payment was rejected in Varial. Nothing was submitted.';
   }
   if (raw) return raw;
   return context === 'connect'
-    ? 'Could not connect to Freighter. Unlock it and try again.'
-    : 'Freighter could not sign the payment. Nothing was submitted.';
+    ? 'Could not connect to Varial. Unlock it and try again.'
+    : 'Varial could not sign the payment. Nothing was submitted.';
 }
 
 function selectedSource() {
@@ -281,10 +283,10 @@ function updatePayButton() {
   if (!btn) return;
   const settled = currentInvoice && (currentInvoice.status === 'PAID' || currentInvoice.status === 'OVERPAID');
   btn.disabled = Boolean(payBusy || settled);
-  if (payBusy) btn.textContent = 'Waiting for Freighter…';
+  if (payBusy) btn.textContent = 'Waiting for Varial…';
   else if (settled) btn.textContent = 'Paid';
-  else if (currentInvoice && currentInvoice.status === 'PARTIAL') btn.textContent = 'Pay remaining with Freighter';
-  else btn.textContent = 'Pay with Freighter';
+  else if (currentInvoice && currentInvoice.status === 'PARTIAL') btn.textContent = 'Pay remaining with Varial';
+  else btn.textContent = 'Pay with Varial (formerly Freighter)';
 }
 
 function startStatusPolling(token) {
@@ -317,13 +319,13 @@ async function handleFreighterPay() {
   if (!currentInvoice || payBusy) return;
   payBusy = true;
   updatePayButton();
-  setPayMessage('Connecting to Freighter…', 'info');
+  setPayMessage('Connecting to Varial…', 'info');
   try {
     const api = getFreighterApi();
     const conn = await api.isConnected();
     if (conn && conn.error) throw new Error(freighterMessage(conn.error, 'connect'));
     if (!conn || !conn.isConnected) {
-      throw new Error('Freighter is installed but not available. Unlock Freighter, reload this page, and try again.');
+      throw new Error('Varial is installed but not available. Unlock Varial, reload this page, and try again.');
     }
 
     let access;
@@ -334,20 +336,20 @@ async function handleFreighterPay() {
     }
     if (access && access.error) throw new Error(freighterMessage(access.error, 'connect'));
     const address = access && access.address;
-    if (!address) throw new Error('Freighter did not return a wallet address. Unlock Freighter and try again.');
+    if (!address) throw new Error('Varial did not return a wallet address. Unlock Varial and try again.');
 
-    setPayMessage('Checking Freighter network…', 'info');
+    setPayMessage('Checking Varial network…', 'info');
     let net;
     try {
       net = await api.getNetwork();
     } catch (err) {
-      throw new Error(`Could not read Freighter network: ${err.message || err}`);
+      throw new Error(`Could not read Varial network: ${err.message || err}`);
     }
-    if (net && net.error) throw new Error(`Could not read Freighter network: ${net.error.message || net.error}`);
+    if (net && net.error) throw new Error(`Could not read Varial network: ${net.error.message || net.error}`);
     const passphrase = net && net.networkPassphrase;
     const network = net && net.network;
     if (passphrase !== TESTNET_PASSPHRASE && network !== 'TESTNET') {
-      throw new Error(`Freighter is on ${network || 'another network'}, not TESTNET. Open Freighter, switch to TESTNET, and try again.`);
+      throw new Error(`Varial is on ${network || 'another network'}, not TESTNET. Open Varial, switch to TESTNET, and try again.`);
     }
 
     const source = selectedSource();
@@ -363,7 +365,7 @@ async function handleFreighterPay() {
     const prepared = await prepRes.json().catch(() => ({}));
     if (!prepRes.ok) throw new Error(prepared.error || `Could not prepare payment (HTTP ${prepRes.status})`);
 
-    setPayMessage('Waiting for Freighter signature…', 'info');
+    setPayMessage('Waiting for Varial signature…', 'info');
     let signed;
     try {
       signed = await api.signTransaction(prepared.xdr, {
@@ -375,7 +377,7 @@ async function handleFreighterPay() {
     }
     if (signed && signed.error) throw new Error(freighterMessage(signed.error, 'sign'));
     if (!signed || !signed.signedTxXdr) {
-      throw new Error('Freighter did not return a signed transaction. Nothing was submitted.');
+      throw new Error('Varial did not return a signed transaction. Nothing was submitted.');
     }
 
     setPayMessage('Submitting payment to Stellar testnet…', 'info');
@@ -653,14 +655,18 @@ async function finishBasePayment(burnTxHash) {
   }
   if (body.invoice) renderInvoice(body.invoice);
   else await refreshInvoice();
-  clearBasePending();
-  setBaseStep('attest', 'done');
   const status = body.status || (body.invoice && body.invoice.status) || (currentInvoice && currentInvoice.status);
-  const mintShort = body.mintTxHash ? ` Stellar mint tx: ${String(body.mintTxHash).slice(0, 12)}….` : '';
-  if (status === 'PAID' || status === 'PARTIAL' || status === 'OVERPAID') {
+  const settled = status === 'PAID' || status === 'PARTIAL' || status === 'OVERPAID';
+  if (settled) {
+    // Only clear recovery state and finish after the server confirms the
+    // Stellar mint was verified and credited.
+    clearBasePending();
+    setBaseStep('attest', 'done');
+    const mintShort = body.mintTxHash ? ` Stellar mint tx: ${String(body.mintTxHash).slice(0, 12)}….` : '';
     setBaseMessage(`Payment confirmed. Invoice status: ${status}.${mintShort}`, status === 'PAID' ? 'ok' : 'info');
   } else {
-    setBaseMessage(`Base payment processed. Invoice status: ${status}.${mintShort}`, 'info');
+    updateBaseButtons();
+    setBaseMessage(`Base payment not yet verified on Stellar. Invoice status: ${status}. Keep this page open or resume the saved burn.`, 'info');
   }
   return body;
 }

@@ -22,13 +22,16 @@ Node 24.11.0; may cold-start after idle).
    — inspect 8 seeded proof invoices plus one unpaid USDC demo invoice
    (`SF-DMUSDC`), create an invoice, and open its private payment link.
 2. **Open the buyer page:** https://settleflow-stellar.onrender.com/pay/SF-DMUSDC?token=demo-sf-dmusdc
-   — see the memo, amount, receiving wallet, "Verify on Stellar" link, Varial
-   (formerly Freighter) XLM/USDC/path-payment options, and the Base Sepolia CCTP flow.
+   — see the memo, amount, receiving wallet, Varial (formerly Freighter)
+   XLM/USDC/path-payment options, and the Base Sepolia CCTP flow. "Verify on
+   Stellar" appears only after an invoice or payment is confirmed on-chain.
 3. **Open the report and proof evidence:** https://settleflow-stellar.onrender.com/report.html?token=demo-merchant-token
    (CSV: https://settleflow-stellar.onrender.com/api/report.csv?token=demo-merchant-token)
    — verify totals and payment tx hashes, then check [docs/proofs.md](docs/proofs.md).
 
-`demo-merchant-token` is a public demo token configured in `render.yaml`, not a secret.
+`demo-merchant-token` is a public demo token set in the host's environment
+(`MERCHANT_TOKENS=demo-merchant-token=default`); `render.yaml` leaves it
+`sync: false` and no token is committed in git.
 
 ## Key proof links
 
@@ -77,7 +80,9 @@ Full API, layout and test detail: [docs/development.md](docs/development.md).
   fail-closed; one active token per tenant with tenant isolation across
   invoices, wallets, scans, unmatched payments, reports and cross-chain
   processing. No accounts, sessions, RBAC or rotation UI; buyer routes use
-  private link tokens; the hosted demo uses the public `demo-merchant-token`.
+  private link tokens; the hosted demo uses the public `demo-merchant-token`
+  from the host environment (not committed in `render.yaml`). Shared wallets
+  fail closed on unknown, missing or ambiguous memos.
 - **Storage is scaffold-grade.** Local JSON is the default. Render's free disk
   is ephemeral; optional Neon Postgres snapshot persistence is offline-tested
   only (no live database configured), single-row last-write-wins, and not a
