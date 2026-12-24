@@ -421,6 +421,98 @@ function statusForTx(store, txId) {
   return { status: 'UNMATCHED', invoiceMemo: null };
 }
 
+function readCrosschainRecord(store, txId) {
+  if (typeof store.getCrosschain === 'function') return store.getCrosschain(txId);
+  const map = store.data && store.data.crosschain;
+  const key = String(txId).toLowerCase();
+  return map && map[key] ? map[key] : null;
+}
+
+function writeCrosschainRecord(store, txId, record, save = true) {
+  if (typeof store.setCrosschain === 'function') {
+    return store.setCrosschain(txId, record, { save });
+  }
+  if (!store.data.crosschain || typeof store.data.crosschain !== 'object' || Array.isArray(store.data.crosschain)) {
+    store.data.crosschain = {};
+  }
+  store.data.crosschain[String(txId).toLowerCase()] = record;
+  if (save && typeof store.save === 'function') store.save();
+  return record;
+}
+
+function deleteCrosschainRecord(store, txId, save = true) {
+  if (typeof store.deleteCrosschain === 'function') {
+    return store.deleteCrosschain(txId, { save });
+  }
+  if (store.data && store.data.crosschain) {
+    delete store.data.crosschain[String(txId).toLowerCase()];
+    if (save && typeof store.save === 'function') store.save();
+  }
+}
+
+async function flushStore(store) {
+  if (store && typeof store.flush === 'function') await store.flush();
+}
+
+function validateStoredPayment(store, payment, { memoFilter, recipientFilter, tenantId }) {
+  if (memoFilter && String(payment.memo || '').toUpperCase() !== memoFilter) {
+    throw Object.assign(new Error('burn does not match this invoice'), { statusCode: 400 });
+  }
+  if (recipientFilter && payment.to !== recipientFilter) {
+    throw Object.assign(new Error('burn recipient does not match this invoice'), { statusCode: 400 });
+  }
+  if (tenantId && (!payment.memo || !store.getInvoiceByMemo(payment.memo, tenantId))) {
+    throw Object.assign(new Error('invoice not found'), { statusCode: 404 });
+  }
+}
+
+// Complete a previously persisted mint_and_forward without invoking Stellar
+// again. Used after a crash between minting and saving the reconciled payment.
+async function recoverCrosschainRecord(store, txId, record, { memoFilter, recipientFilter, tenantId }) {
+  if (!record.payment || typeof record.payment !== 'object' || record.payment.txId !== txId) {
+    throw Object.assign(new Error('persisted cross-chain recovery state is corrupt'), { statusCode: 500 });
+  }
+  const payment = {
+    ...record.payment,
+    asset: record.payment.asset && typeof record.payment.asset === 'object'
+      ? { ...record.payment.asset }
+      : record.payment.asset,
+  };
+  validateStoredPayment(store, payment, { memoFilter, recipientFilter, tenantId });
+
+  const outcome = reconcile(store.listInvoices(), [payment]);
+  const matched = outcome.applied.some((p) => p.txId === txId);
+  const complete = {
+    ...record,
+    payment,
+    status: 'complete',
+    completedAt: new Date().toISOString(),
+  };
+  writeCrosschainRecord(store, txId, complete, false);
+  applyReconciliation(store, outcome);
+  await flushStore(store);
+  const state = statusForTx(store, txId);
+
+  return {
+    ok: true,
+    duplicate: false,
+    recovered: true,
+    txId,
+    status: matched ? state.status : 'UNMATCHED',
+    invoiceMemo: matched ? state.invoiceMemo : null,
+    memo: record.memo || payment.memo,
+    forwardRecipient: record.forwardRecipient || payment.to,
+    amount: record.amount || payment.amount,
+    burnAmountCanonical: record.burnAmountCanonical ?? null,
+    feeExecutedCanonical: record.feeExecutedCanonical ?? null,
+    netCanonical: record.netCanonical ?? null,
+    mintTxHash: record.mintTxHash ?? null,
+    mintLedger: record.mintLedger ?? null,
+    attestationStatus: record.attestationStatus || 'complete',
+    irisAttempts: record.irisAttempts ?? null,
+  };
+}
+
 // Full pipeline for one Base Sepolia burn:
 //   idempotency check -> Iris attestation -> raw message parse -> Stellar
 //   mint_and_forward -> deterministic reconciliation by burn tx hash.
@@ -457,16 +549,8 @@ async function processCrosschainBurn(store, {
   const existing = store.listPayments().find((p) => p.txId === txId);
   if (existing) {
     // A duplicate must still belong to the invoice the caller is authorized for.
-    if (memoFilter && String(existing.memo || '').toUpperCase() !== memoFilter) {
-      throw Object.assign(new Error('burn does not match this invoice'), { statusCode: 400 });
-    }
-    if (recipientFilter && existing.to !== recipientFilter) {
-      throw Object.assign(new Error('burn recipient does not match this invoice'), { statusCode: 400 });
-    }
+    validateStoredPayment(store, existing, { memoFilter, recipientFilter, tenantId });
     const state = statusForTx(store, txId);
-    if (tenantId && (!state.invoiceMemo || !store.getInvoiceByMemo(state.invoiceMemo, tenantId))) {
-      throw Object.assign(new Error('invoice not found'), { statusCode: 404 });
-    }
     return {
       ok: true,
       duplicate: true,
@@ -474,6 +558,16 @@ async function processCrosschainBurn(store, {
       status: state.status,
       invoiceMemo: state.invoiceMemo,
     };
+  }
+
+  // A previous attempt may have persisted recovery state before minting and
+  // then died before saving the reconciled payment. Complete it without
+  // calling mint_and_forward again.
+  const persisted = readCrosschainRecord(store, txId);
+  if (persisted) {
+    return recoverCrosschainRecord(store, txId, persisted, {
+      memoFilter, recipientFilter, tenantId,
+    });
   }
 
   const att = await fetchIrisAttestation({
@@ -513,14 +607,6 @@ async function processCrosschainBurn(store, {
   // CCTP USDC amounts are 6-decimal subunits; Stellar USDC is 7-decimal.
   const amount = fromStroops(netCanonical * 10n);
 
-  const mint = await mintAndForward({
-    rpcUrl,
-    relayerSecret,
-    forwarderContractId,
-    message: att.message,
-    attestation: att.attestation,
-  });
-
   const payment = {
     txId,
     from: evmSenderAddress(parsed.messageSender) || 'base-sepolia',
@@ -530,9 +616,70 @@ async function processCrosschainBurn(store, {
     memo: parsed.hook.memo,
     ledgerCreatedAt: new Date().toISOString(),
   };
+  const pendingRecord = {
+    txId,
+    status: 'pending',
+    payment,
+    memo: parsed.hook.memo,
+    forwardRecipient: parsed.hook.forwardRecipient,
+    amount,
+    burnAmountCanonical: parsed.amount.toString(),
+    feeExecutedCanonical: parsed.feeExecuted.toString(),
+    netCanonical: netCanonical.toString(),
+    attestationStatus: att.status || 'complete',
+    irisAttempts: att.attempts ?? null,
+    createdAt: new Date().toISOString(),
+  };
+
+  // Durable before minting: a crash after mint_and_forward can recover the
+  // exact payment data and credit the invoice once.
+  writeCrosschainRecord(store, txId, pendingRecord, true);
+  try {
+    await flushStore(store);
+  } catch (err) {
+    try {
+      deleteCrosschainRecord(store, txId, true);
+      await flushStore(store);
+    } catch { /* preserve the original persistence error */ }
+    throw Object.assign(new Error('could not persist cross-chain recovery state'), { statusCode: 503, cause: err });
+  }
+
+  let mint;
+  try {
+    mint = await mintAndForward({
+      rpcUrl,
+      relayerSecret,
+      forwarderContractId,
+      message: att.message,
+      attestation: att.attestation,
+    });
+  } catch (err) {
+    try {
+      deleteCrosschainRecord(store, txId, true);
+      await flushStore(store);
+    } catch { /* preserve the original mint error */ }
+    throw err;
+  }
+
+  const mintedRecord = {
+    ...pendingRecord,
+    status: 'minted',
+    mintTxHash: mint.txHash,
+    mintLedger: mint.ledger ?? null,
+    mintedAt: new Date().toISOString(),
+  };
+  writeCrosschainRecord(store, txId, mintedRecord, true);
+  await flushStore(store);
+
   const outcome = reconcile(store.listInvoices(), [payment]);
-  applyReconciliation(store, outcome);
   const matched = outcome.applied.some((p) => p.txId === txId);
+  writeCrosschainRecord(store, txId, {
+    ...mintedRecord,
+    status: 'complete',
+    completedAt: new Date().toISOString(),
+  }, false);
+  applyReconciliation(store, outcome);
+  await flushStore(store);
   const state = statusForTx(store, txId);
 
   return {

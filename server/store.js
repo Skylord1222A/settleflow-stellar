@@ -21,6 +21,7 @@ const EMPTY = {
   tenantWallets: {}, // wallet public key -> [tenantId] ownership
   cursors: {}, // wallet -> last Horizon paging cursor
   attestations: {}, // memoCode -> on-chain registration/payment attestation state
+  crosschain: {}, // burn txId -> CCTP recovery state and payment details
 };
 
 function fsyncDir(dir) {
@@ -76,6 +77,9 @@ class Store {
       tenantWallets: parsed.tenantWallets || {},
       attestations: parsed.attestations && typeof parsed.attestations === 'object' && !Array.isArray(parsed.attestations)
         ? parsed.attestations
+        : {},
+      crosschain: parsed.crosschain && typeof parsed.crosschain === 'object' && !Array.isArray(parsed.crosschain)
+        ? parsed.crosschain
         : {},
     };
   }
@@ -280,6 +284,36 @@ class Store {
 
   listAttestations() {
     return this.data.attestations || {};
+  }
+
+  // --- cross-chain recovery state ---
+
+  crosschainKey(txId) {
+    return typeof txId === 'string' ? txId.trim().toLowerCase() : '';
+  }
+
+  getCrosschain(txId) {
+    const key = this.crosschainKey(txId);
+    if (!key || !this.data.crosschain) return null;
+    return this.data.crosschain[key] || null;
+  }
+
+  setCrosschain(txId, record, { save = true } = {}) {
+    const key = this.crosschainKey(txId);
+    if (!key) throw new Error('cross-chain burn tx id required');
+    if (!this.data.crosschain || typeof this.data.crosschain !== 'object' || Array.isArray(this.data.crosschain)) {
+      this.data.crosschain = {};
+    }
+    this.data.crosschain[key] = record;
+    if (save) this.save();
+    return record;
+  }
+
+  deleteCrosschain(txId, { save = true } = {}) {
+    const key = this.crosschainKey(txId);
+    if (!key || !this.data.crosschain) return;
+    delete this.data.crosschain[key];
+    if (save) this.save();
   }
 
   // --- wallets ---

@@ -428,6 +428,144 @@ test('crosschain processor passes relayer config through to mintAndForward', asy
   }
 });
 
+test('crosschain recovery: crash after mint before saving credits exactly once on retry without re-minting', async () => {
+  const tmp = tmpDir('sf-cctp-recover-');
+  try {
+    const store = makeStore(tmp, [{ amount: '0.99987', memo: 'SF-ABC234' }]);
+    const message = buildMessage({
+      amount: 1000000n,
+      feeExecuted: 130n,
+      hookData: buildHookData({ forwardRecipient: MERCHANT, memo: 'SF-ABC234' }),
+    });
+    const originalSave = store.save.bind(store);
+    let armed = false;
+    let postMintSaves = 0;
+    store.save = function patchedSave() {
+      if (armed) {
+        postMintSaves += 1;
+        if (postMintSaves === 1) throw new Error('simulated crash after mint');
+      }
+      return originalSave();
+    };
+    const firstMint = async () => {
+      armed = true;
+      return { txHash: MINT_HASH, ledger: 777 };
+    };
+    await assert.rejects(
+      () => processCrosschainBurn(store, {
+        burnTxHash: BURN_HASH,
+        usdcIssuer: USDC_ISSUER,
+        relayerSecret: 'test-only-never-used',
+        rpcUrl: 'https://rpc.invalid',
+        fetchImpl: async () => irisResponse(message),
+        timeoutMs: 0,
+        intervalMs: 0,
+        mintAndForward: firstMint,
+      }),
+      /simulated crash after mint/
+    );
+
+    // Simulate restart from the durable file: invoice is still UNPAID, but
+    // the pre-mint recovery record with exact payment data survived.
+    const restarted = new Store(path.join(tmp, 'store.json'));
+    assert.equal(restarted.getInvoiceByMemo('SF-ABC234').status, 'UNPAID');
+    assert.equal(restarted.listPayments().length, 0);
+    assert.equal(restarted.getCrosschain(BURN_HASH).status, 'pending');
+
+    const retry = await processCrosschainBurn(restarted, {
+      burnTxHash: BURN_HASH,
+      usdcIssuer: USDC_ISSUER,
+      relayerSecret: 'test-only-never-used',
+      rpcUrl: 'https://rpc.invalid',
+      fetchImpl: async () => { throw new Error('Iris must not be fetched on recovery'); },
+      mintAndForward: async () => { throw new Error('mint_and_forward must not be called twice'); },
+    });
+    assert.equal(retry.ok, true);
+    assert.equal(retry.recovered, true);
+    assert.equal(retry.status, 'PAID');
+    assert.equal(retry.invoiceMemo, 'SF-ABC234');
+    const inv = restarted.getInvoiceByMemo('SF-ABC234');
+    assert.equal(inv.status, 'PAID');
+    assert.equal(inv.receivedAmount, '0.99987');
+    assert.equal(inv.payments.length, 1);
+    assert.equal(inv.payments[0].txId, BURN_HASH);
+    assert.equal(restarted.getCrosschain(BURN_HASH).status, 'complete');
+
+    // A later retry after reload remains a duplicate and never double-credits.
+    const reloaded = new Store(path.join(tmp, 'store.json'));
+    const again = await processCrosschainBurn(reloaded, {
+      burnTxHash: BURN_HASH,
+      usdcIssuer: USDC_ISSUER,
+      relayerSecret: 'test-only-never-used',
+      rpcUrl: 'https://rpc.invalid',
+      fetchImpl: async () => { throw new Error('Iris must not be fetched on duplicate'); },
+      mintAndForward: async () => { throw new Error('mint_and_forward must not be called twice'); },
+    });
+    assert.equal(again.duplicate, true);
+    assert.equal(again.status, 'PAID');
+    assert.equal(reloaded.getInvoiceByMemo('SF-ABC234').payments.length, 1);
+    assert.equal(reloaded.getInvoiceByMemo('SF-ABC234').receivedAmount, '0.99987');
+    assert.equal(reloaded.listPayments().filter((p) => p.txId === BURN_HASH).length, 1);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('crosschain recovery: crash after preserving mint result credits once and returns the persisted mint hash', async () => {
+  const tmp = tmpDir('sf-cctp-recover2-');
+  try {
+    const store = makeStore(tmp, [{ amount: '0.99987', memo: 'SF-ABC234' }]);
+    const message = buildMessage({ amount: 1000000n, feeExecuted: 130n });
+    const originalSave = store.save.bind(store);
+    let armed = false;
+    let postMintSaves = 0;
+    store.save = function patchedSave() {
+      if (armed) {
+        postMintSaves += 1;
+        if (postMintSaves === 2) throw new Error('simulated crash before reconciliation save');
+      }
+      return originalSave();
+    };
+    await assert.rejects(
+      () => processCrosschainBurn(store, {
+        burnTxHash: BURN_HASH,
+        usdcIssuer: USDC_ISSUER,
+        relayerSecret: 'test-only-never-used',
+        rpcUrl: 'https://rpc.invalid',
+        fetchImpl: async () => irisResponse(message),
+        timeoutMs: 0,
+        intervalMs: 0,
+        mintAndForward: async () => {
+          armed = true;
+          return { txHash: MINT_HASH, ledger: 888 };
+        },
+      }),
+      /simulated crash before reconciliation/
+    );
+
+    const restarted = new Store(path.join(tmp, 'store.json'));
+    assert.equal(restarted.getInvoiceByMemo('SF-ABC234').status, 'UNPAID');
+    assert.equal(restarted.getCrosschain(BURN_HASH).status, 'minted');
+    assert.equal(restarted.getCrosschain(BURN_HASH).mintTxHash, MINT_HASH);
+
+    const retry = await processCrosschainBurn(restarted, {
+      burnTxHash: BURN_HASH,
+      usdcIssuer: USDC_ISSUER,
+      relayerSecret: 'test-only-never-used',
+      rpcUrl: 'https://rpc.invalid',
+      fetchImpl: async () => { throw new Error('Iris must not be fetched on recovery'); },
+      mintAndForward: async () => { throw new Error('mint_and_forward must not be called twice'); },
+    });
+    assert.equal(retry.recovered, true);
+    assert.equal(retry.status, 'PAID');
+    assert.equal(retry.mintTxHash, MINT_HASH);
+    assert.equal(retry.mintLedger, 888);
+    assert.equal(restarted.getInvoiceByMemo('SF-ABC234').payments.length, 1);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 // ---------------------------------------------------------------------------
 // D. HTTP API route
 
