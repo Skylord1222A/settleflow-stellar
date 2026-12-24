@@ -48,7 +48,7 @@ function toReportInvoice(inv) {
 
 const CSV_HEADER = [
   'memo_code', 'customer', 'amount', 'asset', 'status', 'received_amount',
-  'payment_count', 'due_date', 'receiving_wallet',
+  'payment_count', 'due_date', 'receiving_wallet', 'payment_tx_hashes',
 ];
 
 function csvEscape(value) {
@@ -61,10 +61,15 @@ function csvEscape(value) {
 function buildCsv(invoices) {
   const lines = [CSV_HEADER.join(',')];
   for (const inv of Array.isArray(invoices) ? invoices : []) {
-    const paymentCount = Array.isArray(inv.payments) ? inv.payments.length : 0;
+    const payments = Array.isArray(inv.payments) ? inv.payments : [];
+    const paymentHashes = payments
+      .map((p) => (p && p.txId !== undefined && p.txId !== null ? String(p.txId) : ''))
+      .filter((txId) => txId !== '')
+      .join(';');
     lines.push([
       inv.memoCode, inv.customer, inv.amount, inv.asset.code, inv.status,
-      inv.receivedAmount, paymentCount, inv.dueDate, inv.receivingWallet,
+      inv.receivedAmount, payments.length, inv.dueDate, inv.receivingWallet,
+      paymentHashes,
     ].map(csvEscape).join(','));
   }
   return lines.join('\r\n') + '\r\n';

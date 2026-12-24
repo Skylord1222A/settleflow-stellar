@@ -755,13 +755,13 @@ test('report: buildCsv emits header/CRLF rows and handles empty arrays', () => {
   const invA = makeInvoice({ memoCode: 'SF-AAA222', status: 'PAID', receivedAmount: '100.0', payments: [{ txId: 't' }] });
   const invB = makeInvoice({ memoCode: 'SF-BBB333', status: 'UNPAID', customer: 'Beta', payments: [] });
   const csv = buildCsv([invA, invB]);
-  assert.ok(csv.startsWith('memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet\r\n'));
+  assert.ok(csv.startsWith('memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet,payment_tx_hashes\r\n'));
   assert.ok(csv.endsWith('\r\n'));
   const lines = csv.trimEnd().split('\r\n');
   assert.equal(lines.length, 3);
   assert.match(lines[1], /^SF-AAA222,Acme Corp,100\.0,USDC,PAID,100\.0,1,2026-12-31,/);
   assert.match(lines[2], /^SF-BBB333,Beta,100\.0,USDC,UNPAID,0\.0,0,2026-12-31,/);
-  assert.equal(buildCsv([]), 'memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet\r\n');
+  assert.equal(buildCsv([]), 'memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet,payment_tx_hashes\r\n');
 });
 
 test('report: CSV escaping handles commas, quotes, newlines and formula prefixes', () => {
@@ -1770,7 +1770,7 @@ test('api: report JSON/CSV/HTML and unknown API route/method behavior', async ()
   assert.equal(csv.status, 200);
   assert.match(csv.headers.get('content-type'), /text\/csv/);
   assert.match(csv.headers.get('content-disposition'), /attachment; filename="settleflow-report\.csv"/);
-  assert.ok(csv.text.startsWith('memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet\r\n'));
+  assert.ok(csv.text.startsWith('memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet,payment_tx_hashes\r\n'));
   assert.ok(csv.text.includes(sampleMemo));
 
   const html = await httpReq('/report.html');

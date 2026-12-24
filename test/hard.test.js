@@ -507,7 +507,7 @@ test('API happy path + reports + static/mobile assets', async () => {
   const csv = await httpReq('/api/report.csv');
   assert.equal(csv.status, 200);
   assert.match(csv.headers.get('content-type'), /text\/csv/);
-  assert.match(csv.text, /^memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet\r\n/);
+  assert.match(csv.text, /^memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet,payment_tx_hashes\r\n/);
   assert.ok(csv.text.includes(`"Acme, ""Inc"" <script>"`));
 
   const reportHtml = await httpReq('/report.html');

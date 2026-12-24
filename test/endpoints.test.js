@@ -492,7 +492,7 @@ test('reports: JSON, CSV and HTML shapes, escaping, privacy and notes', async ()
   assert.match(csvReq.headers.get('content-type'), /text\/csv/);
   assert.match(csvReq.headers.get('content-disposition'), /settleflow-report\.csv/);
   const lines = csvReq.text.split('\r\n');
-  assert.equal(lines[0], 'memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet');
+  assert.equal(lines[0], 'memo_code,customer,amount,asset,status,received_amount,payment_count,due_date,receiving_wallet,payment_tx_hashes');
   assert.ok(lines.some((l) => l.startsWith(`${formula.memoCode},'=1+1,3.0,XLM,UNPAID,`)));
   assert.ok(lines.some((l) => l.startsWith(`${commaCo.memoCode},"Acme, ""North""",5.0,USDC,UNPAID,`)));
   assert.ok(!csvReq.text.includes(formula.privateToken));
