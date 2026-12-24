@@ -51,10 +51,10 @@ Merchant auth and tenant isolation, persistence, Render hosting, next milestones
     recovers. No `DATABASE_URL` means the original local JSON-only behavior.
   - **Tests:** `test/merchant-pg.test.js` (9/9, offline) simulates a redeploy
     with an empty local disk hydrated from a fake-pool snapshot and verifies
-    HTTP responses wait for commit/fail closed. **No live Neon database has
-    been created or connected in this repo yet**, so real Neon connectivity
-    and the hosted demo's durability stay pending until `DATABASE_URL` is added
-    in Render's secret env.
+    HTTP responses wait for commit/fail closed. The hosted demo now has
+    `DATABASE_URL` configured in Render's secret environment and uses Neon
+    Postgres snapshot persistence; the connection string is not committed to
+    git.
 - **Atomic JSON + restart recovery (local fallback).** `server/store.js` writes a unique temp
   file, fsyncs, renames over the main file and fsyncs the directory (where
   supported), keeping the previous valid main as `store.json.bak`. On load, a
@@ -95,25 +95,29 @@ the same values as `render.yaml`.
 Free-tier honest notes:
 
 - **Spins down when idle** (~15 min); the next request pays a cold start.
-- **Ephemeral disk:** `data/store.json` resets on deploy/restart. With
-  `DEMO_SEED=1` the server reloads the bundled public proof state
-  (`seed/demo-store.json`: 9 seeded proof/judge-demo invoices, including unpaid
-  `SF-NOPE98` paired with the clearly labelled seeded copy of real wrong-memo
-  tx `b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe`; hosted
-  boot also adds `SF-DMUSDC`) on boot. Invoices you create on the hosted demo
-  may disappear after a restart. Use the dashboard **Reset demo** button or
+- **Ephemeral disk + Neon snapshot:** the local `data/store.json` resets on
+  deploy/restart, but the hosted demo has `DATABASE_URL` configured in Render's
+  secret environment and restores/commits a Neon Postgres snapshot, so state
+  survives restarts. With `DEMO_SEED=1` the server seeds only when the durable
+  store is empty (the bundled public proof state in `seed/demo-store.json`: 9
+  seeded proof/judge-demo invoices, including unpaid `SF-NOPE98` paired with
+  the clearly labelled seeded copy of real wrong-memo tx
+  `b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe`; hosted
+  boot also adds `SF-DMUSDC`). Invoices created on the hosted demo persist
+  through the snapshot; use the dashboard **Reset demo** button or
   `POST /api/demo/reset` (only enabled when `DEMO_SEED=1`) to restore the seed
-  for the next judge; reset clears resolutions, audit entries and invoice
-  attestation state along with payment/invoice data.
-- **Durable data (Phase 5, optional, $0):** create a free Neon project
-  (neon.com, no card; Free plan: 1 GB/project, 20 GB account, 100 CU-hours per
-  project/month, scales to zero), copy its Postgres connection string, and add
-  it to the Render service as a **secret** env var `DATABASE_URL` (Render
-  Dashboard → Environment → Add Environment Variable; do not put it in
-  `render.yaml` or git). On the next boot the server restores the snapshot
-  before listening and commits every mutation before responding; created
-  invoices then survive Render restarts and redeploys. Leave `DATABASE_URL`
-  unset to keep the local JSON store.
+  for the next judge. Reset clears resolutions, audit entries and invoice
+  attestation state along with payment/invoice data for the default tenant.
+- **Durable data (Phase 5, enabled on hosted demo, $0):** the hosted demo uses
+  a free Neon project with `DATABASE_URL` set as a Render **secret** env var
+  (Render Dashboard → Environment → Add Environment Variable; never put it in
+  `render.yaml` or git). On boot the server restores the snapshot before
+  listening and commits every mutation before responding. To self-host, create
+  a free Neon project (neon.com, no card; Free plan: 1 GB/project, 20 GB
+  account, 100 CU-hours per project/month, scales to zero), copy its Postgres
+  connection string into `DATABASE_URL`; leave it unset to keep the original
+  local JSON-only store. Single-row last-write-wins snapshot, not a backup/HA
+  or multi-instance schema.
 - **No signing keys in this blueprint:** the hosted demo never signs payments
   and gets no operator key (`SOROBAN_OPERATOR_SECRET`), so automatic on-chain
   attestation stays disabled and no "Verify on Stellar" success link is shown
@@ -127,7 +131,7 @@ Free-tier honest notes:
 
 1. Stream (SSE) instead of 60s polling.
 2. Mainnet readiness review (real USDC issuer, fees, key management) — not started.
-3. Phase 4 is implemented as an offline-tested browser-wallet flow (no live browser-wallet Base proof claimed yet). Phase 5 is implemented: one active private token per merchant tenant with tenant isolation tested, plus optional Neon Free Postgres snapshot persistence (offline-tested; add secret `DATABASE_URL` to activate). Phase 6 is implemented: GitHub Actions runs `npm test` and `cargo test`, `server/index.js` delegates to route modules, and detailed README sections moved to `docs/`.
+3. Phase 4 is implemented as an offline-tested browser-wallet flow (no live browser-wallet Base proof claimed yet). Phase 5 is implemented: one active private token per merchant tenant with tenant isolation tested, plus Neon Free Postgres snapshot persistence enabled on the hosted demo (`DATABASE_URL` set in Render's secret environment) and offline-tested for self-hosting. Phase 6 is implemented: GitHub Actions runs `npm test` and `cargo test`, `server/index.js` delegates to route modules, and detailed README sections moved to `docs/`.
 
 
 ## Licence

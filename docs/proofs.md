@@ -2,6 +2,93 @@
 
 Detailed proof tables, live testnet runs, CCTP V2 hook/API details, Soroban contract attestation details, and screenshots. Summary and key hashes are in the [README](../README.md).
 
+## LIVE Stellar testnet / Base Sepolia — fresh batch 2026-12-24
+
+**Label: LIVE Stellar testnet / Base Sepolia** (network transactions, separate
+from the offline/simulated tests below). Batch ID `live-testnet-2026-12-24`,
+machine-readable evidence in
+[`proofs/live-testnet-batch-2026-12-24.json`](../proofs/live-testnet-batch-2026-12-24.json).
+All times are WAT (UTC+1) on 2026-12-24 and normalized to Stellar/Base network
+time; the local process clock was 432.5 seconds ahead (see reconstruction note
+below). Result: **11/11 cases PASS** (A–K), all spend caps respected, Soroban
+read-back **30/30 MATCH**.
+
+| Date/time WAT | Case | Invoice memo | Asset | Amount | Expected status | Actual status | Tx hash / link | Pass/fail |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-24 10:02:14 WAT | **A** — Stellar XLM exact payment | `SF-VKMXFB` | XLM (native testnet) | 0.5 XLM | `PAID` | `PAID` | [`50e265c4fd6d86b961a887224c6b85e2ff056b7032deb5270f7b5a98a40832e6`](https://stellar.expert/explorer/testnet/tx/50e265c4fd6d86b961a887224c6b85e2ff056b7032deb5270f7b5a98a40832e6) | **PASS** |
+| 2026-12-24 10:02:19 WAT (partial) / 10:02:24 WAT (paid) | **B** — Stellar XLM partial then second payment from another payer | `SF-WFNPH3` | XLM (native testnet) | 0.75 XLM (0.25 + 0.5) | `PARTIAL -> PAID` | `PARTIAL -> PAID` | partial [`a3a4fb13d4e7ff8eff42ef923490f0dfe5bde470deda46aebb26ac5b15326e2d`](https://stellar.expert/explorer/testnet/tx/a3a4fb13d4e7ff8eff42ef923490f0dfe5bde470deda46aebb26ac5b15326e2d); second [`00b4b841f5dd2973b166bcba6960de1b13cd11cece35b641122096deb4ce8c17`](https://stellar.expert/explorer/testnet/tx/00b4b841f5dd2973b166bcba6960de1b13cd11cece35b641122096deb4ce8c17) | **PASS** |
+| 2026-12-24 10:02:29 WAT | **C** — Stellar XLM overpayment | `SF-NCADWH` | XLM (native testnet) | 0.3 XLM invoiced; 0.4 received | `OVERPAID` | `OVERPAID` | [`390d7cd1b525bdd7bdad3e1391c8d42b7543eb68fca005697d821c7d4febd24d`](https://stellar.expert/explorer/testnet/tx/390d7cd1b525bdd7bdad3e1391c8d42b7543eb68fca005697d821c7d4febd24d) | **PASS** |
+| 2026-12-24 10:02:34 WAT (payment) / 10:02:36 WAT (resolution) | **D** — Stellar XLM wrong-memo payment, deterministic suggestion, merchant resolution | `SF-VDDXCF` (paid with `SF-WRNG24`) | XLM (native testnet) | 0.4 XLM | `UNMATCHED -> PAID (resolved manually)` | `UNMATCHED -> PAID (resolved manually)` | [`415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf`](https://stellar.expert/explorer/testnet/tx/415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf) | **PASS** |
+| 2026-12-24 10:02:49–10:02:52 WAT (bounded window; no transaction) | **E** — replay/rescan of the same Stellar payments, no double counting | — | XLM + USDC test token (Stellar payments A–D, F–H) | 0 new value (replay) | `NO_DOUBLE_COUNTING` | `NO_DOUBLE_COUNTING` | No new tx; replayed the 8 txs from A/B/C/D/F/G/H (list below and in proof JSON) | **PASS** |
+| 2026-12-24 10:02:39 WAT | **F** — Stellar USDC test-token exact payment | `SF-5669YQ` | USDC test token (issuer `GBBD47…FLA5`) | 0.2 USDC | `PAID` | `PAID` | [`1e612a56d3f21dced78ad8707576ec9561c6f27e1e160d3da3b52e2ffb913cae`](https://stellar.expert/explorer/testnet/tx/1e612a56d3f21dced78ad8707576ec9561c6f27e1e160d3da3b52e2ffb913cae) | **PASS** |
+| 2026-12-24 10:02:44 WAT | **G** — Stellar USDC test-token partial payment | `SF-G6XYBV` | USDC test token (issuer `GBBD47…FLA5`) | 0.3 USDC invoiced; 0.1 received | `PARTIAL` | `PARTIAL` | [`601aec146bc2fdc9cce1887de77cf1b9be97d30ba854231838910e79194dd0a1`](https://stellar.expert/explorer/testnet/tx/601aec146bc2fdc9cce1887de77cf1b9be97d30ba854231838910e79194dd0a1) | **PASS** |
+| 2026-12-24 10:02:49 WAT | **H** — any-asset: USDC invoice paid with XLM via `pathPaymentStrictReceive` | `SF-8VZ5Z8` | USDC test token (paid with XLM) | 0.15 USDC; sent 0.0604538 XLM incl. fee (`sendMax` 0.0634660) | `PAID` | `PAID` | [`e0f5e8cf5a40f12cfec02c6d997909388c957ae9ec44e766844ddb02bb56ae6e`](https://stellar.expert/explorer/testnet/tx/e0f5e8cf5a40f12cfec02c6d997909388c957ae9ec44e766844ddb02bb56ae6e) | **PASS** |
+| 2026-12-24 10:02:53 WAT (Base burn) / 10:03:11 WAT (Stellar mint) / 10:03:12 WAT (completion) | **I** — Base Sepolia CCTP V2 exact payment with invoice memo | `SF-JCBFUH` | Base Sepolia USDC -> Stellar testnet USDC test token | 0.99987 USDC net (burn 1.0; fast fee 130 units) | `PAID` | `PAID` | Base burn [`0x532607d83223aa1ccec6bec0a6e80fcfac5ba518f2778e574465299999747238`](https://sepolia.basescan.org/tx/0x532607d83223aa1ccec6bec0a6e80fcfac5ba518f2778e574465299999747238); Stellar mint [`b36d248f8fccc135089b8d77fd219553629af02215412194e3a9728873165d59`](https://stellar.expert/explorer/testnet/tx/b36d248f8fccc135089b8d77fd219553629af02215412194e3a9728873165d59) | **PASS** |
+| 2026-12-24 10:03:14 WAT (Base burn) / 10:03:25 WAT (Stellar mint + manual resolution) | **J** — Base Sepolia CCTP V2 wrong-memo payment, then merchant resolution | `SF-D3MB5N` (paid with `SF-WRGJ24`) | Base Sepolia USDC -> Stellar testnet USDC test token | 0.199974 USDC net (burn 0.2; fast fee 26 units) | `UNMATCHED -> PAID (resolved manually)` | `UNMATCHED -> PAID (resolved manually)` | Base burn [`0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f`](https://sepolia.basescan.org/tx/0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f); Stellar mint [`5c9e89dc953183c7a9d878824fa52d12713f466808e976c0636e941272d012f7`](https://stellar.expert/explorer/testnet/tx/5c9e89dc953183c7a9d878824fa52d12713f466808e976c0636e941272d012f7) | **PASS** |
+| 2026-12-24 10:03:29–10:04:09 WAT | **K** — canonical Soroban attestation + read-back for resolved invoices D and J | `SF-VDDXCF`, `SF-D3MB5N` | `D:NativeXlm`, `J:Usdc` | D: 0.4 XLM; J: 0.199974 USDC | `CONFIRMED + READ-BACK MATCH` | `CONFIRMED + READ-BACK MATCH` | D: register [`4e2c257a4fcfda03936574efbfa9d517e4679c19d60a07655ed24197f55e5ec2`](https://stellar.expert/explorer/testnet/tx/4e2c257a4fcfda03936574efbfa9d517e4679c19d60a07655ed24197f55e5ec2), record_payment [`2edf895e9b55c9e805b087e8afbd972ee98dfe2ae7b329a0037b5a75ff281a6a`](https://stellar.expert/explorer/testnet/tx/2edf895e9b55c9e805b087e8afbd972ee98dfe2ae7b329a0037b5a75ff281a6a), invoice hash [`cdc74a81eed219be4427a45323da0e3b040c73e96389e2883f90519af647b554`](https://stellar.expert/explorer/testnet/tx/cdc74a81eed219be4427a45323da0e3b040c73e96389e2883f90519af647b554), report hash [`7c11f95c1cb1a7565dea3ee90eaad5c64d419cb9500821e8433a7f4163644d3e`](https://stellar.expert/explorer/testnet/tx/7c11f95c1cb1a7565dea3ee90eaad5c64d419cb9500821e8433a7f4163644d3e); J: register [`507cb35544b5653602a8de5644a1cdd331d5276833cfb7c2c9b06d15766cd1d3`](https://stellar.expert/explorer/testnet/tx/507cb35544b5653602a8de5644a1cdd331d5276833cfb7c2c9b06d15766cd1d3), record_payment [`6e980848716db48eedf50512ccadb91b6f9573eb704a78905ee8b8cf7acb529b`](https://stellar.expert/explorer/testnet/tx/6e980848716db48eedf50512ccadb91b6f9573eb704a78905ee8b8cf7acb529b), invoice hash [`09870b5376b30abf821b1d09097ad875e274197ba5758492988125448bc63223`](https://stellar.expert/explorer/testnet/tx/09870b5376b30abf821b1d09097ad875e274197ba5758492988125448bc63223), report hash [`0072314cbf1cd534e9e5cd77825b69c2897e1b04e0e7e18abec498707d668534`](https://stellar.expert/explorer/testnet/tx/0072314cbf1cd534e9e5cd77825b69c2897e1b04e0e7e18abec498707d668534) | **PASS** (30/30 read-back) |
+
+**E replay detail:** baseline cursor `27464610755993601`; read-only rescan
+summary `checked: 8, applied: 0, unmatched: 0, duplicates: 8, errors: []` for
+the 8 hashes `50e265c4fd6d86b961a887224c6b85e2ff056b7032deb5270f7b5a98a40832e6`,
+`a3a4fb13d4e7ff8eff42ef923490f0dfe5bde470deda46aebb26ac5b15326e2d`,
+`00b4b841f5dd2973b166bcba6960de1b13cd11cece35b641122096deb4ce8c17`,
+`390d7cd1b525bdd7bdad3e1391c8d42b7543eb68fca005697d821c7d4febd24d`,
+`415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf`,
+`1e612a56d3f21dced78ad8707576ec9561c6f27e1e160d3da3b52e2ffb913cae`,
+`601aec146bc2fdc9cce1887de77cf1b9be97d30ba854231838910e79194dd0a1`,
+`e0f5e8cf5a40f12cfec02c6d997909388c957ae9ec44e766844ddb02bb56ae6e`.
+
+**Case D/J resolution details:** D confirmed resolution
+`dbec9a78-77f7-49e5-9a76-72e80c89c8c4` with deterministic score **55**, 1
+suggestion, not ambiguous, original memo `SF-WRNG24` preserved, report/CSV
+labelled `resolved manually`; honest report/CSV checks all passed. J confirmed
+resolution `79a441a6-0868-48d5-917c-6ad9588bc7b3` with score **55**, 2
+suggestions, not ambiguous, original memo `SF-WRGJ24` preserved, duplicate
+re-process after resolution remained a no-op, report/CSV checks all passed.
+Resolution attestation was `NOT_QUEUED` at D resolution time and later queued
+and confirmed in case K (`09:03:26.799Z`→`09:03:37.753Z` UTC for D;
+`09:03:49.744Z`→`09:04:01.895Z` UTC for J).
+
+**Case K Soroban read-back:** canonical testnet contract
+`CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT`, **30/30 MATCH**
+(15 checks each for D and J: memo, customer hash/salt, merchant, amounts,
+asset, payment identity/count, status, registration tx, invoice hash, report
+hash). On-chain invoice hashes: D
+`a4bc6533bf995d207e4de1556fee95889985283b21d38aa5ca08e6bba5b5053d`, J
+`a36bf2ecb83ece0766c1703217a476be77970eeea0832648b18cbd067e6d9eef`;
+report hashes: D
+`ebaa5cd7c3f9163f48d509fa5f0e0ae42262aa9e231bee5ea635abbf1191060c`, J
+`54ec2a17d54e23bd6accb9e587cfbdf68c4d235ad852a6e9a4423353f8175ffd`.
+
+**Totals actually spent (all within batch caps):**
+
+- **XLM from payers:** `2.1105238` XLM (`21,105,238` stroops) — cap `50 testnet XLM`, **OK**.
+- **Test-token USDC invoiced:** `1.849844` USDC (`18,498,440` stroops) — cap `20 test-token USDC`, **OK**.
+- **Payer 1 test-token USDC spent:** `0.3` USDC.
+- **Base Sepolia USDC burned:** `1.2` USDC (`1,200,000` units) — cap `5 Base Sepolia USDC`, **OK**.
+- **Base Sepolia ETH spent:** `0.000001420117810977` ETH (`1,420,117,810,977` wei).
+- **Isolated store after batch:** 9 invoices, 10 payments, 2 resolutions (separate isolated temp store; default/hosted store untouched).
+
+**Original proof-write crash and read-only reconstruction (honest note):**
+The live batch completed all cases A–K, but the original proof write crashed
+after execution because (1) case H compared the raw Horizon payment amount
+`"0.1500000"` strictly against `"0.15"`, and (2) JSON serialization of viem
+receipt `blockNumber` (a `BigInt`) failed in cases I/J. The runner was fixed to
+compare normalized amounts (`fromStroops(toStroops(amount)) === "0.15"`) and to
+serialize `blockNumber`/JSON safely. **No new live transactions were sent to
+produce this proof file.** Instead, the proof was reconstructed read-only from
+the intact isolated temp store left by the live run (10 invoices, 10 payments,
+2 resolutions, 2 attestations, 2 cross-chain records) plus read-only Horizon,
+Base Sepolia receipt/block/`eth_call`, and Soroban simulation/read queries.
+Per-scan transient counters were not persisted, so A/H scan summaries and the E
+replay total were reconstructed from the final state and a read-only
+`scanWallets` replay; E's exact process clock time was not persisted and is
+reported only as the bounded window between case H payment and case I burn. All
+timestamps were normalized from the 432.5-second-ahead process clock to
+Stellar/Base network UTC (WAT = UTC+1). Evidence integrity is preserved: every
+hash and status in the table above is from the live run or a read-only
+reconstruction against chain state; no offline test is labelled live.
+
 ## Adversarial audit batch — 2026-12-24 (offline only)
 
 **Label:** offline/simulated only. No live testnet payments, contract deploys,
@@ -80,6 +167,7 @@ No new live evidence is claimed.
 
 | Proof | Result | Honest label | Evidence |
 |---|---|---|---|
+| **Fresh live batch A–K — 2026-12-24** (XLM exact/partial/overpay/wrong-memo + resolve, USDC test-token exact/partial, XLM→USDC path payment, replay no-double-counting, Base Sepolia CCTP exact + wrong-memo resolve, canonical Soroban attestation read-back) | **11/11 passed** — 30/30 Soroban read-back MATCH; totals: 2.1105238 XLM spent, 1.849844 test-token USDC invoiced, 1.2 Base Sepolia USDC burned; all caps OK; proof file reconstructed read-only after original write crash (no new transactions) | **LIVE Stellar testnet / Base Sepolia** (full table and honest reconstruction note above) | `proofs/live-testnet-batch-2026-12-24.json` |
 | **Live USDC acquisition** (testnet SDEX self-swap, XLM → 20 USDC, `pathPaymentStrictReceive`, path `[]`) | **SUCCESS** — quote `9.4416590 XLM → 20 USDC`, sendMax `9.9137420`, spent **`9.4420166` XLM** (incl. fee), USDC **`0.0000000 → 20.0000000`** — tx `d2f673a355e514c08cfdba0586327c14540d80ffdf37609d7e67423c11840828` | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `proofs/usdc-sdex-acquire.json`, `proofs/usdc-sdex-quote.json` |
 | **Live USDC payment matching** — exact → `PAID`, partial → `PARTIAL`, wrong memo → `UNMATCHED` | **3/3 passed** (2026-12-23) — txs `41de525aa329d18aa405f99f4e77235c31e2d55d2eb0b34f53c6277fd506a3da`, `3750d40bab2de9d6ddbf3d36c9fb35ca55f2faf1f822c5d3bc9ea126e9357fe8`, `72c846be3084c0f8aac0b86b936c10a78c404281e43302537e59b4320f849dfa` | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `proofs/usdc-proof-cases.json` |
 | **Live volume run — 100 testnet USDC payments** (0.05–0.10 each; `PAID` 50 / `PARTIAL` 20 / `OVERPAID` 15 / `UNMATCHED` 15) | **100/100 passed** — spent **`7.6715741` USDC** (PAYER1 `36.3000000 → 28.6284259`); all 100 tx hashes in proof file | **testnet USDC (test token, acquired via testnet SDEX after Circle faucet reCAPTCHA failure)** | `proofs/volume-run.json` |
@@ -105,7 +193,7 @@ No new live evidence is claimed.
 | `test/volume2.test.js` — Volume 2 planners + simulations | **4/4 passed, exit 0** | offline, no network | `test/volume2.test.js` |
 | `test/dedup-identity.test.js` — operation-id/paging-token dedup | **6/6 passed, exit 0** | offline, no network | `test/dedup-identity.test.js` |
 | `test/auth-persistence.test.js` — merchant token auth + tenant isolation + atomic persistence/recovery | **25/25 passed, exit 0** | offline, no network | `test/auth-persistence.test.js` |
-| `test/merchant-pg.test.js` — Phase 5: one active token per merchant tenant, ordered Postgres snapshot queue, redeploy simulation, HTTP wait/fail-closed on 503 | **9/9 passed, exit 0** | offline, fake `pg` pool + ephemeral server — no live Neon database claimed | `test/merchant-pg.test.js` |
+| `test/merchant-pg.test.js` — Phase 5: one active token per merchant tenant, ordered Postgres snapshot queue, redeploy simulation, HTTP wait/fail-closed on 503 | **9/9 passed, exit 0** | offline, fake `pg` pool + ephemeral server — this test does not exercise live Neon connectivity | `test/merchant-pg.test.js` |
 | `test/phase6.test.js` — Phase 6: GitHub Actions workflow, route-module split, README cleanup and docs link checks | **4/4 passed, exit 0** | offline, no network | `test/phase6.test.js` |
 | `test/freighter.test.js` — Varial (formerly Freighter) pay-button flow (Prepare/Submit API + pay-page UI) | all passed, exit 0 | offline, mocked wallet/Horizon | `test/freighter.test.js` |
 | `test/attestation.test.js` — auto-attestation, watcher sync, retries, verify links | **23/23 passed, exit 0** | offline, mocked Soroban invoke | `test/attestation.test.js` |
@@ -116,6 +204,7 @@ No new live evidence is claimed.
 | **Full suite — total (historical baseline)** (`npm test`, offline) | **585/585 passed, 0 failed, exit 0** | offline, no network | `npm test` |
 | **Adversarial audit — `test/adversarial.test.js`** (2026-12-24, commit `fb099c5`) | **10/10 passed, exit 0** (pre-fix repro was 7 passed / 3 failed, exit 1) | offline, no network | `test/adversarial.test.js` |
 | **Full suite — adversarial audit batch** (`npm test`, offline, 2026-12-24, commit `fb099c5`) | **595/595 passed, 0 failed, exit 0** — two clean-commit runs; targeted regression 66/66 exit 0; `cargo test` **11/11 passed, 0 failed, exit 0** | offline, no network; mocked Horizon/Soroban/Postgres and simulated engine — **not live testnet proof** | `npm test`, `cargo test --manifest-path contracts/settlement-registry/Cargo.toml` |
+| **Full suite — live-batch docs + UI clarity** (`npm test`, offline, 2026-12-24, pre-commit working tree) | **597/597 passed, 0 failed, exit 0** (144.99s); `cargo test` **11/11 passed, 0 failed, exit 0** | offline, no network; mocked Horizon/Soroban/Postgres and simulated engine — **not live testnet proof** | `npm test`, `cargo test --manifest-path contracts/settlement-registry/Cargo.toml` |
 
 **Honest USDC line:** the Circle testnet faucet is gated by Google reCAPTCHA
 (`RECAPTCHA_ERROR` — exact response in `proofs/circle-faucet-attempt.json`),
@@ -583,6 +672,11 @@ judge path and proof summary.
 - Current full suite after demo reset isolation + seeded `SF-KTBXNV` attestation
   work: **585/585** passed (adds `test/demo-reset-isolation.test.js` 1/1 and
   `test/seed-attestation.test.js` 4/4), 0 failed, exit 0.
+- Adversarial audit batch: **595/595** passed (adds `test/adversarial.test.js`
+  10/10), 0 failed, exit 0.
+- Live-batch docs + UI clarity tests (2026-12-24, pre-commit working tree):
+  **597/597** passed (adds `test/ui-clarity.test.js` 2/2), 0 failed, exit 0;
+  `cargo test` **11/11** passed, exit 0.
 - Soroban contract tests: **11/11** passed (`cargo test --manifest-path
   contracts/settlement-registry/Cargo.toml`).
 

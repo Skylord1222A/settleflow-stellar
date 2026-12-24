@@ -6,7 +6,9 @@
 # Notes for the free tier:
 #   - plan: free (spins down after ~15 min idle; cold start on next request)
 #   - ephemeral disk: data/store.json resets on every deploy/restart, so
-#     DEMO_SEED=1 loads the bundled public proof state on boot
+#     DEMO_SEED=1 loads the bundled public proof state on boot when the store
+#     is empty. The hosted service has DATABASE_URL configured in Render's
+#     secret environment for Neon Postgres snapshot persistence (not in git).
 #   - no signing key is configured in this blueprint: the hosted demo never
 #     signs payments or contract writes. Automatic on-chain attestation stays
 #     disabled (the server never receives an operator key here), and

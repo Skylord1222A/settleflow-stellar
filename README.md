@@ -85,6 +85,8 @@ machine-readable evidence in `proofs/`.
 | Resolve unmatched payment (judge demo) | Seeded unpaid invoice `SF-NOPE98` paired with a **clearly labelled seeded copy** of real testnet wrong-memo tx `b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe` (memo `SF-NOPE99`, 7 XLM); deterministic scores **135 vs 55**; one confirmation resolves to `PAID`; **not a new live payment**. Evidence: `proofs/resolve-unmatched.json` |
 | **Adversarial audit batch** (2026-12-24, commit `fb099c5`) | **Offline/simulated, not live testnet**: 2 reproduced bugs fixed (tenant payment attribution under memo collisions; legacy default resolution undo) + 10 new regression tests in `test/adversarial.test.js`; targeted **66/66**, full `npm test` **595/595** twice, `cargo test` **11/11** — all exit 0. No live payments, deployments or new hashes created. Full table and commands: [docs/proofs.md](docs/proofs.md#adversarial-audit-batch--2026-12-24-offline-only) |
 
+Fresh live batch (2026-12-24): **11/11 cases passed** on **LIVE Stellar testnet / Base Sepolia** (A–K: XLM exact/partial/overpay/wrong-memo + resolve, USDC test-token exact/partial, XLM→USDC path payment, replay with no double-counting, Base Sepolia CCTP exact + wrong-memo resolve, canonical Soroban attestation read-back **30/30**). Spent `2.1105238` XLM, invoiced `1.849844` test-token USDC, burned `1.2` Base Sepolia USDC; all caps OK. The proof file was reconstructed read-only after an original proof-write crash (documented honestly; no new transactions during reconstruction): [`proofs/live-testnet-batch-2026-12-24.json`](proofs/live-testnet-batch-2026-12-24.json); full table in [docs/proofs.md](docs/proofs.md).
+
 ## How to run
 
 Requires Node 24.11.0 (engines `>=22.12`) and Rust for contract tests.
@@ -127,10 +129,13 @@ Full API, layout and test detail: [docs/development.md](docs/development.md).
   cross-chain processing. No accounts, sessions, RBAC or rotation UI; buyer
   routes use private link tokens; shared wallets fail closed on unknown,
   missing or ambiguous memos. Demo reset only restores the default tenant.
-- **Storage is scaffold-grade.** Local JSON is the default. Render's free disk
-  is ephemeral; optional Neon Postgres snapshot persistence is offline-tested
-  only (no live database configured), single-row last-write-wins, and not a
-  backup/HA or multi-instance schema.
+- **Storage is simple single-row snapshots.** Local JSON is the default when
+  `DATABASE_URL` is unset. The hosted demo now uses Neon Postgres snapshot
+  persistence (`DATABASE_URL` is set in Render's secret environment, never in
+  git), restoring the snapshot on boot and awaiting each write before
+  responding. Render's local disk is still ephemeral and the Postgres store is
+  one JSONB row with last-write-wins semantics, not a backup/HA or
+  multi-instance schema.
 - **Base Sepolia CCTP browser flow is offline-tested only.** No live
   browser-wallet Base burn is claimed. It needs an injected EVM wallet, Circle
   fee quote and funded Stellar relayer; pending burn hashes live only in the

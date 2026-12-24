@@ -1,0 +1,1525 @@
+{
+  "batchId": "live-testnet-2026-12-24",
+  "label": "LIVE TESTNET batch — Stellar testnet and Base Sepolia testnet only; no mainnet, no real funds. Live evidence, separate from offline tests.",
+  "runAtUTC": "2026-12-24T09:34:59.000Z",
+  "runAtWAT": "2026-12-24 10:34:59 WAT",
+  "startedAtUTC": null,
+  "startedAtWAT": null,
+  "startedAtNote": "Original process start time was lost when the first proof write crashed after case K; first live tx is at 2026-12-24T09:02:14Z.",
+  "reconstruction": {
+    "reconstructed": true,
+    "reconstructedAtUTC": "2026-12-24T09:34:59.000Z",
+    "reconstructedAtWAT": "2026-12-24 10:34:59 WAT",
+    "noNewTransactionsSent": true,
+    "reason": "Live batch completed cases A-K. The original proof write crashed because (1) case H compared raw Horizon payment amount 0.1500000 against \"0.15\", and (2) JSON serialization failed on viem BigInt blockNumber in cases I/J. Runner fixed to compare normalized amounts and serialize BigInt safely.",
+    "runnerFixes": [
+      "Case H now compares normalized payment amount via fromStroops(toStroops(payment.amount)) === \"0.15\".",
+      "Cases I/J burnBlock converted to Number; proof JSON.stringify uses a BigInt-safe replacer."
+    ],
+    "sources": [
+      "intact isolated temp store from the live run (10 invoices, 10 payments, 2 resolutions, 2 attestations, 2 crosschain records)",
+      "read-only Horizon transaction/operation/account/payment queries",
+      "read-only Base Sepolia receipts/blocks/historical eth_call at block before burn I and block of burn J",
+      "read-only Soroban simulation reads get_invoice / invoice_status / get_invoice_hash / get_report_hash"
+    ],
+    "processClockOffsetSeconds": 432.5,
+    "clockNote": "Process clock timestamps in the isolated store were 432.5s ahead of Stellar/Base network time; all proof timestamps normalized to network UTC; WAT = UTC+1.",
+    "ephemeralFieldsNote": "Per-scan transient counters were not persisted; A/H scanSummary and E replay totals were reconstructed from final state and a read-only scanWallets replay. E exact process clock time was not persisted and is reported as a bounded time window between H payment and I invoice creation/burn.",
+    "chronologicalOrder": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H",
+      "E",
+      "I",
+      "J",
+      "K"
+    ],
+    "recoveredTxHashes": {
+      "D": {
+        "registerInvoice": "4e2c257a4fcfda03936574efbfa9d517e4679c19d60a07655ed24197f55e5ec2",
+        "recordPayment": "2edf895e9b55c9e805b087e8afbd972ee98dfe2ae7b329a0037b5a75ff281a6a",
+        "recordInvoiceHash": "cdc74a81eed219be4427a45323da0e3b040c73e96389e2883f90519af647b554",
+        "recordReportHash": "7c11f95c1cb1a7565dea3ee90eaad5c64d419cb9500821e8433a7f4163644d3e"
+      },
+      "J": {
+        "registerInvoice": "507cb35544b5653602a8de5644a1cdd331d5276833cfb7c2c9b06d15766cd1d3",
+        "recordPayment": "6e980848716db48eedf50512ccadb91b6f9573eb704a78905ee8b8cf7acb529b",
+        "recordInvoiceHash": "09870b5376b30abf821b1d09097ad875e274197ba5758492988125448bc63223",
+        "recordReportHash": "0072314cbf1cd534e9e5cd77825b69c2897e1b04e0e7e18abec498707d668534"
+      }
+    }
+  },
+  "networks": {
+    "stellar": {
+      "network": "TESTNET",
+      "horizonUrl": "https://horizon-testnet.stellar.org",
+      "sorobanRpcUrl": "https://soroban-testnet.stellar.org",
+      "usdcIssuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "usdcLabel": "Stellar testnet USDC test token (not mainnet USDC)",
+      "canonicalContractId": "CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT",
+      "merchantWallet": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+      "payers": [
+        "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+        "GAJ3QIHBR23SYETPNAKZYU5J7DOT6J5FTRMUNEFFBI4NT5NDBF7QPIKW"
+      ],
+      "merchant2Wallet": "GB2PEOPZIZZTFATI3ZVRGFN43ENHHTQ7ABJFEIR2EHMYKWOYR4FZBCDR"
+    },
+    "baseSepolia": {
+      "chainId": 84532,
+      "rpc": "public Base Sepolia RPC",
+      "address": "0x2f341A6E915fAE0A9129B5407F26AF4327612533",
+      "usdc": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "tokenMessengerV2": "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA",
+      "cctpForwarder": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+      "irisUrl": "https://iris-api-sandbox.circle.com",
+      "usdcLabel": "Base Sepolia testnet USDC (burned); no real funds"
+    }
+  },
+  "isolation": {
+    "freshTempStore": true,
+    "tenantId": "live-batch-20261224",
+    "hostedDemoSeedTouched": false,
+    "defaultDataStoreTouched": false,
+    "note": "Fresh invoices in a separate local temp Store and tenant; seed/demo-store.json and data/store.json were not modified."
+  },
+  "preflight": {
+    "operatorSecretConfigured": true,
+    "operatorPublicKey": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+    "contractId": "CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT",
+    "relayerSource": "MERCHANT1_SECRET (existing scripts/run-crosschain-proofs.js convention; CROSSCHAIN_RELAYER_SECRET is not set)",
+    "horizonUrl": "https://horizon-testnet.stellar.org",
+    "sorobanRpcUrl": "https://soroban-testnet.stellar.org",
+    "irisUrl": "https://iris-api-sandbox.circle.com",
+    "stellarBefore": {
+      "payer1": {
+        "publicKey": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+        "xlm": "9956.4018101",
+        "usdc": "14.3956182",
+        "usdcTrustline": true
+      },
+      "payer2": {
+        "publicKey": "GAJ3QIHBR23SYETPNAKZYU5J7DOT6J5FTRMUNEFFBI4NT5NDBF7QPIKW",
+        "xlm": "9985.9999499",
+        "usdc": "0.0000000",
+        "usdcTrustline": true
+      },
+      "merchant1": {
+        "publicKey": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+        "xlm": "10004.5880322",
+        "usdc": "33.9663016",
+        "usdcTrustline": true
+      },
+      "merchant2": {
+        "publicKey": "GB2PEOPZIZZTFATI3ZVRGFN43ENHHTQ7ABJFEIR2EHMYKWOYR4FZBCDR",
+        "xlm": "10009.9999901",
+        "usdc": "2.1376792",
+        "usdcTrustline": true
+      }
+    },
+    "baseBefore": {
+      "address": "0x2f341A6E915fAE0A9129B5407F26AF4327612533",
+      "chainId": 84532,
+      "ethWei": "9983228189218328",
+      "usdcUnits": "16850000",
+      "allowanceUnits": "6850000",
+      "approval": {
+        "needed": false,
+        "txHash": null,
+        "blockNumber": null
+      }
+    },
+    "fastFeeQuote": {
+      "minimumFee": 1.3,
+      "threshold": null,
+      "raw": {
+        "minimumFee": 1.3,
+        "finalityThreshold": 1000
+      }
+    },
+    "planned": {
+      "burnI": "1000000",
+      "burnJ": "200000",
+      "feeI": "130",
+      "maxFeeI": "156",
+      "netI": "999870",
+      "invoiceIAmount": "0.99987",
+      "feeJ": "26",
+      "maxFeeJ": "31",
+      "netJ": "199974",
+      "invoiceJAmount": "0.199974"
+    },
+    "baselineCursor": "27464610755993601"
+  },
+  "cases": {
+    "A": {
+      "id": "A",
+      "title": "Stellar XLM exact payment",
+      "expectedStatus": "PAID",
+      "actualStatus": "PAID",
+      "startedAtUTC": null,
+      "completedAtUTC": "2026-12-24T09:02:14Z",
+      "atUTC": "2026-12-24T09:02:14Z",
+      "atWAT": "2026-12-24 10:02:14 WAT",
+      "invoiceMemo": "SF-VKMXFB",
+      "asset": "XLM",
+      "amount": "0.5",
+      "paidAmount": "0.5000000",
+      "txHashes": [
+        "50e265c4fd6d86b961a887224c6b85e2ff056b7032deb5270f7b5a98a40832e6"
+      ],
+      "primaryTxHash": "50e265c4fd6d86b961a887224c6b85e2ff056b7032deb5270f7b5a98a40832e6",
+      "links": [
+        "https://stellar.expert/explorer/testnet/tx/50e265c4fd6d86b961a887224c6b85e2ff056b7032deb5270f7b5a98a40832e6",
+        "https://horizon-testnet.stellar.org/transactions/50e265c4fd6d86b961a887224c6b85e2ff056b7032deb5270f7b5a98a40832e6"
+      ],
+      "txTimeUTC": "2026-12-24T09:02:14Z",
+      "txTimeWAT": "2026-12-24 10:02:14 WAT",
+      "passed": true,
+      "details": {
+        "invoiceStatus": "PAID",
+        "receivedAmount": "0.5",
+        "paymentCount": 1,
+        "payer": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+        "paymentOperationId": "27555887400914945",
+        "scanSummary": {
+          "checked": 1,
+          "applied": 1,
+          "unmatched": 0,
+          "duplicates": 0,
+          "errors": []
+        }
+      }
+    },
+    "B": {
+      "id": "B",
+      "title": "Stellar XLM partial then second payment",
+      "expectedStatus": "PARTIAL -> PAID",
+      "actualStatus": "PARTIAL -> PAID",
+      "startedAtUTC": null,
+      "completedAtUTC": "2026-12-24T09:02:24Z",
+      "atUTC": "2026-12-24T09:02:24Z",
+      "atWAT": "2026-12-24 10:02:24 WAT",
+      "invoiceMemo": "SF-WFNPH3",
+      "asset": "XLM",
+      "amount": "0.75",
+      "paidAmount": "0.75",
+      "txHashes": [
+        "a3a4fb13d4e7ff8eff42ef923490f0dfe5bde470deda46aebb26ac5b15326e2d",
+        "00b4b841f5dd2973b166bcba6960de1b13cd11cece35b641122096deb4ce8c17"
+      ],
+      "primaryTxHash": "a3a4fb13d4e7ff8eff42ef923490f0dfe5bde470deda46aebb26ac5b15326e2d",
+      "links": [
+        "https://stellar.expert/explorer/testnet/tx/a3a4fb13d4e7ff8eff42ef923490f0dfe5bde470deda46aebb26ac5b15326e2d",
+        "https://horizon-testnet.stellar.org/transactions/a3a4fb13d4e7ff8eff42ef923490f0dfe5bde470deda46aebb26ac5b15326e2d",
+        "https://stellar.expert/explorer/testnet/tx/00b4b841f5dd2973b166bcba6960de1b13cd11cece35b641122096deb4ce8c17",
+        "https://horizon-testnet.stellar.org/transactions/00b4b841f5dd2973b166bcba6960de1b13cd11cece35b641122096deb4ce8c17"
+      ],
+      "passed": true,
+      "details": {
+        "partial": {
+          "atUTC": "2026-12-24T09:02:19Z",
+          "atWAT": "2026-12-24 10:02:19 WAT",
+          "status": "PARTIAL",
+          "receivedAmount": "0.25",
+          "paymentCount": 1,
+          "txHash": "a3a4fb13d4e7ff8eff42ef923490f0dfe5bde470deda46aebb26ac5b15326e2d",
+          "from": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+          "amount": "0.25",
+          "txTimeUTC": "2026-12-24T09:02:19Z",
+          "txTimeWAT": "2026-12-24 10:02:19 WAT"
+        },
+        "paid": {
+          "status": "PAID",
+          "receivedAmount": "0.75",
+          "paymentCount": 2,
+          "txHash": "00b4b841f5dd2973b166bcba6960de1b13cd11cece35b641122096deb4ce8c17",
+          "from": "GAJ3QIHBR23SYETPNAKZYU5J7DOT6J5FTRMUNEFFBI4NT5NDBF7QPIKW",
+          "amount": "0.5",
+          "txTimeUTC": "2026-12-24T09:02:24Z",
+          "txTimeWAT": "2026-12-24 10:02:24 WAT"
+        }
+      }
+    },
+    "C": {
+      "id": "C",
+      "title": "Stellar XLM overpayment",
+      "expectedStatus": "OVERPAID",
+      "actualStatus": "OVERPAID",
+      "startedAtUTC": null,
+      "completedAtUTC": "2026-12-24T09:02:29Z",
+      "atUTC": "2026-12-24T09:02:29Z",
+      "atWAT": "2026-12-24 10:02:29 WAT",
+      "invoiceMemo": "SF-NCADWH",
+      "asset": "XLM",
+      "amount": "0.3",
+      "paidAmount": "0.4000000",
+      "txHashes": [
+        "390d7cd1b525bdd7bdad3e1391c8d42b7543eb68fca005697d821c7d4febd24d"
+      ],
+      "primaryTxHash": "390d7cd1b525bdd7bdad3e1391c8d42b7543eb68fca005697d821c7d4febd24d",
+      "links": [
+        "https://stellar.expert/explorer/testnet/tx/390d7cd1b525bdd7bdad3e1391c8d42b7543eb68fca005697d821c7d4febd24d",
+        "https://horizon-testnet.stellar.org/transactions/390d7cd1b525bdd7bdad3e1391c8d42b7543eb68fca005697d821c7d4febd24d"
+      ],
+      "txTimeUTC": "2026-12-24T09:02:29Z",
+      "txTimeWAT": "2026-12-24 10:02:29 WAT",
+      "passed": true,
+      "details": {
+        "invoiceAmount": "0.3",
+        "sentAmount": "0.4000000",
+        "receivedAmount": "0.4",
+        "paymentCount": 1,
+        "payer": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V"
+      }
+    },
+    "D": {
+      "id": "D",
+      "title": "Stellar XLM wrong-memo payment, deterministic suggestion, merchant resolution",
+      "expectedStatus": "UNMATCHED -> PAID (resolved manually)",
+      "actualStatus": "UNMATCHED -> PAID (resolved manually)",
+      "startedAtUTC": null,
+      "completedAtUTC": "2026-12-24T09:02:36.253Z",
+      "atUTC": "2026-12-24T09:02:36.253Z",
+      "atWAT": "2026-12-24 10:02:36 WAT",
+      "invoiceMemo": "SF-VDDXCF",
+      "asset": "XLM",
+      "amount": "0.4",
+      "paidAmount": "0.4",
+      "wrongMemo": "SF-WRNG24",
+      "txHashes": [
+        "415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf"
+      ],
+      "primaryTxHash": "415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf",
+      "links": [
+        "https://stellar.expert/explorer/testnet/tx/415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf",
+        "https://horizon-testnet.stellar.org/transactions/415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf"
+      ],
+      "txTimeUTC": "2026-12-24T09:02:34Z",
+      "txTimeWAT": "2026-12-24 10:02:34 WAT",
+      "passed": true,
+      "details": {
+        "beforeResolution": {
+          "invoiceStatus": "UNPAID",
+          "invoicePayments": 0,
+          "unmatchedMarkerPresent": true,
+          "paymentKey": "op:27555904580796417",
+          "deterministicSuggestion": {
+            "invoiceMemoCode": "SF-VDDXCF",
+            "customer": "Live Batch D Wrong Memo XLM",
+            "amount": "0.4",
+            "asset": {
+              "code": "XLM"
+            },
+            "invoiceStatus": "UNPAID",
+            "receivedAmount": "0.0",
+            "remainingBalance": "0.4",
+            "score": 55,
+            "reasons": [
+              "amount equals the remaining balance of 0.4 XLM",
+              "payment arrived within 7 days of invoice creation"
+            ],
+            "projectedStatus": "PAID",
+            "projectedContractStatus": "PAID",
+            "projectedToleranceApplied": false,
+            "projectedReceivedAmount": "0.4",
+            "projectedRemainingBalance": "0.0",
+            "projectedShortfallAmount": "0.0"
+          },
+          "suggestionCount": 1,
+          "ambiguous": false,
+          "warning": null
+        },
+        "resolution": {
+          "id": "dbec9a78-77f7-49e5-9a76-72e80c89c8c4",
+          "status": "CONFIRMED",
+          "originalMemo": "SF-WRNG24",
+          "invoiceMemoCode": "SF-VDDXCF",
+          "txId": "415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf",
+          "amount": "0.4000000",
+          "asset": {
+            "code": "XLM"
+          },
+          "confirmedAtUTC": "2026-12-24T09:02:36.253Z",
+          "confirmedAtWAT": "2026-12-24 10:02:36 WAT",
+          "attestationStatus": "NOT_QUEUED"
+        },
+        "afterResolution": {
+          "invoiceStatus": "PAID",
+          "receivedAmount": "0.4",
+          "paymentCount": 1,
+          "paymentResolvedManually": true
+        },
+        "reportCsv": {
+          "checks": {
+            "reportStatus": true,
+            "reportResolvedManually": true,
+            "reportResolutionLabel": true,
+            "manualOriginalMemo": true,
+            "manualTxId": true,
+            "paymentResolvedManually": true,
+            "csvRowFound": true,
+            "csvResolvedManually": true,
+            "csvOriginalMemo": true,
+            "csvTxHash": true
+          },
+          "passed": true,
+          "reportRow": {
+            "memoCode": "SF-VDDXCF",
+            "customer": "Live Batch D Wrong Memo XLM",
+            "amount": "0.4",
+            "asset": "XLM",
+            "receivingWallet": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+            "dueDate": "2026-12-31",
+            "status": "PAID",
+            "receivedAmount": "0.4",
+            "feeTolerance": "0.0",
+            "shortfallAmount": "0.0",
+            "toleranceApplied": false,
+            "contractStatus": "PAID",
+            "paymentCount": 1,
+            "payments": [
+              {
+                "txId": "415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf",
+                "from": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+                "amount": "0.4000000",
+                "ledgerCreatedAt": "2026-12-24T09:02:34Z",
+                "resolvedManually": true,
+                "manualResolutionId": "dbec9a78-77f7-49e5-9a76-72e80c89c8c4"
+              }
+            ],
+            "resolvedManually": true,
+            "resolutionLabel": "resolved manually",
+            "manualResolutions": [
+              {
+                "id": "dbec9a78-77f7-49e5-9a76-72e80c89c8c4",
+                "label": "resolved manually",
+                "invoiceMemoCode": "SF-VDDXCF",
+                "originalMemo": "SF-WRNG24",
+                "note": "Live batch D: merchant confirmed wrong-memo correction",
+                "txId": "415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf",
+                "paymentKey": "op:27555904580796417",
+                "status": "CONFIRMED",
+                "confirmedAt": "2026-12-24T09:02:36.253Z",
+                "suggestionScore": 55,
+                "suggestionReasons": [
+                  "amount equals the remaining balance of 0.4 XLM",
+                  "payment arrived within 7 days of invoice creation"
+                ],
+                "attestationStatus": "NOT_QUEUED",
+                "attestationTxHash": null
+              }
+            ]
+          },
+          "csvRow": "SF-VDDXCF,Live Batch D Wrong Memo XLM,0.4,XLM,PAID,0.4,1,2026-12-31,GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E,415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf,resolved manually,SF-WRNG24,Live batch D: merchant confirmed wrong-memo correction"
+        }
+      }
+    },
+    "E": {
+      "id": "E",
+      "title": "Replay/rescan the same Stellar payments",
+      "expectedStatus": "NO_DOUBLE_COUNTING",
+      "actualStatus": "NO_DOUBLE_COUNTING",
+      "startedAtUTC": null,
+      "completedAtUTC": null,
+      "atUTC": null,
+      "atWAT": null,
+      "timeWindowUTC": {
+        "from": "2026-12-24T09:02:49Z",
+        "to": "2026-12-24T09:02:52Z"
+      },
+      "timeWindowWAT": {
+        "from": "2026-12-24 10:02:49 WAT",
+        "to": "2026-12-24 10:02:52 WAT"
+      },
+      "timeWindowNote": "Replay/rescan has no transaction; exact process clock time was not persisted before the proof-write crash. It ran after case H payment tx and before case I invoice creation/burn block. Replay was re-verified read-only during reconstruction.",
+      "invoiceMemo": null,
+      "asset": "XLM + USDC test token (Stellar payments A-D, F-H)",
+      "amount": "0",
+      "txHashes": [
+        "50e265c4fd6d86b961a887224c6b85e2ff056b7032deb5270f7b5a98a40832e6",
+        "a3a4fb13d4e7ff8eff42ef923490f0dfe5bde470deda46aebb26ac5b15326e2d",
+        "00b4b841f5dd2973b166bcba6960de1b13cd11cece35b641122096deb4ce8c17",
+        "390d7cd1b525bdd7bdad3e1391c8d42b7543eb68fca005697d821c7d4febd24d",
+        "415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf",
+        "1e612a56d3f21dced78ad8707576ec9561c6f27e1e160d3da3b52e2ffb913cae",
+        "601aec146bc2fdc9cce1887de77cf1b9be97d30ba854231838910e79194dd0a1",
+        "e0f5e8cf5a40f12cfec02c6d997909388c957ae9ec44e766844ddb02bb56ae6e"
+      ],
+      "primaryTxHash": "50e265c4fd6d86b961a887224c6b85e2ff056b7032deb5270f7b5a98a40832e6",
+      "links": [
+        "https://stellar.expert/explorer/testnet/tx/50e265c4fd6d86b961a887224c6b85e2ff056b7032deb5270f7b5a98a40832e6",
+        "https://stellar.expert/explorer/testnet/tx/a3a4fb13d4e7ff8eff42ef923490f0dfe5bde470deda46aebb26ac5b15326e2d",
+        "https://stellar.expert/explorer/testnet/tx/00b4b841f5dd2973b166bcba6960de1b13cd11cece35b641122096deb4ce8c17",
+        "https://stellar.expert/explorer/testnet/tx/390d7cd1b525bdd7bdad3e1391c8d42b7543eb68fca005697d821c7d4febd24d",
+        "https://stellar.expert/explorer/testnet/tx/415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf",
+        "https://stellar.expert/explorer/testnet/tx/1e612a56d3f21dced78ad8707576ec9561c6f27e1e160d3da3b52e2ffb913cae",
+        "https://stellar.expert/explorer/testnet/tx/601aec146bc2fdc9cce1887de77cf1b9be97d30ba854231838910e79194dd0a1",
+        "https://stellar.expert/explorer/testnet/tx/e0f5e8cf5a40f12cfec02c6d997909388c957ae9ec44e766844ddb02bb56ae6e"
+      ],
+      "passed": true,
+      "details": {
+        "scope": "Re-scanned all Stellar payments ingested in cases A-D and F-H from the pre-batch baseline cursor",
+        "baselineCursor": "27464610755993601",
+        "scans": 1,
+        "replayedTxHashes": [
+          "50e265c4fd6d86b961a887224c6b85e2ff056b7032deb5270f7b5a98a40832e6",
+          "a3a4fb13d4e7ff8eff42ef923490f0dfe5bde470deda46aebb26ac5b15326e2d",
+          "00b4b841f5dd2973b166bcba6960de1b13cd11cece35b641122096deb4ce8c17",
+          "390d7cd1b525bdd7bdad3e1391c8d42b7543eb68fca005697d821c7d4febd24d",
+          "415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf",
+          "1e612a56d3f21dced78ad8707576ec9561c6f27e1e160d3da3b52e2ffb913cae",
+          "601aec146bc2fdc9cce1887de77cf1b9be97d30ba854231838910e79194dd0a1",
+          "e0f5e8cf5a40f12cfec02c6d997909388c957ae9ec44e766844ddb02bb56ae6e"
+        ],
+        "paymentCountBefore": 8,
+        "paymentCountAfter": 8,
+        "stateUnchanged": true,
+        "summaries": {
+          "checked": 8,
+          "applied": 0,
+          "unmatched": 0,
+          "duplicates": 8,
+          "errors": []
+        },
+        "states": {
+          "SF-VKMXFB": {
+            "status": "PAID",
+            "receivedAmount": "0.5",
+            "paymentCount": 1,
+            "paymentTxIds": [
+              "50e265c4fd6d86b961a887224c6b85e2ff056b7032deb5270f7b5a98a40832e6"
+            ]
+          },
+          "SF-WFNPH3": {
+            "status": "PAID",
+            "receivedAmount": "0.75",
+            "paymentCount": 2,
+            "paymentTxIds": [
+              "a3a4fb13d4e7ff8eff42ef923490f0dfe5bde470deda46aebb26ac5b15326e2d",
+              "00b4b841f5dd2973b166bcba6960de1b13cd11cece35b641122096deb4ce8c17"
+            ]
+          },
+          "SF-NCADWH": {
+            "status": "OVERPAID",
+            "receivedAmount": "0.4",
+            "paymentCount": 1,
+            "paymentTxIds": [
+              "390d7cd1b525bdd7bdad3e1391c8d42b7543eb68fca005697d821c7d4febd24d"
+            ]
+          },
+          "SF-VDDXCF": {
+            "status": "PAID",
+            "receivedAmount": "0.4",
+            "paymentCount": 1,
+            "paymentTxIds": [
+              "415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf"
+            ]
+          },
+          "SF-5669YQ": {
+            "status": "PAID",
+            "receivedAmount": "0.2",
+            "paymentCount": 1,
+            "paymentTxIds": [
+              "1e612a56d3f21dced78ad8707576ec9561c6f27e1e160d3da3b52e2ffb913cae"
+            ]
+          },
+          "SF-G6XYBV": {
+            "status": "PARTIAL",
+            "receivedAmount": "0.1",
+            "paymentCount": 1,
+            "paymentTxIds": [
+              "601aec146bc2fdc9cce1887de77cf1b9be97d30ba854231838910e79194dd0a1"
+            ]
+          },
+          "SF-8VZ5Z8": {
+            "status": "PAID",
+            "receivedAmount": "0.15",
+            "paymentCount": 1,
+            "paymentTxIds": [
+              "e0f5e8cf5a40f12cfec02c6d997909388c957ae9ec44e766844ddb02bb56ae6e"
+            ]
+          }
+        },
+        "recoveryReplay": {
+          "atUTC": "2026-12-24T09:34:59.000Z",
+          "atWAT": "2026-12-24 10:34:59 WAT",
+          "summary": {
+            "checked": 8,
+            "applied": 0,
+            "unmatched": 0,
+            "duplicates": 8,
+            "errors": []
+          },
+          "stateUnchanged": true,
+          "note": "Read-only Horizon replay on a copy of the isolated store; no transactions sent."
+        }
+      }
+    },
+    "F": {
+      "id": "F",
+      "title": "Stellar USDC test-token exact payment",
+      "expectedStatus": "PAID",
+      "actualStatus": "PAID",
+      "startedAtUTC": null,
+      "completedAtUTC": "2026-12-24T09:02:39Z",
+      "atUTC": "2026-12-24T09:02:39Z",
+      "atWAT": "2026-12-24 10:02:39 WAT",
+      "invoiceMemo": "SF-5669YQ",
+      "asset": "USDC test token (issuer GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5)",
+      "assetCode": "USDC",
+      "assetIssuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "amount": "0.2",
+      "paidAmount": "0.2000000",
+      "txHashes": [
+        "1e612a56d3f21dced78ad8707576ec9561c6f27e1e160d3da3b52e2ffb913cae"
+      ],
+      "primaryTxHash": "1e612a56d3f21dced78ad8707576ec9561c6f27e1e160d3da3b52e2ffb913cae",
+      "links": [
+        "https://stellar.expert/explorer/testnet/tx/1e612a56d3f21dced78ad8707576ec9561c6f27e1e160d3da3b52e2ffb913cae",
+        "https://horizon-testnet.stellar.org/transactions/1e612a56d3f21dced78ad8707576ec9561c6f27e1e160d3da3b52e2ffb913cae"
+      ],
+      "txTimeUTC": "2026-12-24T09:02:39Z",
+      "txTimeWAT": "2026-12-24 10:02:39 WAT",
+      "passed": true,
+      "details": {
+        "invoiceStatus": "PAID",
+        "receivedAmount": "0.2",
+        "paymentCount": 1,
+        "payer": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V"
+      }
+    },
+    "G": {
+      "id": "G",
+      "title": "Stellar USDC test-token partial payment",
+      "expectedStatus": "PARTIAL",
+      "actualStatus": "PARTIAL",
+      "startedAtUTC": null,
+      "completedAtUTC": "2026-12-24T09:02:44Z",
+      "atUTC": "2026-12-24T09:02:44Z",
+      "atWAT": "2026-12-24 10:02:44 WAT",
+      "invoiceMemo": "SF-G6XYBV",
+      "asset": "USDC test token (issuer GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5)",
+      "assetCode": "USDC",
+      "assetIssuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "amount": "0.3",
+      "paidAmount": "0.1000000",
+      "txHashes": [
+        "601aec146bc2fdc9cce1887de77cf1b9be97d30ba854231838910e79194dd0a1"
+      ],
+      "primaryTxHash": "601aec146bc2fdc9cce1887de77cf1b9be97d30ba854231838910e79194dd0a1",
+      "links": [
+        "https://stellar.expert/explorer/testnet/tx/601aec146bc2fdc9cce1887de77cf1b9be97d30ba854231838910e79194dd0a1",
+        "https://horizon-testnet.stellar.org/transactions/601aec146bc2fdc9cce1887de77cf1b9be97d30ba854231838910e79194dd0a1"
+      ],
+      "txTimeUTC": "2026-12-24T09:02:44Z",
+      "txTimeWAT": "2026-12-24 10:02:44 WAT",
+      "passed": true,
+      "details": {
+        "invoiceStatus": "PARTIAL",
+        "receivedAmount": "0.1",
+        "shortfallAmount": "0.2",
+        "paymentCount": 1,
+        "payer": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V"
+      }
+    },
+    "H": {
+      "id": "H",
+      "title": "Any-asset: pay a USDC invoice with XLM through path payment",
+      "expectedStatus": "PAID",
+      "actualStatus": "PAID",
+      "startedAtUTC": null,
+      "completedAtUTC": "2026-12-24T09:02:49Z",
+      "atUTC": "2026-12-24T09:02:49Z",
+      "atWAT": "2026-12-24 10:02:49 WAT",
+      "invoiceMemo": "SF-8VZ5Z8",
+      "asset": "USDC test token (issuer GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5)",
+      "assetCode": "USDC",
+      "assetIssuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "amount": "0.15",
+      "paidAsset": "XLM",
+      "txHashes": [
+        "e0f5e8cf5a40f12cfec02c6d997909388c957ae9ec44e766844ddb02bb56ae6e"
+      ],
+      "primaryTxHash": "e0f5e8cf5a40f12cfec02c6d997909388c957ae9ec44e766844ddb02bb56ae6e",
+      "links": [
+        "https://stellar.expert/explorer/testnet/tx/e0f5e8cf5a40f12cfec02c6d997909388c957ae9ec44e766844ddb02bb56ae6e",
+        "https://horizon-testnet.stellar.org/transactions/e0f5e8cf5a40f12cfec02c6d997909388c957ae9ec44e766844ddb02bb56ae6e"
+      ],
+      "txTimeUTC": "2026-12-24T09:02:49Z",
+      "txTimeWAT": "2026-12-24 10:02:49 WAT",
+      "passed": true,
+      "details": {
+        "invoiceStatus": "PAID",
+        "receivedAmount": "0.15",
+        "receivedAsset": {
+          "code": "USDC",
+          "issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        },
+        "paymentCount": 1,
+        "payer": "GAJ3QIHBR23SYETPNAKZYU5J7DOT6J5FTRMUNEFFBI4NT5NDBF7QPIKW",
+        "pathPayment": {
+          "op": "pathPaymentStrictReceive",
+          "source": "XLM",
+          "sendMax": "0.0634660",
+          "destAmount": "0.15",
+          "destAsset": {
+            "code": "USDC",
+            "issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+          },
+          "path": [
+            {
+              "code": "USDC",
+              "issuer": "GATALTGTWIOT6BUDBCZM3Q4OQ4BO2COLOAZ7IYSKPLC2PMSOPPGF5V56"
+            }
+          ],
+          "quote": {
+            "sourceAmount": "0.0604438",
+            "destinationAmount": "0.15"
+          },
+          "ledger": 6415862,
+          "successful": true,
+          "payer2XlmBefore": "9985.4999399",
+          "payer2XlmAfter": "9985.4394861",
+          "payer2XlmSpentIncludingFee": "0.0604538"
+        },
+        "scanSummary": {
+          "checked": 1,
+          "applied": 1,
+          "unmatched": 0,
+          "duplicates": 0,
+          "errors": []
+        }
+      }
+    },
+    "I": {
+      "id": "I",
+      "title": "Base Sepolia CCTP exact payment with invoice memo -> PAID on Stellar",
+      "expectedStatus": "PAID",
+      "actualStatus": "PAID",
+      "startedAtUTC": null,
+      "completedAtUTC": "2026-12-24T09:03:12.206Z",
+      "atUTC": "2026-12-24T09:03:12.206Z",
+      "atWAT": "2026-12-24 10:03:12 WAT",
+      "invoiceMemo": "SF-JCBFUH",
+      "asset": "Base Sepolia USDC -> Stellar testnet USDC test token",
+      "amount": "0.99987",
+      "paidAmount": "0.99987",
+      "burnAmount": "1.0",
+      "txHashes": [
+        "0x532607d83223aa1ccec6bec0a6e80fcfac5ba518f2778e574465299999747238",
+        "b36d248f8fccc135089b8d77fd219553629af02215412194e3a9728873165d59"
+      ],
+      "primaryTxHash": "0x532607d83223aa1ccec6bec0a6e80fcfac5ba518f2778e574465299999747238",
+      "links": [
+        "https://sepolia.basescan.org/tx/0x532607d83223aa1ccec6bec0a6e80fcfac5ba518f2778e574465299999747238",
+        "https://sepolia.basescan.org/address/0x2f341A6E915fAE0A9129B5407F26AF4327612533",
+        "https://stellar.expert/explorer/testnet/tx/b36d248f8fccc135089b8d77fd219553629af02215412194e3a9728873165d59"
+      ],
+      "burnTimeUTC": "2026-12-24T09:02:53.000Z",
+      "burnTimeWAT": "2026-12-24 10:02:53 WAT",
+      "passed": true,
+      "details": {
+        "invoiceAmount": "0.99987",
+        "burnAmountUnits": "1000000",
+        "maxFeeUnits": "156",
+        "feeExecutedUnits": "130",
+        "netUnits": "999870",
+        "burnTxHash": "0x532607d83223aa1ccec6bec0a6e80fcfac5ba518f2778e574465299999747238",
+        "burnBlock": 75905524,
+        "burnTimestampUTC": "2026-12-24T09:02:53.000Z",
+        "burnTimestampWAT": "2026-12-24 10:02:53 WAT",
+        "mintTxHash": "b36d248f8fccc135089b8d77fd219553629af02215412194e3a9728873165d59",
+        "mintLedger": 6415866,
+        "mintTimestampUTC": "2026-12-24T09:03:11.930Z",
+        "mintTimestampWAT": "2026-12-24 10:03:11 WAT",
+        "forwardRecipient": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+        "hookLength": 97,
+        "irisAttestationStatus": "complete",
+        "irisAttempts": 2,
+        "invoiceStatus": "PAID",
+        "receivedAmount": "0.99987",
+        "paymentCount": 1,
+        "exactlyOnceDuplicate": {
+          "duplicate": true,
+          "status": "PAID",
+          "storedPayments": 1
+        }
+      }
+    },
+    "J": {
+      "id": "J",
+      "title": "Base Sepolia CCTP wrong-memo payment -> UNMATCHED on Stellar, then resolve",
+      "expectedStatus": "UNMATCHED -> PAID (resolved manually)",
+      "actualStatus": "UNMATCHED -> PAID (resolved manually)",
+      "startedAtUTC": null,
+      "completedAtUTC": "2026-12-24T09:03:25.710Z",
+      "atUTC": "2026-12-24T09:03:25.710Z",
+      "atWAT": "2026-12-24 10:03:25 WAT",
+      "invoiceMemo": "SF-D3MB5N",
+      "asset": "Base Sepolia USDC -> Stellar testnet USDC test token",
+      "amount": "0.199974",
+      "paidAmount": "0.199974",
+      "wrongMemo": "SF-WRGJ24",
+      "txHashes": [
+        "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+        "5c9e89dc953183c7a9d878824fa52d12713f466808e976c0636e941272d012f7"
+      ],
+      "primaryTxHash": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+      "links": [
+        "https://sepolia.basescan.org/tx/0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+        "https://sepolia.basescan.org/address/0x2f341A6E915fAE0A9129B5407F26AF4327612533",
+        "https://stellar.expert/explorer/testnet/tx/5c9e89dc953183c7a9d878824fa52d12713f466808e976c0636e941272d012f7"
+      ],
+      "burnTimeUTC": "2026-12-24T09:03:14.000Z",
+      "burnTimeWAT": "2026-12-24 10:03:14 WAT",
+      "passed": true,
+      "details": {
+        "invoiceAmount": "0.199974",
+        "burnAmountUnits": "200000",
+        "maxFeeUnits": "31",
+        "feeExecutedUnits": "26",
+        "netUnits": "199974",
+        "burnTxHash": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+        "burnBlock": 75905626,
+        "burnTimestampUTC": "2026-12-24T09:03:14.000Z",
+        "burnTimestampWAT": "2026-12-24 10:03:14 WAT",
+        "mintTxHash": "5c9e89dc953183c7a9d878824fa52d12713f466808e976c0636e941272d012f7",
+        "mintLedger": 6415869,
+        "mintTimestampUTC": "2026-12-24T09:03:25.402Z",
+        "mintTimestampWAT": "2026-12-24 10:03:25 WAT",
+        "forwardRecipient": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+        "hookLength": 97,
+        "irisAttestationStatus": "complete",
+        "irisAttempts": 2,
+        "beforeResolution": {
+          "status": "UNMATCHED",
+          "invoiceStatus": "UNPAID",
+          "invoicePayments": 0,
+          "duplicateBeforeResolution": {
+            "duplicate": true,
+            "status": "UNMATCHED"
+          }
+        },
+        "resolutionSupported": true,
+        "resolution": {
+          "id": "79a441a6-0868-48d5-917c-6ad9588bc7b3",
+          "status": "CONFIRMED",
+          "originalMemo": "SF-WRGJ24",
+          "invoiceMemoCode": "SF-D3MB5N",
+          "txId": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+          "amount": "0.199974",
+          "confirmedAtUTC": "2026-12-24T09:03:25.710Z",
+          "confirmedAtWAT": "2026-12-24 10:03:25 WAT",
+          "suggestionTop": {
+            "invoiceMemoCode": "SF-D3MB5N",
+            "customer": "Live Batch J CCTP Wrong Memo",
+            "amount": "0.199974",
+            "asset": {
+              "code": "USDC",
+              "issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+            },
+            "invoiceStatus": "UNPAID",
+            "receivedAmount": "0.0",
+            "remainingBalance": "0.199974",
+            "score": 55,
+            "reasons": [
+              "amount equals the remaining balance of 0.199974 USDC",
+              "payment arrived within 7 days of invoice creation"
+            ],
+            "projectedStatus": "PAID",
+            "projectedContractStatus": "PAID",
+            "projectedToleranceApplied": false,
+            "projectedReceivedAmount": "0.199974",
+            "projectedRemainingBalance": "0.0",
+            "projectedShortfallAmount": "0.0"
+          },
+          "suggestionCount": 2,
+          "ambiguous": false,
+          "warning": null,
+          "afterResolution": {
+            "invoiceStatus": "PAID",
+            "receivedAmount": "0.199974",
+            "paymentCount": 1,
+            "paymentResolvedManually": true
+          },
+          "duplicateAfterResolution": {
+            "ok": true,
+            "duplicate": true,
+            "txId": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+            "status": "PAID",
+            "invoiceMemo": "SF-D3MB5N"
+          },
+          "reportCsv": {
+            "checks": {
+              "reportStatus": true,
+              "reportResolvedManually": true,
+              "reportResolutionLabel": true,
+              "manualOriginalMemo": true,
+              "manualTxId": true,
+              "paymentResolvedManually": true,
+              "csvRowFound": true,
+              "csvResolvedManually": true,
+              "csvOriginalMemo": true,
+              "csvTxHash": true
+            },
+            "passed": true,
+            "reportRow": {
+              "memoCode": "SF-D3MB5N",
+              "customer": "Live Batch J CCTP Wrong Memo",
+              "amount": "0.199974",
+              "asset": "USDC",
+              "receivingWallet": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+              "dueDate": "2026-12-31",
+              "status": "PAID",
+              "receivedAmount": "0.199974",
+              "feeTolerance": "0.0",
+              "shortfallAmount": "0.0",
+              "toleranceApplied": false,
+              "contractStatus": "PAID",
+              "paymentCount": 1,
+              "payments": [
+                {
+                  "txId": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+                  "from": "0x2f341a6e915fae0a9129b5407f26af4327612533",
+                  "amount": "0.199974",
+                  "ledgerCreatedAt": "2026-12-24T09:03:21.213Z",
+                  "resolvedManually": true,
+                  "manualResolutionId": "79a441a6-0868-48d5-917c-6ad9588bc7b3"
+                }
+              ],
+              "resolvedManually": true,
+              "resolutionLabel": "resolved manually",
+              "manualResolutions": [
+                {
+                  "id": "79a441a6-0868-48d5-917c-6ad9588bc7b3",
+                  "label": "resolved manually",
+                  "invoiceMemoCode": "SF-D3MB5N",
+                  "originalMemo": "SF-WRGJ24",
+                  "note": "Live batch J: merchant confirmed cross-chain wrong-memo correction",
+                  "txId": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+                  "paymentKey": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+                  "status": "CONFIRMED",
+                  "confirmedAt": "2026-12-24T09:03:25.710Z",
+                  "suggestionScore": 55,
+                  "suggestionReasons": [
+                    "amount equals the remaining balance of 0.199974 USDC",
+                    "payment arrived within 7 days of invoice creation"
+                  ],
+                  "attestationStatus": "NOT_QUEUED",
+                  "attestationTxHash": null
+                }
+              ]
+            },
+            "csvRow": "SF-D3MB5N,Live Batch J CCTP Wrong Memo,0.199974,USDC,PAID,0.199974,1,2026-12-31,GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E,0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f,resolved manually,SF-WRGJ24,Live batch J: merchant confirmed cross-chain wrong-memo correction"
+          }
+        },
+        "resolutionError": null
+      }
+    },
+    "K": {
+      "id": "K",
+      "title": "Attest resolved invoices to canonical contract and read back on-chain",
+      "expectedStatus": "CONFIRMED + READ-BACK MATCH",
+      "actualStatus": "CONFIRMED + READ-BACK MATCH",
+      "startedAtUTC": null,
+      "completedAtUTC": "2026-12-24T09:04:09Z",
+      "atUTC": "2026-12-24T09:04:09Z",
+      "atWAT": "2026-12-24 10:04:09 WAT",
+      "invoiceMemo": "SF-VDDXCF, SF-D3MB5N",
+      "asset": "D:NativeXlm, J:Usdc",
+      "amount": "D:0.4 XLM + J:0.199974 USDC",
+      "txHashes": [
+        "4e2c257a4fcfda03936574efbfa9d517e4679c19d60a07655ed24197f55e5ec2",
+        "2edf895e9b55c9e805b087e8afbd972ee98dfe2ae7b329a0037b5a75ff281a6a",
+        "cdc74a81eed219be4427a45323da0e3b040c73e96389e2883f90519af647b554",
+        "7c11f95c1cb1a7565dea3ee90eaad5c64d419cb9500821e8433a7f4163644d3e",
+        "507cb35544b5653602a8de5644a1cdd331d5276833cfb7c2c9b06d15766cd1d3",
+        "6e980848716db48eedf50512ccadb91b6f9573eb704a78905ee8b8cf7acb529b",
+        "09870b5376b30abf821b1d09097ad875e274197ba5758492988125448bc63223",
+        "0072314cbf1cd534e9e5cd77825b69c2897e1b04e0e7e18abec498707d668534"
+      ],
+      "primaryTxHash": "4e2c257a4fcfda03936574efbfa9d517e4679c19d60a07655ed24197f55e5ec2",
+      "links": [
+        "https://stellar.expert/explorer/testnet/contract/CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT",
+        "https://stellar.expert/explorer/testnet/tx/4e2c257a4fcfda03936574efbfa9d517e4679c19d60a07655ed24197f55e5ec2",
+        "https://stellar.expert/explorer/testnet/tx/2edf895e9b55c9e805b087e8afbd972ee98dfe2ae7b329a0037b5a75ff281a6a",
+        "https://stellar.expert/explorer/testnet/tx/cdc74a81eed219be4427a45323da0e3b040c73e96389e2883f90519af647b554",
+        "https://stellar.expert/explorer/testnet/tx/7c11f95c1cb1a7565dea3ee90eaad5c64d419cb9500821e8433a7f4163644d3e",
+        "https://stellar.expert/explorer/testnet/tx/507cb35544b5653602a8de5644a1cdd331d5276833cfb7c2c9b06d15766cd1d3",
+        "https://stellar.expert/explorer/testnet/tx/6e980848716db48eedf50512ccadb91b6f9573eb704a78905ee8b8cf7acb529b",
+        "https://stellar.expert/explorer/testnet/tx/09870b5376b30abf821b1d09097ad875e274197ba5758492988125448bc63223",
+        "https://stellar.expert/explorer/testnet/tx/0072314cbf1cd534e9e5cd77825b69c2897e1b04e0e7e18abec498707d668534"
+      ],
+      "passed": true,
+      "details": {
+        "contractId": "CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT",
+        "operatorPublicKey": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+        "readBack": "get_invoice / invoice_status / get_invoice_hash / get_report_hash",
+        "targets": [
+          {
+            "label": "D",
+            "memo": "SF-VDDXCF",
+            "resolutionId": "dbec9a78-77f7-49e5-9a76-72e80c89c8c4",
+            "originalMemo": "SF-WRNG24",
+            "expectedAssetTag": "NativeXlm",
+            "processResult": {
+              "skipped": false,
+              "status": "CONFIRMED",
+              "txHash": "2edf895e9b55c9e805b087e8afbd972ee98dfe2ae7b329a0037b5a75ff281a6a",
+              "lastError": null
+            },
+            "resolutionStatus": "CONFIRMED",
+            "resolutionAttestation": {
+              "status": "CONFIRMED",
+              "contractId": "CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT",
+              "attempts": 1,
+              "queuedAt": "2026-12-24T09:03:26.799Z",
+              "submittedAt": "2026-12-24T09:03:26.799Z",
+              "confirmedAt": "2026-12-24T09:03:37.753Z",
+              "txHash": "2edf895e9b55c9e805b087e8afbd972ee98dfe2ae7b329a0037b5a75ff281a6a",
+              "lastError": null,
+              "lastAttemptAt": "2026-12-24T09:03:26.799Z"
+            },
+            "attestationRecord": {
+              "status": "REGISTERED",
+              "contractId": "CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT",
+              "registerTxHash": "4e2c257a4fcfda03936574efbfa9d517e4679c19d60a07655ed24197f55e5ec2",
+              "payments": {
+                "27555904580796417": {
+                  "operationId": "27555904580796417",
+                  "txId": "415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf",
+                  "status": "ATTESTED",
+                  "attempts": 1,
+                  "lastError": null,
+                  "lastAttemptAt": "2026-12-24T09:03:30.409Z",
+                  "attestedAt": "2026-12-24T09:03:37.605Z",
+                  "attestTxHash": "2edf895e9b55c9e805b087e8afbd972ee98dfe2ae7b329a0037b5a75ff281a6a",
+                  "alreadyOnChain": false
+                }
+              }
+            },
+            "txHashes": {
+              "registerInvoice": "4e2c257a4fcfda03936574efbfa9d517e4679c19d60a07655ed24197f55e5ec2",
+              "recordPayment": "2edf895e9b55c9e805b087e8afbd972ee98dfe2ae7b329a0037b5a75ff281a6a",
+              "recordInvoiceHash": "cdc74a81eed219be4427a45323da0e3b040c73e96389e2883f90519af647b554",
+              "recordReportHash": "7c11f95c1cb1a7565dea3ee90eaad5c64d419cb9500821e8433a7f4163644d3e"
+            },
+            "checks": [
+              {
+                "name": "D.memo_code",
+                "actual": "SF-VDDXCF",
+                "expected": "SF-VDDXCF",
+                "ok": true
+              },
+              {
+                "name": "D.customer_hash",
+                "actual": "252a2e4071ba0dc6fc8b427f92663f814f0da0bdaaffe3d7420f2bf937a1191c",
+                "expected": "252a2e4071ba0dc6fc8b427f92663f814f0da0bdaaffe3d7420f2bf937a1191c",
+                "ok": true
+              },
+              {
+                "name": "D.merchant",
+                "actual": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+                "expected": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+                "ok": true
+              },
+              {
+                "name": "D.amount_stroops",
+                "actual": "4000000",
+                "expected": "4000000",
+                "ok": true
+              },
+              {
+                "name": "D.received_stroops",
+                "actual": "4000000",
+                "expected": "4000000",
+                "ok": true
+              },
+              {
+                "name": "D.asset",
+                "actual": "NativeXlm",
+                "expected": "NativeXlm",
+                "ok": true
+              },
+              {
+                "name": "D.payment_count",
+                "actual": "1",
+                "expected": "1",
+                "ok": true
+              },
+              {
+                "name": "D.payment_tx_id[0]",
+                "actual": "415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf",
+                "expected": "415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf",
+                "ok": true
+              },
+              {
+                "name": "D.payment_operation_count",
+                "actual": "1",
+                "expected": "1",
+                "ok": true
+              },
+              {
+                "name": "D.payment_operation_id[0]",
+                "actual": "27555904580796417",
+                "expected": "27555904580796417",
+                "ok": true
+              },
+              {
+                "name": "D.status",
+                "actual": "PAID",
+                "expected": "PAID",
+                "ok": true
+              },
+              {
+                "name": "D.invoice_hash",
+                "actual": "a4bc6533bf995d207e4de1556fee95889985283b21d38aa5ca08e6bba5b5053d",
+                "expected": "a4bc6533bf995d207e4de1556fee95889985283b21d38aa5ca08e6bba5b5053d",
+                "ok": true
+              },
+              {
+                "name": "D.report_hash",
+                "actual": "ebaa5cd7c3f9163f48d509fa5f0e0ae42262aa9e231bee5ea635abbf1191060c",
+                "expected": "ebaa5cd7c3f9163f48d509fa5f0e0ae42262aa9e231bee5ea635abbf1191060c",
+                "ok": true
+              },
+              {
+                "name": "D.invoice_hash (recomputed)",
+                "actual": "a4bc6533bf995d207e4de1556fee95889985283b21d38aa5ca08e6bba5b5053d",
+                "expected": "a4bc6533bf995d207e4de1556fee95889985283b21d38aa5ca08e6bba5b5053d",
+                "ok": true
+              },
+              {
+                "name": "D.report_hash (recomputed)",
+                "actual": "ebaa5cd7c3f9163f48d509fa5f0e0ae42262aa9e231bee5ea635abbf1191060c",
+                "expected": "ebaa5cd7c3f9163f48d509fa5f0e0ae42262aa9e231bee5ea635abbf1191060c",
+                "ok": true
+              }
+            ],
+            "allMatch": true,
+            "txTimes": {
+              "registerInvoiceUTC": "2026-12-24T09:03:29Z",
+              "registerInvoiceWAT": "2026-12-24 10:03:29 WAT",
+              "recordPaymentUTC": "2026-12-24T09:03:34Z",
+              "recordPaymentWAT": "2026-12-24 10:03:34 WAT",
+              "recordInvoiceHashUTC": "2026-12-24T09:03:39Z",
+              "recordInvoiceHashWAT": "2026-12-24 10:03:39 WAT",
+              "recordReportHashUTC": "2026-12-24T09:03:44Z",
+              "recordReportHashWAT": "2026-12-24 10:03:44 WAT"
+            },
+            "offchain": {
+              "invoiceMemo": "SF-VDDXCF",
+              "customerHash": "252a2e4071ba0dc6fc8b427f92663f814f0da0bdaaffe3d7420f2bf937a1191c",
+              "amount": "0.4",
+              "receivedAmount": "0.4",
+              "asset": {
+                "code": "XLM"
+              },
+              "status": "PAID",
+              "paymentTxIds": [
+                "415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf"
+              ],
+              "paymentOperationIds": [
+                "27555904580796417"
+              ],
+              "invoiceHash": "a4bc6533bf995d207e4de1556fee95889985283b21d38aa5ca08e6bba5b5053d",
+              "reportHash": "ebaa5cd7c3f9163f48d509fa5f0e0ae42262aa9e231bee5ea635abbf1191060c"
+            },
+            "onchain": {
+              "memo_code": "SF-VDDXCF",
+              "customer": "252a2e4071ba0dc6fc8b427f92663f814f0da0bdaaffe3d7420f2bf937a1191c",
+              "merchant": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+              "amount_stroops": "4000000",
+              "received_stroops": "4000000",
+              "asset": "NativeXlm",
+              "due_date": "1798675200",
+              "payment_tx_ids": [
+                "415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf"
+              ],
+              "payment_operation_ids": [
+                "27555904580796417"
+              ],
+              "status": "PAID",
+              "invoice_hash": "a4bc6533bf995d207e4de1556fee95889985283b21d38aa5ca08e6bba5b5053d",
+              "report_hash": "ebaa5cd7c3f9163f48d509fa5f0e0ae42262aa9e231bee5ea635abbf1191060c"
+            }
+          },
+          {
+            "label": "J",
+            "memo": "SF-D3MB5N",
+            "resolutionId": "79a441a6-0868-48d5-917c-6ad9588bc7b3",
+            "originalMemo": "SF-WRGJ24",
+            "expectedAssetTag": "Usdc",
+            "processResult": {
+              "skipped": false,
+              "status": "CONFIRMED",
+              "txHash": "6e980848716db48eedf50512ccadb91b6f9573eb704a78905ee8b8cf7acb529b",
+              "lastError": null
+            },
+            "resolutionStatus": "CONFIRMED",
+            "resolutionAttestation": {
+              "status": "CONFIRMED",
+              "contractId": "CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT",
+              "attempts": 1,
+              "queuedAt": "2026-12-24T09:03:49.744Z",
+              "submittedAt": "2026-12-24T09:03:49.744Z",
+              "confirmedAt": "2026-12-24T09:04:01.895Z",
+              "txHash": "6e980848716db48eedf50512ccadb91b6f9573eb704a78905ee8b8cf7acb529b",
+              "lastError": null,
+              "lastAttemptAt": "2026-12-24T09:03:49.744Z"
+            },
+            "attestationRecord": {
+              "status": "REGISTERED",
+              "contractId": "CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT",
+              "registerTxHash": "507cb35544b5653602a8de5644a1cdd331d5276833cfb7c2c9b06d15766cd1d3",
+              "payments": {
+                "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f": {
+                  "operationId": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+                  "txId": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+                  "status": "ATTESTED",
+                  "attempts": 1,
+                  "lastError": null,
+                  "lastAttemptAt": "2026-12-24T09:03:56.929Z",
+                  "attestedAt": "2026-12-24T09:04:01.693Z",
+                  "attestTxHash": "6e980848716db48eedf50512ccadb91b6f9573eb704a78905ee8b8cf7acb529b",
+                  "alreadyOnChain": false
+                }
+              }
+            },
+            "txHashes": {
+              "registerInvoice": "507cb35544b5653602a8de5644a1cdd331d5276833cfb7c2c9b06d15766cd1d3",
+              "recordPayment": "6e980848716db48eedf50512ccadb91b6f9573eb704a78905ee8b8cf7acb529b",
+              "recordInvoiceHash": "09870b5376b30abf821b1d09097ad875e274197ba5758492988125448bc63223",
+              "recordReportHash": "0072314cbf1cd534e9e5cd77825b69c2897e1b04e0e7e18abec498707d668534"
+            },
+            "checks": [
+              {
+                "name": "J.memo_code",
+                "actual": "SF-D3MB5N",
+                "expected": "SF-D3MB5N",
+                "ok": true
+              },
+              {
+                "name": "J.customer_hash",
+                "actual": "41ffea7f5cabc093973495d9db4df6b02e51e0cb8e5e2031d76943a3a3dd8650",
+                "expected": "41ffea7f5cabc093973495d9db4df6b02e51e0cb8e5e2031d76943a3a3dd8650",
+                "ok": true
+              },
+              {
+                "name": "J.merchant",
+                "actual": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+                "expected": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+                "ok": true
+              },
+              {
+                "name": "J.amount_stroops",
+                "actual": "1999740",
+                "expected": "1999740",
+                "ok": true
+              },
+              {
+                "name": "J.received_stroops",
+                "actual": "1999740",
+                "expected": "1999740",
+                "ok": true
+              },
+              {
+                "name": "J.asset",
+                "actual": "Usdc",
+                "expected": "Usdc",
+                "ok": true
+              },
+              {
+                "name": "J.payment_count",
+                "actual": "1",
+                "expected": "1",
+                "ok": true
+              },
+              {
+                "name": "J.payment_tx_id[0]",
+                "actual": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+                "expected": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+                "ok": true
+              },
+              {
+                "name": "J.payment_operation_count",
+                "actual": "1",
+                "expected": "1",
+                "ok": true
+              },
+              {
+                "name": "J.payment_operation_id[0]",
+                "actual": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+                "expected": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+                "ok": true
+              },
+              {
+                "name": "J.status",
+                "actual": "PAID",
+                "expected": "PAID",
+                "ok": true
+              },
+              {
+                "name": "J.invoice_hash",
+                "actual": "a36bf2ecb83ece0766c1703217a476be77970eeea0832648b18cbd067e6d9eef",
+                "expected": "a36bf2ecb83ece0766c1703217a476be77970eeea0832648b18cbd067e6d9eef",
+                "ok": true
+              },
+              {
+                "name": "J.report_hash",
+                "actual": "54ec2a17d54e23bd6accb9e587cfbdf68c4d235ad852a6e9a4423353f8175ffd",
+                "expected": "54ec2a17d54e23bd6accb9e587cfbdf68c4d235ad852a6e9a4423353f8175ffd",
+                "ok": true
+              },
+              {
+                "name": "J.invoice_hash (recomputed)",
+                "actual": "a36bf2ecb83ece0766c1703217a476be77970eeea0832648b18cbd067e6d9eef",
+                "expected": "a36bf2ecb83ece0766c1703217a476be77970eeea0832648b18cbd067e6d9eef",
+                "ok": true
+              },
+              {
+                "name": "J.report_hash (recomputed)",
+                "actual": "54ec2a17d54e23bd6accb9e587cfbdf68c4d235ad852a6e9a4423353f8175ffd",
+                "expected": "54ec2a17d54e23bd6accb9e587cfbdf68c4d235ad852a6e9a4423353f8175ffd",
+                "ok": true
+              }
+            ],
+            "allMatch": true,
+            "txTimes": {
+              "registerInvoiceUTC": "2026-12-24T09:03:54Z",
+              "registerInvoiceWAT": "2026-12-24 10:03:54 WAT",
+              "recordPaymentUTC": "2026-12-24T09:03:59Z",
+              "recordPaymentWAT": "2026-12-24 10:03:59 WAT",
+              "recordInvoiceHashUTC": "2026-12-24T09:04:04Z",
+              "recordInvoiceHashWAT": "2026-12-24 10:04:04 WAT",
+              "recordReportHashUTC": "2026-12-24T09:04:09Z",
+              "recordReportHashWAT": "2026-12-24 10:04:09 WAT"
+            },
+            "offchain": {
+              "invoiceMemo": "SF-D3MB5N",
+              "customerHash": "41ffea7f5cabc093973495d9db4df6b02e51e0cb8e5e2031d76943a3a3dd8650",
+              "amount": "0.199974",
+              "receivedAmount": "0.199974",
+              "asset": {
+                "code": "USDC",
+                "issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+              },
+              "status": "PAID",
+              "paymentTxIds": [
+                "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f"
+              ],
+              "paymentOperationIds": [
+                "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f"
+              ],
+              "invoiceHash": "a36bf2ecb83ece0766c1703217a476be77970eeea0832648b18cbd067e6d9eef",
+              "reportHash": "54ec2a17d54e23bd6accb9e587cfbdf68c4d235ad852a6e9a4423353f8175ffd"
+            },
+            "onchain": {
+              "memo_code": "SF-D3MB5N",
+              "customer": "41ffea7f5cabc093973495d9db4df6b02e51e0cb8e5e2031d76943a3a3dd8650",
+              "merchant": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+              "amount_stroops": "1999740",
+              "received_stroops": "1999740",
+              "asset": "Usdc",
+              "due_date": "1798675200",
+              "payment_tx_ids": [
+                "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f"
+              ],
+              "payment_operation_ids": [
+                "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f"
+              ],
+              "status": "PAID",
+              "invoice_hash": "a36bf2ecb83ece0766c1703217a476be77970eeea0832648b18cbd067e6d9eef",
+              "report_hash": "54ec2a17d54e23bd6accb9e587cfbdf68c4d235ad852a6e9a4423353f8175ffd"
+            }
+          }
+        ],
+        "checksMatched": 30,
+        "checksTotal": 30,
+        "finalReportRows": [
+          {
+            "memoCode": "SF-VDDXCF",
+            "customer": "Live Batch D Wrong Memo XLM",
+            "amount": "0.4",
+            "asset": "XLM",
+            "receivingWallet": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+            "dueDate": "2026-12-31",
+            "status": "PAID",
+            "receivedAmount": "0.4",
+            "feeTolerance": "0.0",
+            "shortfallAmount": "0.0",
+            "toleranceApplied": false,
+            "contractStatus": "PAID",
+            "paymentCount": 1,
+            "payments": [
+              {
+                "txId": "415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf",
+                "from": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+                "amount": "0.4000000",
+                "ledgerCreatedAt": "2026-12-24T09:02:34Z",
+                "resolvedManually": true,
+                "manualResolutionId": "dbec9a78-77f7-49e5-9a76-72e80c89c8c4"
+              }
+            ],
+            "resolvedManually": true,
+            "resolutionLabel": "resolved manually",
+            "manualResolutions": [
+              {
+                "id": "dbec9a78-77f7-49e5-9a76-72e80c89c8c4",
+                "label": "resolved manually",
+                "invoiceMemoCode": "SF-VDDXCF",
+                "originalMemo": "SF-WRNG24",
+                "note": "Live batch D: merchant confirmed wrong-memo correction",
+                "txId": "415219e8af26dc07271ff8811fdc8a542178c786aa8c6d033b0736ca9743aadf",
+                "paymentKey": "op:27555904580796417",
+                "status": "CONFIRMED",
+                "confirmedAt": "2026-12-24T09:02:36.253Z",
+                "suggestionScore": 55,
+                "suggestionReasons": [
+                  "amount equals the remaining balance of 0.4 XLM",
+                  "payment arrived within 7 days of invoice creation"
+                ],
+                "attestationStatus": "CONFIRMED",
+                "attestationTxHash": "2edf895e9b55c9e805b087e8afbd972ee98dfe2ae7b329a0037b5a75ff281a6a"
+              }
+            ]
+          },
+          {
+            "memoCode": "SF-D3MB5N",
+            "customer": "Live Batch J CCTP Wrong Memo",
+            "amount": "0.199974",
+            "asset": "USDC",
+            "receivingWallet": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+            "dueDate": "2026-12-31",
+            "status": "PAID",
+            "receivedAmount": "0.199974",
+            "feeTolerance": "0.0",
+            "shortfallAmount": "0.0",
+            "toleranceApplied": false,
+            "contractStatus": "PAID",
+            "paymentCount": 1,
+            "payments": [
+              {
+                "txId": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+                "from": "0x2f341a6e915fae0a9129b5407f26af4327612533",
+                "amount": "0.199974",
+                "ledgerCreatedAt": "2026-12-24T09:03:21.213Z",
+                "resolvedManually": true,
+                "manualResolutionId": "79a441a6-0868-48d5-917c-6ad9588bc7b3"
+              }
+            ],
+            "resolvedManually": true,
+            "resolutionLabel": "resolved manually",
+            "manualResolutions": [
+              {
+                "id": "79a441a6-0868-48d5-917c-6ad9588bc7b3",
+                "label": "resolved manually",
+                "invoiceMemoCode": "SF-D3MB5N",
+                "originalMemo": "SF-WRGJ24",
+                "note": "Live batch J: merchant confirmed cross-chain wrong-memo correction",
+                "txId": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+                "paymentKey": "0x71fe4eeaf59dec752498d715bd75d0017d57101323a157fcef1d14294af7196f",
+                "status": "CONFIRMED",
+                "confirmedAt": "2026-12-24T09:03:25.710Z",
+                "suggestionScore": 55,
+                "suggestionReasons": [
+                  "amount equals the remaining balance of 0.199974 USDC",
+                  "payment arrived within 7 days of invoice creation"
+                ],
+                "attestationStatus": "CONFIRMED",
+                "attestationTxHash": "6e980848716db48eedf50512ccadb91b6f9573eb704a78905ee8b8cf7acb529b"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "passedCases": 11,
+  "totalCases": 11,
+  "failedCases": [],
+  "allPassed": true,
+  "caps": {
+    "xlm": {
+      "limit": "50 testnet XLM",
+      "spent": "2.1105238",
+      "ok": true
+    },
+    "testTokenUsdc": {
+      "limit": "20 test-token USDC",
+      "invoiced": "1.849844",
+      "ok": true
+    },
+    "baseSepoliaUsdc": {
+      "limit": "5 Base Sepolia USDC",
+      "burnedUnits": "1200000",
+      "burned": "1.2",
+      "ok": true
+    }
+  },
+  "totals": {
+    "xlmSpentFromPayers": "2.1105238",
+    "xlmSpentFromPayersStroops": "21105238",
+    "payer1UsdcSpent": "0.3",
+    "testTokenUsdcInvoiced": "1.849844",
+    "testTokenUsdcInvoicedStroops": "18498440",
+    "baseSepoliaUsdcBurnedUnits": "1200000",
+    "baseSepoliaUsdcBurned": "1.2",
+    "baseSepoliaEthSpentWei": "1420117810977",
+    "baseSepoliaEthSpent": "0.000001420117810977"
+  },
+  "after": {
+    "atUTC": "2026-12-24T09:34:59.000Z",
+    "atWAT": "2026-12-24 10:34:59 WAT",
+    "note": "Balances read read-only during proof reconstruction; no transactions were sent after the live batch, so these match the post-batch state.",
+    "stellarAfter": {
+      "payer1": {
+        "publicKey": "GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V",
+        "xlm": "9954.8517501",
+        "usdc": "14.0956182",
+        "usdcTrustline": true
+      },
+      "payer2": {
+        "publicKey": "GAJ3QIHBR23SYETPNAKZYU5J7DOT6J5FTRMUNEFFBI4NT5NDBF7QPIKW",
+        "xlm": "9985.4394861",
+        "usdc": "0.0000000",
+        "usdcTrustline": true
+      },
+      "merchant1": {
+        "publicKey": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
+        "xlm": "10006.3671358",
+        "usdc": "35.6161456",
+        "usdcTrustline": true
+      },
+      "merchant2": {
+        "publicKey": "GB2PEOPZIZZTFATI3ZVRGFN43ENHHTQ7ABJFEIR2EHMYKWOYR4FZBCDR",
+        "xlm": "10009.9999901",
+        "usdc": "2.1376792",
+        "usdcTrustline": true
+      }
+    },
+    "baseAfter": {
+      "address": "0x2f341A6E915fAE0A9129B5407F26AF4327612533",
+      "chainId": 84532,
+      "ethWei": "9981808071407351",
+      "usdcUnits": "15650000",
+      "allowanceUnits": "5650000"
+    },
+    "isolatedStorePaymentCount": 10,
+    "isolatedStoreInvoiceCount": 9,
+    "isolatedStoreResolutionCount": 2
+  },
+  "skipped": [],
+  "notes": [
+    "Live testnet evidence only; offline unit/integration tests are reported separately.",
+    "Stellar USDC is the testnet test token; Base Sepolia USDC is testnet USDC; no mainnet and no real funds.",
+    "MERCHANT1_SECRET (existing scripts/run-crosschain-proofs.js convention; CROSSCHAIN_RELAYER_SECRET is not set)",
+    "Hosted demo seed and default data/store.json were not modified; all invoices/resolutions were created in a fresh temp Store under tenant live-batch-20261224.",
+    "ON-CHAIN attestation case K was run with SOROBAN_OPERATOR_SECRET from local .env; secret values are never printed or persisted.",
+    "Proof was reconstructed after the original proof-write crash from the intact isolated store plus read-only network reads; no new transactions were sent. See reconstruction metadata."
+  ]
+}

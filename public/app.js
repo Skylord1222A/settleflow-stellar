@@ -3,6 +3,7 @@
 // and safe merchant resolution of unmatched payments. Plain fetch + DOM.
 
 const $ = (sel) => document.querySelector(sel);
+let hostedDemoMode = false;
 
 async function api(path, opts) {
   const res = await fetch(path, opts);
@@ -202,13 +203,40 @@ async function refreshDemoStatus() {
   if (!btn) return;
   try {
     const { demo } = await api('/api/demo/status');
+    hostedDemoMode = Boolean(demo);
     if (demo) {
       if (btn.hidden !== undefined) btn.hidden = false;
       else if (btn.style) btn.style.display = '';
     }
   } catch {
+    hostedDemoMode = false;
     /* demo controls unavailable */
   }
+}
+
+function resolutionSavedMessage(resolution) {
+  const status = resolution && resolution.attestation && resolution.attestation.status
+    ? resolution.attestation.status
+    : 'NOT_QUEUED';
+  if (status === 'NOT_QUEUED') {
+    return hostedDemoMode
+      ? 'Resolution saved. On-chain attestation not queued on hosted demo; no second action needed.'
+      : 'Resolution saved. On-chain attestation not queued; no second action needed.';
+  }
+  if (status === 'CONFIRMED') {
+    return 'Resolution saved and complete. On-chain attestation confirmed.';
+  }
+  if (status === 'FAILED') {
+    return 'Resolution saved and complete. On-chain attestation failed; no second action needed for off-chain settlement.';
+  }
+  return `Resolution saved and complete. On-chain attestation status: ${status}.`;
+}
+
+function updateResolveStatus(text, kind) {
+  const el = $('#resolve-status');
+  if (!el) return;
+  el.className = kind === 'err' ? 'msg err' : 'msg ok';
+  el.textContent = text;
 }
 
 function updateResolvePreview(box) {
@@ -270,8 +298,9 @@ function setupResolutionEvents() {
       box.dataset.busy = '1';
       btn.disabled = true;
       if (msg) { msg.className = 'resolve-msg msg'; msg.textContent = 'Confirming…'; }
+      updateResolveStatus('', 'ok');
       try {
-        await api(`/api/unmatched/${encodeURIComponent(box.dataset.paymentKey)}/resolve`, {
+        const result = await api(`/api/unmatched/${encodeURIComponent(box.dataset.paymentKey)}/resolve`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -280,12 +309,15 @@ function setupResolutionEvents() {
             idempotencyKey: idem,
           }),
         });
-        if (msg) { msg.className = 'resolve-msg msg ok'; msg.textContent = 'Resolved.'; }
+        const savedText = resolutionSavedMessage(result && result.resolution);
+        if (msg) { msg.className = 'resolve-msg msg ok'; msg.textContent = savedText; }
+        updateResolveStatus(savedText, 'ok');
         await Promise.all([refreshInvoices(), refreshUnmatched()]);
       } catch (err) {
         box.dataset.busy = '';
         btn.disabled = false;
         if (msg) { msg.className = 'resolve-msg msg err'; msg.textContent = err.message; }
+        updateResolveStatus(`Resolution failed: ${err.message}`, 'err');
       }
     });
   }
@@ -392,6 +424,10 @@ $('#scan-btn').addEventListener('click', async (ev) => {
 const resetDemoBtn = $('#reset-demo-btn');
 if (resetDemoBtn && resetDemoBtn.addEventListener) {
   resetDemoBtn.addEventListener('click', async () => {
+    const ok = typeof window !== 'undefined' && typeof window.confirm === 'function'
+      ? window.confirm('Reset the hosted demo to the seeded state? This clears test invoices, payments and resolutions created during the demo.')
+      : false;
+    if (!ok) return;
     const msg = $('#scan-msg');
     resetDemoBtn.disabled = true;
     if (msg) msg.textContent = 'Resetting demo…';
