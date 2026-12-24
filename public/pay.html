@@ -97,6 +97,19 @@
          auto-matched; the merchant has to resolve them manually.</p>
       <p class="msg" id="manual-copy-status" role="status" hidden></p>
     </div>
+    <div class="callout" id="sep7-card" hidden>
+      <h3>Open in Stellar wallet app (SEP-7)</h3>
+      <p>Use this <span class="mono">web+stellar:pay</span> link to open a Stellar
+         wallet app with the testnet destination, amount, asset and memo prefilled.</p>
+      <p class="mono sep7-uri" id="sep7-uri"></p>
+      <p>
+        <a class="button-link" id="sep7-open-link" href="#">Open in Stellar wallet app</a>
+        <button type="button" class="copy-btn" id="copy-sep7-btn">Copy SEP-7 link</button>
+      </p>
+      <p class="msg" id="sep7-copy-status" role="status" hidden></p>
+      <p><strong>If wallet app opens with details prefilled, review amount/address/memo
+         before signing.</strong> If it does not open, use the manual copy details above.</p>
+    </div>
     <div class="callout" id="base-card" hidden>
       <h3>Pay from Base Sepolia (USDC)</h3>
       <p>Use an EVM browser wallet (e.g. MetaMask) on <strong>Base Sepolia</strong>.
@@ -145,6 +158,7 @@ let statusPollTimer = null;
 let payBusy = false;
 let baseBusy = false;
 let trustlineCache = { key: '', status: null, pending: null };
+let currentSep7Uri = '';
 
 function setTextIfPresent(id, value) {
   const el = document.getElementById(id);
@@ -177,6 +191,79 @@ function renderManualFields(inv) {
   setTextIfPresent('manual-asset', inv.asset.code);
   setTextIfPresent('manual-issuer', inv.asset.code === 'XLM' ? 'n/a (native asset)' : (inv.usdcIssuer || inv.asset.issuer || ''));
   setTextIfPresent('manual-memo', inv.memoCode);
+}
+
+function amountToStroops(value) {
+  const s = String(value ?? '').trim();
+  if (!/^\d+(\.\d{1,7})?$/.test(s)) return null;
+  const [whole, frac = ''] = s.split('.');
+  return BigInt(whole) * 10000000n + BigInt((frac + '0000000').slice(0, 7));
+}
+
+function stroopsToAmount(stroops) {
+  const whole = stroops / 10000000n;
+  const frac = (stroops % 10000000n).toString().padStart(7, '0').replace(/0+$/, '') || '0';
+  return `${whole}.${frac}`;
+}
+
+function sep7PayAmount(inv) {
+  if (inv.status === 'PARTIAL') {
+    const total = amountToStroops(inv.amount);
+    const received = amountToStroops(inv.receivedAmount ?? '0');
+    if (total !== null && received !== null && total > received) {
+      return stroopsToAmount(total - received);
+    }
+  }
+  return String(inv.amount ?? '');
+}
+
+function buildSep7PayUri(inv) {
+  const params = [
+    ['destination', inv.receivingWallet || ''],
+    ['amount', sep7PayAmount(inv)],
+  ];
+  const code = inv.asset && inv.asset.code;
+  if (code && code !== 'XLM') {
+    params.push(['asset_code', code]);
+    params.push(['asset_issuer', inv.usdcIssuer || (inv.asset && inv.asset.issuer) || '']);
+  }
+  params.push(['memo', inv.memoCode || '']);
+  params.push(['memo_type', 'MEMO_TEXT']);
+  params.push(['network_passphrase', TESTNET_PASSPHRASE]);
+  const query = params
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+    .join('&');
+  return `web+stellar:pay?${query}`;
+}
+
+function renderSep7(inv) {
+  const uri = buildSep7PayUri(inv);
+  currentSep7Uri = uri;
+  setTextIfPresent('sep7-uri', uri);
+  const link = document.getElementById('sep7-open-link');
+  if (link) link.href = uri;
+  const card = document.getElementById('sep7-card');
+  if (card) card.hidden = false;
+}
+
+async function copySep7Link() {
+  if (!currentSep7Uri) return;
+  let copied = false;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard
+      && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(currentSep7Uri);
+      copied = true;
+    }
+  } catch { copied = false; }
+  const status = document.getElementById('sep7-copy-status');
+  if (status) {
+    status.textContent = copied
+      ? 'Copied SEP-7 payment link.'
+      : 'Copy failed — select and copy the SEP-7 link manually.';
+    status.hidden = false;
+    status.className = copied ? 'msg ok' : 'msg err';
+  }
 }
 
 async function copyManualField(targetId) {
@@ -298,6 +385,8 @@ function renderInvoice(inv) {
     if (freighterCard) freighterCard.hidden = true;
     const manualCard = document.getElementById('manual-pay-card');
     if (manualCard) manualCard.hidden = true;
+    const sep7Card = document.getElementById('sep7-card');
+    if (sep7Card) sep7Card.hidden = true;
     const trustlineEl = document.getElementById('trustline-status');
     if (trustlineEl) trustlineEl.hidden = true;
     const baseCard = document.getElementById('base-card');
@@ -331,6 +420,7 @@ function renderInvoice(inv) {
     `Status: ${inv.status} — received ${inv.receivedAmount} ${inv.asset.code} of ${inv.amount}${shortfallSuffix}`;
   renderVerifyLink(inv.verifyUrl);
   renderManualFields(inv);
+  renderSep7(inv);
   updateWalletGuidance();
   const freighterMemo = document.getElementById('freighter-memo');
   if (freighterMemo) freighterMemo.textContent = inv.memoCode;
@@ -1046,6 +1136,8 @@ for (const [btnId, targetId] of [
   const btn = document.getElementById(btnId);
   if (btn) btn.addEventListener('click', () => copyManualField(targetId));
 }
+const copySep7Btn = document.getElementById('copy-sep7-btn');
+if (copySep7Btn) copySep7Btn.addEventListener('click', copySep7Link);
 
 load();
 </script>

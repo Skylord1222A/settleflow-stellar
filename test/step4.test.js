@@ -113,7 +113,21 @@ test('honest labels: pricing hypothesis is labelled unvalidated; dashboard state
   assert.match(dash, /Honest limits/);
   assert.match(dash, /Testnet only/i);
   assert.match(dash, /Deterministic, not AI/i);
-  assert.match(dash, /Zero users/i);
-  assert.match(dash, /Zero revenue/i);
-  assert.match(dash, /Ephemeral disk/i);
+  assert.match(dash, /1 completed trial/i);
+  assert.match(dash, /zero paying users/i);
+  assert.match(dash, /zero revenue/i);
+  assert.match(dash, /Neon Postgres persistence/i);
+  assert.match(dash, /Reset demo/);
+  assert.match(dash, /seeded state/i);
+});
+
+test('honest labels: README limits reflect 1 completed trial, paying users/revenue, Neon persistence and Reset demo', () => {
+  const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  assert.match(readme, /1 completed trial/i);
+  assert.match(readme, /zero paying users/i);
+  assert.match(readme, /zero revenue/i);
+  assert.match(readme, /Neon Postgres persistence/i);
+  assert.match(readme, /Reset demo/);
+  assert.match(readme, /seeded state/i);
+  assert.match(readme, /Testnet only/i);
 });

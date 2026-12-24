@@ -665,7 +665,7 @@ before exposing any **Verify on Stellar** link (dashboard and full buyer page):
   `c87fea5ed5642253c1ff5640e9767b1c9e85496b82e32fc5338f6696f22b3099`) remains
   historical/legacy only.
 
-Testnet only, zero users, zero revenue.
+Testnet only, 1 completed trial, zero paying users and zero revenue.
 
 ## Automatic on-chain attestation (Phase 3)
 
@@ -729,6 +729,12 @@ judge path and proof summary.
   `test/freighter.test.js` 23/23, `test/crosschain.test.js` 18/18,
   `test/ui-clarity.test.js` 3/3), 0 failed, exit 0; `cargo test` **11/11**
   passed, exit 0.
+- SEP-7 mobile payment link + honest-limits wording fix (2026-12-24, pre-commit
+  working tree): **610/610** passed (adds SEP-7 USDC/XLM URI, partial remaining
+  amount, memo/network passphrase, copy-link and honest-limits wording tests:
+  `test/freighter.test.js` 25/25, `test/step4.test.js` 5/5), 0 failed, exit 0;
+  `cargo test` **11/11** passed, exit 0. No QR dependency was added; the pay
+  page provides the SEP-7 open button plus copy link.
 - Soroban contract tests: **11/11** passed (`cargo test --manifest-path
   contracts/settlement-registry/Cargo.toml`).
 

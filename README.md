@@ -120,10 +120,12 @@ Full API, layout and test detail: [docs/development.md](docs/development.md).
 
 ## Honest limits
 
-- **Testnet only; zero users and zero revenue.** No mainnet, no real funds.
-  Pricing (`$19/$49` on `/pricing`) is an unvalidated hypothesis: nobody has paid
-  or signed up, and stated willingness-to-pay in [docs/product.md](docs/product.md)
-  is not revenue.
+- **Testnet only; 1 completed trial, zero paying users and zero revenue.** No
+  mainnet, no real funds. One completed role-only phone trial on testnet is
+  documented above and in [docs/proofs.md](docs/proofs.md); it is feedback,
+  not a customer. Pricing (`$19/$49` on `/pricing`) is an unvalidated hypothesis:
+  nobody has paid or signed up, and stated willingness-to-pay in
+  [docs/product.md](docs/product.md) is not revenue.
 - **Resolve demo uses a seeded copy.** The `SF-NOPE99` → `SF-NOPE98` flow uses a
   clearly labelled seeded copy of a real testnet wrong-memo payment, not a new
   live payment; no new live resolution-attestation transaction is claimed.
@@ -146,12 +148,12 @@ Full API, layout and test detail: [docs/development.md](docs/development.md).
   routes use private link tokens; shared wallets fail closed on unknown,
   missing or ambiguous memos. Demo reset only restores the default tenant.
 - **Storage is simple single-row snapshots.** Local JSON is the default when
-  `DATABASE_URL` is unset. The hosted demo now uses Neon Postgres snapshot
-  persistence (`DATABASE_URL` is set in Render's secret environment, never in
-  git), restoring the snapshot on boot and awaiting each write before
-  responding. Render's local disk is still ephemeral and the Postgres store is
-  one JSONB row with last-write-wins semantics, not a backup/HA or
-  multi-instance schema.
+  `DATABASE_URL` is unset. The hosted demo uses Neon Postgres persistence
+  (`DATABASE_URL` is set in Render's secret environment, never in git),
+  restoring the snapshot on boot and awaiting each write before responding.
+  **Reset demo** restores the seeded state for the default tenant only. Render's
+  local disk is still ephemeral and the Postgres store is one JSONB row with
+  last-write-wins semantics, not a backup/HA or multi-instance schema.
 - **Base Sepolia CCTP browser flow: one real phone trial, automated proof is offline-tested.** Trial 1 completed `SF-T5ZUW2` from Base Sepolia to Stellar `PAID`; the automated browser-wallet suite remains offline-tested. The flow needs an injected EVM wallet, Circle fee quote and funded Stellar relayer (`CROSSCHAIN_RELAYER_SECRET` is required for hosted Base CCTP resume/mint; set the value only in Render/local env, never commit). Before Base approve/burn, USDC invoices preflight the receiving wallet's testnet USDC trustline (`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`) and block the burn with the exact asset code + issuer if missing. Pending burn hashes live only in the browser's `localStorage`. If the hosted relayer secret is missing, the UI says the hosted relayer is not configured, the burn is saved, do not pay again, and to contact the operator and resume later.
 - **Agent auto-pay is scaffold-grade.** Intent signatures use shared symmetric
   HMAC (`INTENT_SECRET`, ephemeral per boot on the hosted demo); the demo agent

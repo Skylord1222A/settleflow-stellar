@@ -691,12 +691,15 @@ function runPayPage({
     'freighter-pay-btn', 'freighter-status', 'manual-pay-card', 'manual-wallet',
     'manual-amount', 'manual-asset', 'manual-issuer', 'manual-memo',
     'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
-    'copy-issuer-btn', 'copy-memo-btn', 'trustline-status', 'base-card',
+    'copy-issuer-btn', 'copy-memo-btn', 'sep7-card', 'sep7-uri', 'sep7-open-link',
+    'copy-sep7-btn', 'sep7-copy-status', 'trustline-status', 'base-card',
   ]) makeEl(id);
   elements.get('freighter-card').hidden = true;
   elements.get('freighter-status').hidden = true;
   elements.get('manual-pay-card').hidden = true;
   elements.get('manual-copy-status').hidden = true;
+  elements.get('sep7-card').hidden = true;
+  elements.get('sep7-copy-status').hidden = true;
   elements.get('trustline-status').hidden = true;
   elements.get('base-card').hidden = true;
   const xlmOption = { disabled: false, textContent: '' };
@@ -1041,4 +1044,80 @@ test('pay page: mobile shows manual payment panel, copyable exact fields and no 
   assert.match(message, /Missing or wrong memo payments go to Unmatched/i);
   assert.doesNotMatch(message, /installed but not available/i);
   assert.equal(run.calls.some((c) => c.opts && c.opts.method === 'POST'), false);
+});
+
+test('pay page: SEP-7 USDC URI prefills destination, amount, asset, memo and testnet passphrase; copy link works', async () => {
+  const copied = [];
+  const navigatorMock = {
+    userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+    clipboard: { writeText: async (value) => { copied.push(value); } },
+  };
+  const run = runPayPage({
+    freighterApi: makeFreighterMock().api,
+    navigator: navigatorMock,
+    fetchHandler: async ({ url }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  await flush();
+  const { elements } = run;
+  const uri = elements.get('sep7-uri').textContent;
+  assert.ok(uri.startsWith('web+stellar:pay?'));
+  assert.ok(uri.includes('network_passphrase=Test%20SDF%20Network%20%3B%20September%202015'));
+  const params = new URLSearchParams(uri.slice('web+stellar:pay?'.length));
+  assert.equal(params.get('destination'), WALLET_A);
+  assert.equal(params.get('amount'), '10.0');
+  assert.equal(params.get('asset_code'), 'USDC');
+  assert.equal(params.get('asset_issuer'), USDC_ISSUER);
+  assert.equal(params.get('memo'), 'SF-ABCDEF');
+  assert.equal(params.get('memo_type'), 'MEMO_TEXT');
+  assert.equal(params.get('network_passphrase'), Networks.TESTNET);
+  assert.equal(elements.get('sep7-open-link').href, uri);
+  assert.equal(elements.get('sep7-card').hidden, false);
+  assert.equal(elements.get('manual-pay-card').hidden, true);
+  assert.equal(elements.get('freighter-card').hidden, false);
+
+  await elements.get('copy-sep7-btn').listeners.click();
+  assert.equal(copied.length, 1);
+  assert.equal(copied[0], uri);
+  assert.match(elements.get('sep7-copy-status').textContent, /^Copied SEP-7 payment link/);
+  assert.equal(elements.get('sep7-copy-status').className, 'msg ok');
+
+  const html = fs.readFileSync(path.join(ROOT, 'public', 'pay.html'), 'utf8');
+  assert.match(html, /id="sep7-card"/);
+  assert.match(html, /Open in Stellar wallet app/);
+  assert.match(html, /Copy SEP-7 link/);
+  assert.match(html, /If wallet app opens with details prefilled, review amount\/address\/memo\s+before signing/i);
+  assert.match(html, /If it does not open, use the manual copy details above/i);
+});
+
+test('pay page: SEP-7 XLM partial URI uses remaining amount, omits asset params and encodes memo safely', async () => {
+  const inv = payInvoiceFixture({
+    asset: { code: 'XLM' },
+    amount: '10.3',
+    receivedAmount: '3.1',
+    status: 'PARTIAL',
+    memoCode: 'SF-AB CD&X=1',
+  });
+  const run = runPayPage({
+    freighterApi: null,
+    fetchHandler: async ({ url }) => {
+      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(inv);
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  await flush();
+  const uri = run.elements.get('sep7-uri').textContent;
+  assert.ok(uri.includes('memo=SF-AB%20CD%26X%3D1'));
+  assert.ok(!uri.includes('asset_code='));
+  assert.ok(!uri.includes('asset_issuer='));
+  const params = new URLSearchParams(uri.slice('web+stellar:pay?'.length));
+  assert.equal(params.get('destination'), WALLET_A);
+  assert.equal(params.get('amount'), '7.2');
+  assert.equal(params.get('asset_code'), null);
+  assert.equal(params.get('asset_issuer'), null);
+  assert.equal(params.get('memo'), 'SF-AB CD&X=1');
+  assert.equal(params.get('memo_type'), 'MEMO_TEXT');
+  assert.equal(params.get('network_passphrase'), Networks.TESTNET);
 });

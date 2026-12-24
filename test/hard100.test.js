@@ -1509,10 +1509,13 @@ test('public: dashboard HTML has viewport, forms, wrapped tables, links, honest 
   assert.equal((html.match(/class="table-wrap"/g) || []).length, 2);
   assert.match(html, /Honest limits/);
   assert.match(html, /Testnet only/i);
-  assert.match(html, /Zero users/i);
-  assert.match(html, /Zero revenue/i);
+  assert.match(html, /1 completed trial/i);
+  assert.match(html, /zero paying users/i);
+  assert.match(html, /zero revenue/i);
   assert.match(html, /Deterministic, not AI/i);
-  assert.match(html, /Ephemeral disk/i);
+  assert.match(html, /Neon Postgres persistence/i);
+  assert.match(html, /Reset demo/);
+  assert.match(html, /seeded state/i);
   assert.match(html, /href="\/pricing"/);
   assert.match(html, /href="\/report\.html"/);
   assert.match(html, /href="\/api\/report\.csv"/);
@@ -1578,7 +1581,8 @@ test('docs: README has live URL/Node 24/contract+tx proof/honest limits; moved l
   assert.match(readme, /Legacy Soroban contract/i);
   assert.match(readme, /Honest limits/);
   assert.match(readme, /Testnet only/i);
-  assert.match(readme, /Zero users/i);
+  assert.match(readme, /1 completed trial/i);
+  assert.match(readme, /zero paying users/i);
   assert.ok(proofsDoc.includes('CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7'));
   assert.ok(proofsDoc.includes('CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE'));
   assert.ok(proofsDoc.includes('CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE'));

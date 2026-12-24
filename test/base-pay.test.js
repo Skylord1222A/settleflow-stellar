@@ -933,11 +933,13 @@ function runBasePage({
     'base-step-attest', 'base-status', 'manual-pay-card', 'manual-wallet',
     'manual-amount', 'manual-asset', 'manual-issuer', 'manual-memo',
     'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
-    'copy-issuer-btn', 'copy-memo-btn', 'trustline-status',
+    'copy-issuer-btn', 'copy-memo-btn', 'sep7-card', 'sep7-uri', 'sep7-open-link',
+    'copy-sep7-btn', 'sep7-copy-status', 'trustline-status',
   ]) makeEl(id);
   for (const id of [
     'freighter-card', 'freighter-status', 'base-card', 'base-resume-btn', 'base-steps',
-    'base-status', 'manual-pay-card', 'manual-copy-status', 'trustline-status',
+    'base-status', 'manual-pay-card', 'manual-copy-status', 'sep7-card',
+    'sep7-copy-status', 'trustline-status',
   ]) {
     elements.get(id).hidden = true;
   }
@@ -1039,6 +1041,7 @@ test('pay page: Base card shows only for full USDC invoices and stays hidden for
   await flush();
   assert.equal(privateRun.elements.get('base-card').hidden, true);
   assert.equal(privateRun.elements.get('base-resume-btn').hidden, true);
+  assert.equal(privateRun.elements.get('sep7-card').hidden, true);
   assert.equal(privateRun.elements.get('private-notice').hidden, false);
 
   const usdcRun = runBasePage({
