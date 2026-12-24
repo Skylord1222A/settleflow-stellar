@@ -60,7 +60,7 @@ test('readme: problem, live link, 3-step judge path, key hashes, honest limits; 
   assert.match(readme, /^## Docs$/m);
   assert.ok(readme.includes('https://settleflow-stellar.onrender.com'));
   assert.ok((readme.match(HASH_RE) || []).length >= 10, 'key tx hashes stay in README');
-  assert.ok(readme.includes('CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B'));
+  assert.ok(readme.includes('CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT'));
   assert.ok(readme.includes('CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE'));
   assert.match(readme, /18\/18 MATCH/);
   assert.match(readme, /Legacy Soroban contract/i);

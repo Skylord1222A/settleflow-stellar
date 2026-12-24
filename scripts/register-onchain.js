@@ -24,13 +24,72 @@ const { parseEnvFile } = require('./lib/wallets');
 const {
   invoiceHash, reportHash, dueDateToUnix, ensureCustomerSalt, customerHash,
 } = require('./lib/attest');
-const { clientFromContractId, invoke, read, isTransientNetworkError } = require('./lib/soroban');
+const { clientFromContractId, invoke, read, isTransientNetworkError, withNetworkRetry } = require('./lib/soroban');
 
 const ENV_PATH = path.join(process.cwd(), '.env');
 const STORE_PATH = path.join(process.cwd(), config.DATA_DIR, config.STORE_FILE);
 const PROOF_PATH = path.join(process.cwd(), 'proofs', 'onchain-registry.json');
 
 function fail(msg) { throw new Error(msg); }
+
+// SDK v17 parses Result<T, E> contract outputs into an Ok wrapper
+// ({ value: T }); enums come back as { tag: 'Paid' }.
+const unwrapOk = (v) => (v && typeof v === 'object' && 'value' in v ? v.value : v);
+const enumTag = (v) => (v && typeof v === 'object' && 'tag' in v ? v.tag : String(v));
+
+function collectStrings(value, out = []) {
+  if (typeof value === 'string') out.push(value);
+  else if (Array.isArray(value)) for (const v of value) collectStrings(v, out);
+  else if (value && typeof value === 'object') for (const v of Object.values(value)) collectStrings(v, out);
+  return out;
+}
+
+async function readMaybe(client, method, args) {
+  try {
+    return await read(client, method, args);
+  } catch (err) {
+    if (isTransientNetworkError(err)) throw err;
+    return null;
+  }
+}
+
+async function findExistingInvokeTxs({ horizonUrl, publicKey, contractId }) {
+  const url = `${horizonUrl.replace(/\/$/, '')}/accounts/${publicKey}/transactions?order=desc&limit=100`;
+  const res = await withNetworkRetry(async () => {
+    const resp = await fetch(url);
+    if ([502, 503].includes(resp.status)) throw new Error(`Request failed with status code ${resp.status}`);
+    return resp;
+  });
+  if (!res.ok) throw new Error(`Horizon transaction lookup failed with status ${res.status}`);
+  const data = await res.json();
+  const sdk = require('@stellar/stellar-sdk');
+  const found = {};
+  for (const rec of (data._embedded && data._embedded.records) || []) {
+    if (!rec.successful) continue;
+    let tx;
+    try {
+      tx = sdk.TransactionBuilder.fromXDR(rec.envelope_xdr, sdk.Networks.TESTNET);
+    } catch {
+      continue;
+    }
+    for (const op of tx.operations) {
+      const invokeOp = op.func && op.func.invokeContract;
+      if (!invokeOp) continue;
+      const json = typeof invokeOp.toJSON === 'function' ? invokeOp.toJSON() : invokeOp;
+      const call = json.invoke_contract || json;
+      if (call.contract_address !== contractId) continue;
+      const fn = call.function_name;
+      if (!found[fn]) found[fn] = [];
+      found[fn].push({ hash: rec.hash, args: call.args || [] });
+    }
+  }
+  return found;
+}
+
+function findExistingTx(txs, token) {
+  const match = (txs || []).find((tx) => collectStrings(tx.args).includes(token));
+  return match ? match.hash : null;
+}
 
 async function main() {
   const env = parseEnvFile(ENV_PATH);
@@ -72,26 +131,69 @@ async function main() {
   const operator = keypair.publicKey();
   const merchant = keypair.publicKey();
   const operationIdentity = (p) => String(p.operationId || p.pagingToken || p.txId);
+  const assetArg = invoice.asset.code === 'XLM' ? { tag: 'NativeXlm' } : { tag: 'Usdc' };
+
+  let existingInvoice = null;
+  try {
+    existingInvoice = unwrapOk(await read(client, 'get_invoice', { memo_code: invoice.memoCode }));
+  } catch (err) {
+    if (isTransientNetworkError(err)) throw err;
+  }
+
+  let existingTxs = {};
+  if (existingInvoice) {
+    const expectedAsset = assetArg.tag;
+    const matches = String(existingInvoice.memo_code) === invoice.memoCode
+      && String(existingInvoice.customer) === customerCommitment
+      && String(existingInvoice.merchant) === merchant
+      && String(existingInvoice.amount_stroops) === amountStroops.toString()
+      && String(existingInvoice.due_date) === dueDateToUnix(invoice.dueDate).toString()
+      && enumTag(existingInvoice.asset) === expectedAsset;
+    if (!matches) fail(`existing on-chain invoice ${invoice.memoCode} does not match the off-chain proof record`);
+    existingTxs = await findExistingInvokeTxs({
+      horizonUrl: config.HORIZON_URL,
+      publicKey: operator,
+      contractId,
+    });
+    console.log(`  existing on-chain invoice ${invoice.memoCode} matches; resuming`);
+  }
 
   // 1. register invoice (operator auth; merchant stored as data)
-  const assetArg = invoice.asset.code === 'XLM' ? { tag: 'NativeXlm' } : { tag: 'Usdc' };
-  let r = await invoke(client, 'register_invoice', {
-    operator,
-    merchant,
-    memo_code: invoice.memoCode,
-    customer: customerCommitment,
-    amount_stroops: amountStroops,
-    asset: assetArg,
-    due_date: dueDateToUnix(invoice.dueDate),
-  }, { keypair });
-  txs.registerInvoice = r.txHash;
-  console.log(`  register_invoice  tx ${r.txHash}`);
+  if (existingInvoice) {
+    const hash = findExistingTx(existingTxs.register_invoice, invoice.memoCode);
+    if (!hash) fail('existing on-chain invoice has no locatable register_invoice transaction');
+    txs.registerInvoice = hash;
+    console.log(`  register_invoice  already on-chain tx ${hash}`);
+  } else {
+    const r = await invoke(client, 'register_invoice', {
+      operator,
+      merchant,
+      memo_code: invoice.memoCode,
+      customer: customerCommitment,
+      amount_stroops: amountStroops,
+      asset: assetArg,
+      due_date: dueDateToUnix(invoice.dueDate),
+    }, { keypair });
+    txs.registerInvoice = r.txHash;
+    console.log(`  register_invoice  tx ${r.txHash}`);
+  }
 
   // 2. record each payment (operator auth, operation-level identity)
   txs.recordPayment = [];
   const recordedOperationIds = [];
+  const existingOperationIds = existingInvoice
+    ? (existingInvoice.payment_operation_ids || []).map(String)
+    : [];
   for (const p of invoice.payments) {
     const operationId = operationIdentity(p);
+    recordedOperationIds.push(operationId);
+    if (existingOperationIds.includes(operationId)) {
+      const hash = findExistingTx(existingTxs.record_payment, operationId);
+      if (!hash) fail(`on-chain payment ${operationId} has no locatable record_payment transaction`);
+      txs.recordPayment.push(hash);
+      console.log(`  record_payment   already on-chain tx ${hash} (${p.amount} ${p.asset.code})`);
+      continue;
+    }
     const pr = await invoke(client, 'record_payment', {
       operator,
       memo_code: invoice.memoCode,
@@ -104,27 +206,52 @@ async function main() {
       },
     }, { keypair });
     txs.recordPayment.push(pr.txHash);
-    recordedOperationIds.push(operationId);
     console.log(`  record_payment   tx ${pr.txHash} (${p.amount} ${p.asset.code} from ${p.from.slice(0, 8)}…)`);
   }
 
   // 3. commit invoice hash (operator auth)
-  r = await invoke(client, 'record_invoice_hash', {
-    operator,
-    memo_code: invoice.memoCode,
-    invoice_hash: invHash,
-  }, { keypair });
-  txs.recordInvoiceHash = r.txHash;
-  console.log(`  record_invoice_hash  tx ${r.txHash}`);
+  const currentInvHash = existingInvoice
+    ? await readMaybe(client, 'get_invoice_hash', { memo_code: invoice.memoCode })
+    : null;
+  if (currentInvHash && String(currentInvHash) !== invHash) {
+    fail(`on-chain invoice hash mismatch: ${currentInvHash}`);
+  }
+  if (String(currentInvHash) === invHash) {
+    const hash = findExistingTx(existingTxs.record_invoice_hash, invHash);
+    if (!hash) fail('existing invoice hash has no locatable record_invoice_hash transaction');
+    txs.recordInvoiceHash = hash;
+    console.log(`  record_invoice_hash  already on-chain tx ${hash}`);
+  } else {
+    const r = await invoke(client, 'record_invoice_hash', {
+      operator,
+      memo_code: invoice.memoCode,
+      invoice_hash: invHash,
+    }, { keypair });
+    txs.recordInvoiceHash = r.txHash;
+    console.log(`  record_invoice_hash  tx ${r.txHash}`);
+  }
 
   // 4. commit settlement report hash (operator auth)
-  r = await invoke(client, 'record_report_hash', {
-    operator,
-    memo_code: invoice.memoCode,
-    report_hash: repHash,
-  }, { keypair });
-  txs.recordReportHash = r.txHash;
-  console.log(`  record_report_hash   tx ${r.txHash}`);
+  const currentRepHash = existingInvoice
+    ? await readMaybe(client, 'get_report_hash', { memo_code: invoice.memoCode })
+    : null;
+  if (currentRepHash && String(currentRepHash) !== repHash) {
+    fail(`on-chain report hash mismatch: ${currentRepHash}`);
+  }
+  if (String(currentRepHash) === repHash) {
+    const hash = findExistingTx(existingTxs.record_report_hash, repHash);
+    if (!hash) fail('existing report hash has no locatable record_report_hash transaction');
+    txs.recordReportHash = hash;
+    console.log(`  record_report_hash  already on-chain tx ${hash}`);
+  } else {
+    const r = await invoke(client, 'record_report_hash', {
+      operator,
+      memo_code: invoice.memoCode,
+      report_hash: repHash,
+    }, { keypair });
+    txs.recordReportHash = r.txHash;
+    console.log(`  record_report_hash  tx ${r.txHash}`);
+  }
 
   // 5. read back
   const checks = [];
@@ -134,11 +261,6 @@ async function main() {
     console.log(`  VERIFY ${name}: ${ok ? 'MATCH' : `MISMATCH (on-chain=${actual}, off-chain=${expected})`}`);
     return ok;
   };
-
-  // SDK v13 parses Result<T, E> contract outputs into an Ok wrapper
-  // ({ value: T }); enums come back as { tag: 'Paid' }.
-  const unwrapOk = (v) => (v && typeof v === 'object' && 'value' in v ? v.value : v);
-  const enumTag = (v) => (v && typeof v === 'object' && 'tag' in v ? v.tag : String(v));
 
   const onchainInvoice = unwrapOk(await read(client, 'get_invoice', { memo_code: invoice.memoCode }));
   let allOk = true;

@@ -113,7 +113,7 @@ async function pollTransaction(server, hash, { timeoutMs = 90000 } = {}) {
 
 function isTransientNetworkError(err) {
   const msg = String(err && err.message ? err.message : err);
-  return /fetch failed|ECONNRESET|ETIMEDOUT|socket hang up|network timeout|503 Service Unavailable|502 Bad Gateway/i.test(msg)
+  return /fetch failed|ECONNRESET|ETIMEDOUT|socket hang up|network timeout|503 Service Unavailable|502 Bad Gateway|status code 50[23]/i.test(msg)
     || ['ECONNRESET', 'ETIMEDOUT', 'ECONNREFUSED', 'UND_ERR_SOCKET'].includes(err?.code);
 }
 

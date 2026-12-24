@@ -52,8 +52,8 @@ in `proofs/` and [docs/proofs.md](docs/proofs.md).
 
 | What | Value |
 |---|---|
-| **Canonical Soroban contract** (single-operator constructor-auth, testnet) | `CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B` |
-| Soroban deploy tx | [`2edf4c02ddacd3ffbdb3abac95dc6558478153ed43b1cfd55e80dbed6e062f9a`](https://stellar.expert/explorer/testnet/tx/2edf4c02ddacd3ffbdb3abac95dc6558478153ed43b1cfd55e80dbed6e062f9a) |
+| **Canonical Soroban contract** (single-operator constructor-auth, testnet) | `CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT` |
+| Soroban deploy tx | [`c9b38188fda7a2f4a6b8bb65fbe1194717e245d29c5ed0b2948961e5ea793cc1`](https://stellar.expert/explorer/testnet/tx/c9b38188fda7a2f4a6b8bb65fbe1194717e245d29c5ed0b2948961e5ea793cc1) |
 | Soroban on-chain attestation read-back | **18/18 MATCH** — `proofs/onchain-registry.json` |
 | Real exact-payment tx (testnet, XLM) | [`d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795`](https://horizon-testnet.stellar.org/transactions/d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795) |
 | Testnet USDC acquisition via SDEX self-swap (test token) | `d2f673a355e514c08cfdba0586327c14540d80ffdf37609d7e67423c11840828` |
@@ -71,11 +71,12 @@ in `proofs/` and [docs/proofs.md](docs/proofs.md).
 | **Legacy Soroban contract** (superseded no-auth, historical proofs only) | `CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE` |
 | Legacy auth-contract instance (superseded, historical proofs only) | `CAONRI7T4OWNLTRFBG6YMIVI2MGR3SWC7YUIGZGYQIYRXOQFAYULJZBE` |
 | Legacy constructor-auth instance (superseded, historical proofs only) | `CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7` |
+| Legacy single-operator constructor-auth instance (superseded, historical proofs only) | `CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B` |
 | Legacy Soroban deploy tx (no-auth, superseded) | `e5bfa12972445fece4acac08ab96bcc6cfdaeb5fbd0b89e92c089b2de645e25c` |
 
-Headline results: latest offline `npm test` is **525/525** passing (including
+Headline results: latest offline `npm test` is **533/533** passing (including
 100 + 200 new hard tests and Phase 5/6 tests); earlier baseline was
-**442/442**; `cargo test` is **8/8**. GitHub Actions runs `npm test` and
+**442/442**; `cargo test` is **11/11**. GitHub Actions runs `npm test` and
 `cargo test` on every push/PR. Full commands, per-file counts and coverage
 notes: [docs/development.md](docs/development.md).
 

@@ -80,7 +80,7 @@ The repo ships a Render Blueprint (`render.yaml`). Two ways to deploy:
    - build `npm ci --omit=dev`, start `npm start`, health check `/api/health`
    - env: `NODE_VERSION=24.11.0`, `DEMO_SEED=1`, `NODE_ENV=production`,
      testnet Horizon/Soroban URLs, testnet USDC issuer,
-     `SETTLEMENT_CONTRACT_ID=CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B`,
+     `SETTLEMENT_CONTRACT_ID=CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT`,
      `MERCHANT_TOKENS=demo-merchant-token=default` (public demo bearer token)
 4. Auto-deploy is enabled on `master`; the live URL is
    `https://settleflow-stellar.onrender.com`.

@@ -13,6 +13,7 @@
       "receivingWallet": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
       "privateToken": "demo-sf-ktbxnv",
       "createdAt": "2026-12-19T03:54:36.334Z",
+      "customerSalt": "d9c35feb7d8f84d2798fa0234001b7c9c4ec71253f0519c748bcef43efe6b00c",
       "payments": [
         {
           "txId": "d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795",

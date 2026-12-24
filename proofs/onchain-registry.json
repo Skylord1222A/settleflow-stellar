@@ -1,10 +1,10 @@
 {
-  "runAt": "2026-12-23T15:18:53.720Z",
+  "runAt": "2026-12-23T23:58:37.737Z",
   "network": "TESTNET",
-  "contractId": "CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B",
+  "contractId": "CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT",
   "invoice": {
     "memoCode": "SF-KTBXNV",
-    "customer": "Exact Co",
+    "customerHash": "1b6507f717aa599c389f82a3c8edd8e2837f89f125460a9fa95ba9d1b8881fca",
     "amount": "5.0",
     "asset": "XLM",
     "status": "PAID",
@@ -18,16 +18,16 @@
     "merchant": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E"
   },
   "commitments": {
-    "invoiceHash": "e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3",
+    "invoiceHash": "84c632745781162189ffa3e7c33798cad5a8e5902566126d81c17f6a970d5efe",
     "reportHash": "c5d761a276daedf6df363d2678007f77a74e20e3dad49d823062abed54f87851"
   },
   "transactions": {
-    "registerInvoice": "0840f7274c97335ba40000caf22866cd2624128730ec1e2703814e104d751af7",
+    "registerInvoice": "4cb73b37080eba4be32869a30e5be16a6c088ca473bfd5c8d7da2e92bf0156a8",
     "recordPayment": [
-      "852765702e1b0726cfbc05f1cb29045c10df023f04251ce2f78fe401ed27426a"
+      "e5232f6f3064c51d88f2959b43356a6abb7836936f85d0a8d0c7e2b0d1cd7c9e"
     ],
-    "recordInvoiceHash": "126a69b40b2a3cd780c0ce9413f29ef281bde50b981411c971db658c21d230a9",
-    "recordReportHash": "72e63771c664463a39628f8015a0b9ea63a005f2955c4f7baa779f5c71fb65f6"
+    "recordInvoiceHash": "58b8b0eac0e776799be97156f19eb28ad610decd499839f8cf735cc820cbf517",
+    "recordReportHash": "ee32f302c7ba5ab1fa23cf37fc8ef2c09cdf042a4b251b27875aed1dc3168c7d"
   },
   "checks": [
     {
@@ -37,9 +37,9 @@
       "ok": true
     },
     {
-      "name": "customer",
-      "actual": "Exact Co",
-      "expected": "Exact Co",
+      "name": "customer_hash",
+      "actual": "1b6507f717aa599c389f82a3c8edd8e2837f89f125460a9fa95ba9d1b8881fca",
+      "expected": "1b6507f717aa599c389f82a3c8edd8e2837f89f125460a9fa95ba9d1b8881fca",
       "ok": true
     },
     {
@@ -92,8 +92,8 @@
     },
     {
       "name": "invoice_hash",
-      "actual": "e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3",
-      "expected": "e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3",
+      "actual": "84c632745781162189ffa3e7c33798cad5a8e5902566126d81c17f6a970d5efe",
+      "expected": "84c632745781162189ffa3e7c33798cad5a8e5902566126d81c17f6a970d5efe",
       "ok": true
     },
     {
@@ -104,8 +104,8 @@
     },
     {
       "name": "invoice_hash (recomputed)",
-      "actual": "e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3",
-      "expected": "e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3",
+      "actual": "84c632745781162189ffa3e7c33798cad5a8e5902566126d81c17f6a970d5efe",
+      "expected": "84c632745781162189ffa3e7c33798cad5a8e5902566126d81c17f6a970d5efe",
       "ok": true
     },
     {

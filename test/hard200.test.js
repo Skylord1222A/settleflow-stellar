@@ -1617,7 +1617,7 @@ test('attest: dueDateToUnix known vector 2000-01-01 = 946684800', () => {
 test('attest: README-documented commitment hashes recompute exactly', () => {
   const seed = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', 'demo-store.json'), 'utf8'));
   const inv = seed.invoices.find((i) => i.memoCode === 'SF-KTBXNV');
-  assert.equal(attest.invoiceHash(inv), 'e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3');
+  assert.equal(attest.invoiceHash(inv), '84c632745781162189ffa3e7c33798cad5a8e5902566126d81c17f6a970d5efe');
   assert.equal(attest.reportHash(inv), 'c5d761a276daedf6df363d2678007f77a74e20e3dad49d823062abed54f87851');
 });
 

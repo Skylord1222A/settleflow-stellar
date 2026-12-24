@@ -1,21 +1,21 @@
 {
-  "runAt": "2026-12-23T15:18:03.160Z",
+  "runAt": "2026-12-23T23:50:52.919Z",
   "network": "TESTNET",
   "rpc": "https://soroban-testnet.stellar.org",
-  "wasmSha256": "d2aad2c68a9da2f86b62326df29b4dffd4cc14bb23ad7585318349828791b3ac",
+  "wasmSha256": "fcad897e81dc64292685884aa0094f7d5ab5d982d29a352a29d0faf03391aa25",
   "deployer": "GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E",
-  "uploadTxHash": "4b9d2100a43e13d88966878f1f172af4a3f7d6950756640f75d299331aba1928",
+  "uploadTxHash": "ba0202b4f0645e74101303b9c844ed79e50b602aa2b560ac9ea31bebfdf44289",
   "uploadNote": "uploaded new wasm",
-  "deployTxHash": "2edf4c02ddacd3ffbdb3abac95dc6558478153ed43b1cfd55e80dbed6e062f9a",
-  "deployLedger": 6402998,
-  "contractId": "CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B",
+  "deployTxHash": "c9b38188fda7a2f4a6b8bb65fbe1194717e245d29c5ed0b2948961e5ea793cc1",
+  "deployLedger": 6409152,
+  "contractId": "CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT",
   "supersededInstance": {
-    "contractId": "CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7",
-    "deployTxHash": "0efb9bbb321c19a59b4dba8980907fbe4a86133e5edb4449e90c9d176e4abd99",
-    "deployLedger": 6402831,
-    "uploadTxHash": "08e24e6ded98b4802cf1c601e1ff869a6e796134bd4cad689f58b69addbc1915",
-    "wasmSha256": "d82238a8fe27e63e7e0eff0e804ede956b1943bc8442efaf164455339efb8a42",
-    "legacyProof": "proofs/soroban-deploy-legacy-capq.json",
+    "contractId": "CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B",
+    "deployTxHash": "2edf4c02ddacd3ffbdb3abac95dc6558478153ed43b1cfd55e80dbed6e062f9a",
+    "deployLedger": 6402998,
+    "uploadTxHash": "4b9d2100a43e13d88966878f1f172af4a3f7d6950756640f75d299331aba1928",
+    "wasmSha256": "d2aad2c68a9da2f86b62326df29b4dffd4cc14bb23ad7585318349828791b3ac",
+    "legacyProof": "proofs/soroban-deploy-legacy-ccyb.json",
     "note": "Previous deployed instance, superseded by this deploy; kept as legacy proof for historical transaction records only. The canonical instance is contractId above."
   },
   "legacyProofs": [
@@ -41,6 +41,12 @@
       "deployProof": "proofs/soroban-deploy-legacy-capq.json",
       "onchainProof": "proofs/onchain-registry-legacy-capq.json",
       "note": "LEGACY - superseded contract CAPQW7G5QAXRBEKMZHEYDCCICWHOYI6IWZDXKUCZI3SDZ7CBGXSDTQH7; kept for historical proofs only."
+    },
+    {
+      "contractId": "CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B",
+      "deployProof": "proofs/soroban-deploy-legacy-ccyb.json",
+      "onchainProof": "proofs/onchain-registry-legacy-ccyb.json",
+      "note": "LEGACY - superseded contract CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B; kept for historical proofs only."
     }
   ]
 }

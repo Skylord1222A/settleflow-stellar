@@ -278,7 +278,7 @@ total; outcomes `PAID` 50 / `PARTIAL` 20 / `OVERPAID` 15 / `UNMATCHED` 15)
 passed 100/100 through the Horizon watcher. All 100 live tx hashes and outcome
 counts are in `proofs/volume-run.json`.
 
-## Step 3 detail — Soroban `settlement-registry` on testnet (single-operator constructor-auth contract, 2026-12-23)
+## Step 3 detail — Soroban `settlement-registry` on testnet (single-operator constructor-auth contract, 2026-12-24)
 
 Contract rebuilt to wasm from `contracts/settlement-registry` (`soroban-sdk 22.0.0`,
 Rust 1.100.1, target `wasm32-unknown-unknown --release`) with a trusted operator
@@ -286,34 +286,37 @@ stored at deploy time via `__constructor`, `require_operator` on all writes
 (returning `Unauthorized = 6` for any other address) followed by
 `operator.require_auth()`, merchant addresses stored as data with no merchant
 signature required, operation-level payment identity, duplicate-attestation
-rejection and 8 Rust unit tests. Deployed to Soroban TESTNET via Soroban RPC
+rejection, extended instance/persistent storage TTLs (30-day threshold, 90-day
+extension), structured events for invoice registration, payments and hash
+commits, and 11 Rust unit tests. Deployed to Soroban TESTNET via Soroban RPC
 with `@stellar/stellar-sdk` 17.5.0. Deployer/invoker: MERCHANT1
 (`GBTEHTVE…IPR2E`); the secret stays in `.env` only.
 
 | Item | Value |
 |---|---|
-| **Contract ID (canonical, single-operator constructor-auth contract)** | `CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B` |
-| Wasm sha256 | `d2aad2c68a9da2f86b62326df29b4dffd4cc14bb23ad7585318349828791b3ac` (28,491 bytes) |
-| Wasm upload tx | `4b9d2100a43e13d88966878f1f172af4a3f7d6950756640f75d299331aba1928` (SUCCESS) |
-| Deploy tx | `2edf4c02ddacd3ffbdb3abac95dc6558478153ed43b1cfd55e80dbed6e062f9a` (SUCCESS, ledger 6402998) |
+| **Contract ID (canonical, single-operator constructor-auth contract)** | `CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT` |
+| Wasm sha256 | `fcad897e81dc64292685884aa0094f7d5ab5d982d29a352a29d0faf03391aa25` (32,290 bytes) |
+| Wasm upload tx | `ba0202b4f0645e74101303b9c844ed79e50b602aa2b560ac9ea31bebfdf44289` (SUCCESS) |
+| Deploy tx | `c9b38188fda7a2f4a6b8bb65fbe1194717e245d29c5ed0b2948961e5ea793cc1` (SUCCESS, ledger 6409152) |
 | Proof files | `proofs/soroban-deploy.json`, `proofs/onchain-registry.json` |
 
-On-chain attestation of the Step 2 proof invoice **`SF-KTBXNV`** ("Exact Co",
-5.0 XLM, received 5.0 XLM, status `PAID`, payment tx
+On-chain attestation of the Step 2 proof invoice **`SF-KTBXNV`** ("Exact Co"
+off-chain; salted customer hash on-chain, 5.0 XLM, received 5.0 XLM, status
+`PAID`, payment tx
 `d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795`):
 
 | Step | Contract call | Tx hash (all SUCCESS) |
 |---|---|---|
-| Register invoice | `register_invoice(operator, merchant, SF-KTBXNV, "Exact Co", 50000000 stroops, NativeXlm, due_date)` | `0840f7274c97335ba40000caf22866cd2624128730ec1e2703814e104d751af7` |
-| Record payment | `record_payment(operator, SF-KTBXNV, {tx_id, operation_id, from, 50000000, NativeXlm})` | `852765702e1b0726cfbc05f1cb29045c10df023f04251ce2f78fe401ed27426a` |
-| Commit invoice hash | `record_invoice_hash(operator, SF-KTBXNV, e1ebad15…ffb3)` | `126a69b40b2a3cd780c0ce9413f29ef281bde50b981411c971db658c21d230a9` |
-| Commit report hash | `record_report_hash(operator, SF-KTBXNV, c5d761a2…7851)` | `72e63771c664463a39628f8015a0b9ea63a005f2955c4f7baa779f5c71fb65f6` |
+| Register invoice | `register_invoice(operator, merchant, SF-KTBXNV, customer_hash 1b6507f7…81fca, 50000000 stroops, NativeXlm, due_date)` | `4cb73b37080eba4be32869a30e5be16a6c088ca473bfd5c8d7da2e92bf0156a8` |
+| Record payment | `record_payment(operator, SF-KTBXNV, {tx_id, operation_id, from, 50000000, NativeXlm})` | `e5232f6f3064c51d88f2959b43356a6abb7836936f85d0a8d0c7e2b0d1cd7c9e` |
+| Commit invoice hash | `record_invoice_hash(operator, SF-KTBXNV, 84c63274…d5efe)` | `58b8b0eac0e776799be97156f19eb28ad610decd499839f8cf735cc820cbf517` |
+| Commit report hash | `record_report_hash(operator, SF-KTBXNV, c5d761a2…7851)` | `ee32f302c7ba5ab1fa23cf37fc8ef2c09cdf042a4b251b27875aed1dc3168c7d` |
 
 Hash commitments (sha256 of canonical, key-sorted JSON — see
 `scripts/lib/attest.js`):
 
-- Invoice hash `e1ebad151776ab563105acfe38cffa1047d1a1021d61da951e1347e78820ffb3`
-  = sha256 of `{memo_code, customer, amount_stroops, asset, due_date, payments[]}`
+- Invoice hash `84c632745781162189ffa3e7c33798cad5a8e5902566126d81c17f6a970d5efe`
+  = sha256 of `{memo_code, customer_hash, amount_stroops, asset, due_date, payments[]}`
 - Settlement report hash `c5d761a276daedf6df363d2678007f77a74e20e3dad49d823062abed54f87851`
   = sha256 of `{memo_code, status, amount_stroops, received_stroops, payment_count}`
 
@@ -336,8 +339,10 @@ stored as metadata), `record_payment` (trusted operator auth via
 operation id fall back to tx id and reject duplicate tx ids; two distinct
 operations in one transaction both count), `invoice_status`, `get_invoice`,
 `record_invoice_hash` (trusted operator auth), `get_invoice_hash`,
-`record_report_hash` (trusted operator auth), `get_report_hash`. The contract
-is a registry/attestation log: it does not custody funds or move value.
+`record_report_hash` (trusted operator auth), `get_report_hash`. Writes extend
+instance and persistent storage TTLs (30-day threshold to 90 days) and publish
+events for invoice registration, payments and hash commits. The contract is a
+registry/attestation log: it does not custody funds or move value.
 
 **Trust model:** the deployer address stored by `__constructor` is the single
 trusted operator and the only authorized writer. Every write function calls
@@ -348,13 +353,14 @@ cryptographically prove merchant ownership of that address. All security rests
 on protecting the operator secret (kept in `.env` only); read functions are
 public.
 
-Rust unit tests (`cargo test`, 8/8 passing) cover: status flow, register
+Rust unit tests (`cargo test`, 11/11 passing) cover: status flow, register
 requiring operator auth and storing merchant without a signature,
 payment/hash commit auth, an attacker signing with their own address rejected
 as `Unauthorized` on every write, duplicate operation attestation rejected,
 duplicate legacy tx id rejected, two operations in one transaction both counted
-with replay rejected, and legacy fallback after a modern operation in the same
-transaction rejected.
+with replay rejected, legacy fallback after a modern operation in the same
+transaction rejected, storage TTL extension and event payloads, and rejected
+writes emitting no events.
 
 ### Legacy contract proofs (kept, clearly labelled)
 
@@ -385,10 +391,19 @@ transaction rejected.
   `d82238a8fe27e63e7e0eff0e804ede956b1943bc8442efaf164455339efb8a42`,
   upload tx `08e24e6ded98b4802cf1c601e1ff869a6e796134bd4cad689f58b69addbc1915`,
   deploy tx `0efb9bbb321c19a59b4dba8980907fbe4a86133e5edb4449e90c9d176e4abd99`
-  (ledger 6402831). Superseded by the single-operator constructor-auth contract
-  `CCYB…P53A2B`; preserved with `legacy: true` labels in
+  (ledger 6402831). Superseded first by `CCYB…P53A2B` and then by the canonical
+  `CBKY…E2HLT`; preserved with `legacy: true` labels in
   `proofs/soroban-deploy-legacy-capq.json` and
   `proofs/onchain-registry-legacy-capq.json`.
+- **`CCYBJFS33DTS76PDO6EXMBNETO34W6H4P2CRNXXRIDE5SNCD73P53A2B` — LEGACY
+  previous single-operator constructor-auth instance.** Wasm sha256
+  `d2aad2c68a9da2f86b62326df29b4dffd4cc14bb23ad7585318349828791b3ac`,
+  upload tx `4b9d2100a43e13d88966878f1f172af4a3f7d6950756640f75d299331aba1928`,
+  deploy tx `2edf4c02ddacd3ffbdb3abac95dc6558478153ed43b1cfd55e80dbed6e062f9a`
+  (ledger 6402998). Superseded by canonical `CBKY…E2HLT` (TTL extension and
+  events); preserved with `legacy: true` labels in
+  `proofs/soroban-deploy-legacy-ccyb.json` and
+  `proofs/onchain-registry-legacy-ccyb.json`.
 - **`CADTGIJHXBBVKR2ZES4223L7ZPMZXBRM2ORF2MMZQXA5LR5ETHGLLZXR` — LEGACY
   intermediate auth-contract instance.** First deploy of the earlier auth
   wasm (upload tx `af257e34…4c8cb`, deploy tx
