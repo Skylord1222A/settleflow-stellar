@@ -336,16 +336,19 @@ payment):**
 
 - **Live Base→Stellar CCTP progress:** while `/base/process` is running, the
   buyer page polls read-only `GET /api/pay/:memo/base/status?token=…&burnTxHash=…`
-  and shows **“Bridging / Waiting for Stellar mint...”** with stage detail
-  (waiting for Circle attestation → Circle attestation received; waiting for the
-  Stellar mint → Stellar mint confirmed / reconciling). The status route is
-  owner-checked and private-token gated, exposes no merchant data, and does not
-  change burn/relayer/mint logic.
+  and shows six steps: **Connect MetaMask → Approve USDC → Burn on Base →
+  Bridging / Waiting for Stellar mint... → Minted on Stellar → Invoice updated
+  PARTIAL/PAID/OVERPAID**. Completed/current/waiting/error-resume states are
+  shown; minted/invoice steps only complete after backend/Horizon confirmation.
+  The status route is owner-checked and private-token gated, exposes no merchant
+  data, and does not change burn/relayer/mint logic.
 - **Upfront USDC trustline warning:** every non-private USDC buyer view shows a
-  callout above the pay methods before transfer, checks the receiving wallet's
-  exact testnet USDC trustline and warns **“Do not send yet”** when it is
-  missing, with pending, error and confirmed states. Existing server-side
-  `NO_TRUSTLINE` guards for prepare/process remain.
+  callout inside the Base card above the pay button, checks the receiving
+  wallet's exact testnet USDC trustline and warns **“Do not send yet”** when it
+  is missing, with pending, error and confirmed states. The warning shows the
+  issuer with a Copy button and tells the buyer to add the USDC trustline first,
+  then retry. Existing server-side `NO_TRUSTLINE` guards for prepare/process
+  remain.
 
 **Reproduction / check method** (read-only; no live signing, payment,
 attestation submission or secret changes were made for this docs update):
@@ -1024,6 +1027,15 @@ judge path and proof summary.
   `test/ui-clarity.test.js`: **191/191**); `cargo test` **11/11** passed, 0
   failed, exit 0. Offline only — no live signing, payments, attestation
   submission or secret changes; existing burn/relayer/mint guards unchanged.
+- Trial 4 improvements audit follow-up — six explicit CCTP progress steps
+  (including Minted on Stellar and Invoice updated), step error state, and
+  upfront USDC trustline warning moved into the Base card with issuer Copy
+  button and add-trustline-first instruction (2026-12-25, pre-commit working
+  tree): **628/628** passed, 0 failed, exit 0 (targeted `test/base-pay.test.js`
+  44/44, `test/freighter.test.js` 34/34: **78/78**); `cargo test` **11/11**
+  passed, 0 failed, exit 0. Offline only — no live signing, payments,
+  attestation submission or secret changes; CCTP burn/relayer/mint logic
+  unchanged.
 - Soroban contract tests: **11/11** passed (`cargo test --manifest-path
   contracts/settlement-registry/Cargo.toml`).
 

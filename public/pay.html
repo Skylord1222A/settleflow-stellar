@@ -36,14 +36,6 @@
          will not be auto-matched to this invoice. Missing or wrong memo payments
          go to <strong>Unmatched</strong> and need merchant resolution.</p>
     </div>
-    <div class="callout" id="trustline-upfront" hidden>
-      <p><strong>Before you send USDC:</strong> the receiving wallet must already
-         have the exact testnet USDC trustline (asset code <span class="mono">USDC</span>,
-         issuer <span class="mono" id="trustline-upfront-issuer"></span>). A direct
-         Stellar USDC payment fails and a Base CCTP mint is blocked until the
-         merchant adds it. Check the live status below before transferring.</p>
-      <p class="msg" id="trustline-upfront-status" role="status" hidden></p>
-    </div>
     <h3 style="margin-top:1.2rem;" id="source-heading">Pay with</h3>
     <label class="inline" for="source-select">
       <select id="source-select" aria-label="Choose the asset you pay with">
@@ -124,14 +116,26 @@
            on Stellar testnet for this invoice. The fast-transfer fee is added on top
            so the invoice receives the amount above from your Base payment. Base
            Sepolia USDC has 6 decimals, so a non-zero 7th decimal is rejected.</p>
+        <div class="callout" id="trustline-upfront" hidden>
+          <p><strong>Before you send USDC:</strong> the receiving wallet must already
+             have the exact testnet USDC trustline (asset code <span class="mono">USDC</span>,
+             issuer <span class="mono" id="trustline-upfront-issuer"></span>
+             <button type="button" class="copy-btn" id="copy-base-issuer-btn">Copy</button>). A direct
+             Stellar USDC payment fails and a Base CCTP mint is blocked until the
+             merchant adds it. Check the live status below before transferring.</p>
+          <p class="msg" id="trustline-upfront-status" role="status" hidden></p>
+          <p class="msg" id="trustline-base-copy-status" role="status" hidden></p>
+        </div>
         <p class="msg" id="trustline-status" role="status" hidden></p>
         <button type="button" id="base-pay-btn">Pay from Base MetaMask</button>
         <button type="button" id="base-resume-btn" hidden>Resume interrupted payment</button>
         <ol class="base-steps" id="base-steps" hidden>
-          <li id="base-step-wallet">Connect EVM wallet on Base Sepolia</li>
-          <li id="base-step-approve">Approve Base Sepolia USDC</li>
-          <li id="base-step-burn">Burn USDC with invoice hook</li>
-          <li id="base-step-attest">Circle attestation + Stellar mint</li>
+          <li id="base-step-wallet">Connect MetaMask</li>
+          <li id="base-step-approve">Approve USDC</li>
+          <li id="base-step-burn">Burn on Base</li>
+          <li id="base-step-bridge">Bridging / Waiting for Stellar mint...</li>
+          <li id="base-step-minted">Minted on Stellar</li>
+          <li id="base-step-invoice">Invoice updated PARTIAL/PAID/OVERPAID</li>
         </ol>
         <p class="msg" id="base-status" role="status" hidden></p>
       </div>
@@ -165,6 +169,7 @@ const BASE_SEPOLIA_CHAIN_ID = 84532;
 const BASE_SEPOLIA_CHAIN_ID_HEX = '0x14a34';
 const BASE_SEPOLIA_RPC = 'https://sepolia.base.org';
 const BASE_SEPOLIA_EXPLORER = 'https://sepolia.basescan.org';
+const BASE_STEP_NAMES = ['wallet', 'approve', 'burn', 'bridge', 'minted', 'invoice'];
 let memoCode = location.pathname.split('/').pop();
 try { memoCode = decodeURIComponent(memoCode); } catch { /* keep raw segment */ }
 let currentInvoice = null;
@@ -384,6 +389,29 @@ async function copyManualField(targetId) {
   }
 }
 
+async function copyBaseIssuer() {
+  if (!currentInvoice) return;
+  const value = currentInvoice.asset && currentInvoice.asset.code === 'XLM'
+    ? 'n/a'
+    : (currentInvoice.usdcIssuer || (currentInvoice.asset && currentInvoice.asset.issuer) || '');
+  let copied = false;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard
+      && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(value);
+      copied = true;
+    }
+  } catch { copied = false; }
+  const status = document.getElementById('trustline-base-copy-status');
+  if (status) {
+    status.textContent = copied
+      ? 'Copied USDC issuer.'
+      : 'Copy failed — select and copy the issuer manually.';
+    status.hidden = false;
+    status.className = copied ? 'msg ok' : 'msg err';
+  }
+}
+
 function applyTrustlineStatus(status) {
   const el = document.getElementById('trustline-status');
   const upfront = document.getElementById('trustline-upfront');
@@ -403,10 +431,12 @@ function applyTrustlineStatus(status) {
     upfrontClass = 'msg err';
   } else if (!status.hasTrustline) {
     baseText = `USDC trustline warning: ${status.message || 'receiving wallet is missing the exact USDC trustline.'} `
+      + 'Add the USDC trustline to the receiving wallet first, then retry. '
       + 'Base burn/mint is blocked until this trustline is added.';
     baseClass = 'msg err';
     upfrontText = `Do not send yet — the receiving wallet is missing the exact testnet USDC trustline${issuer ? ` for issuer ${issuer}` : ''}. `
-      + 'A direct Stellar USDC payment will fail and a Base CCTP mint is blocked until the merchant adds it.';
+      + 'Add the USDC trustline to the receiving wallet first, then retry. '
+      + 'A direct Stellar USDC payment fails and a Base CCTP mint is blocked until it is added.';
     upfrontClass = 'msg err';
   } else {
     baseText = `USDC trustline on receiving wallet: OK (issuer ${status.issuer}).`;
@@ -874,13 +904,23 @@ function setBaseMessage(text, kind) {
 function applyBaseProgress(progress) {
   if (!progress || !progress.stage) return;
   if (progress.stage === 'complete' || progress.stage === 'reconciling') {
+    for (const step of ['wallet', 'approve', 'burn', 'bridge', 'minted']) setBaseStep(step, 'done');
+    setBaseStep('invoice', 'active');
     setBaseMessage('Stellar mint confirmed — updating invoice…', 'info');
   } else if (progress.stage === 'waiting_stellar_mint') {
+    for (const step of ['wallet', 'approve', 'burn']) setBaseStep(step, 'done');
+    setBaseStep('bridge', 'active');
+    setBaseStep('minted', '');
+    setBaseStep('invoice', '');
     setBaseMessage(
       'Bridging / Waiting for Stellar mint... Circle attestation received; waiting for the Stellar mint to confirm.',
       'info'
     );
   } else if (progress.stage === 'bridging') {
+    for (const step of ['wallet', 'approve', 'burn']) setBaseStep(step, 'done');
+    setBaseStep('bridge', 'active');
+    setBaseStep('minted', '');
+    setBaseStep('invoice', '');
     setBaseMessage(
       'Bridging / Waiting for Stellar mint... Base burn confirmed; waiting for Circle attestation.',
       'info'
@@ -918,9 +958,26 @@ function startBaseProgress(burnTxHash) {
 function resetBaseSteps() {
   const list = document.getElementById('base-steps');
   if (list) list.hidden = false;
-  for (const name of ['wallet', 'approve', 'burn', 'attest']) {
+  for (const name of BASE_STEP_NAMES) {
     const el = document.getElementById(`base-step-${name}`);
     if (el) el.className = '';
+  }
+}
+
+function markBaseStepError() {
+  for (const name of BASE_STEP_NAMES) {
+    const el = document.getElementById(`base-step-${name}`);
+    if (el && el.className === 'active') {
+      el.className = 'error';
+      return;
+    }
+  }
+  for (const name of BASE_STEP_NAMES) {
+    const el = document.getElementById(`base-step-${name}`);
+    if (el && el.className !== 'done') {
+      el.className = 'error';
+      return;
+    }
   }
 }
 
@@ -1090,7 +1147,7 @@ async function waitForBaseReceipt(txHash, { attempts = 60, delayMs = 3000 } = {}
 }
 
 async function finishBasePayment(burnTxHash) {
-  setBaseStep('attest', 'active');
+  setBaseStep('bridge', 'active');
   startBaseProgress(burnTxHash);
   setBaseMessage(
     'Bridging / Waiting for Stellar mint... Base burn confirmed; waiting for Circle attestation.',
@@ -1123,10 +1180,13 @@ async function finishBasePayment(burnTxHash) {
       // Only clear recovery state and finish after the server confirms the
       // Stellar mint was verified and credited.
       clearBasePending();
-      setBaseStep('attest', 'done');
+      for (const step of BASE_STEP_NAMES) setBaseStep(step, 'done');
       const mintShort = body.mintTxHash ? ` Stellar mint tx: ${String(body.mintTxHash).slice(0, 12)}….` : '';
       setBaseMessage(`Payment confirmed. Invoice status: ${status}.${mintShort}`, status === 'PAID' ? 'ok' : 'info');
     } else {
+      setBaseStep('bridge', 'error');
+      setBaseStep('minted', '');
+      setBaseStep('invoice', '');
       updateBaseButtons();
       setBaseMessage(`Base payment not yet verified on Stellar. Invoice status: ${status}. Keep this page open or resume the saved burn.`, 'info');
     }
@@ -1285,6 +1345,7 @@ async function handleBasePay() {
     setBaseStep('burn', 'done');
     await finishBasePayment(burnHash);
   } catch (err) {
+    markBaseStepError();
     const message = err && err.message ? err.message : 'Base payment failed. Please try again.';
     setBaseMessage(message + baseErrorSuffix(message), 'err');
   } finally {
@@ -1323,6 +1384,7 @@ async function handleBaseResume() {
     setBaseStep('burn', 'done');
     await finishBasePayment(pending.burnTxHash);
   } catch (err) {
+    markBaseStepError();
     const message = err && err.message ? err.message : 'Could not resume the Base payment.';
     setBaseMessage(message + baseErrorSuffix(message), 'err');
   } finally {
@@ -1347,6 +1409,8 @@ for (const [btnId, targetId] of [
   const btn = document.getElementById(btnId);
   if (btn) btn.addEventListener('click', () => copyManualField(targetId));
 }
+const copyBaseIssuerBtn = document.getElementById('copy-base-issuer-btn');
+if (copyBaseIssuerBtn) copyBaseIssuerBtn.addEventListener('click', copyBaseIssuer);
 const buyerAmountInputEl = document.getElementById('buyer-amount-input');
 if (buyerAmountInputEl) buyerAmountInputEl.addEventListener('input', handleBuyerAmountInput);
 

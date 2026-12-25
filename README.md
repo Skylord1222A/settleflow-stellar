@@ -208,8 +208,9 @@ flagged upfront. Conditional WTP **$5–9/month starter or pay-per-invoice**;
 **$19/month steep for a solo freelancer** (**not revenue**). **Zero paying users
 and zero revenue remain.** Tester name and customer label are not published.
 Both Trial 4 requested improvements are now implemented (offline-tested; no new
-live payment): live Base→Stellar progress (“Bridging / Waiting for Stellar
-mint...”) and an upfront USDC trustline warning before transfer.
+live payment): six-step live Base→Stellar progress (“Bridging / Waiting for
+Stellar mint...”) and an upfront USDC trustline warning with issuer Copy button
+on the Base card before transfer.
 Details: [docs/proofs.md](docs/proofs.md#trial-4--2026-12-25-wat-cross-chain-trial-role-only).
 
 ## How to run

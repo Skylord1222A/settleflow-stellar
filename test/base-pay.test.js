@@ -1156,20 +1156,22 @@ function runBasePage({
     'instr-dest-wallet', 'instr-note', 'freighter-card', 'freighter-memo',
     'freighter-pay-btn', 'freighter-status', 'base-card', 'base-pay-btn', 'base-resume-btn',
     'base-steps', 'base-step-wallet', 'base-step-approve', 'base-step-burn',
-    'base-step-attest', 'base-status', 'manual-pay-card', 'manual-wallet',
+    'base-step-bridge', 'base-step-minted', 'base-step-invoice', 'base-status',
+    'manual-pay-card', 'manual-wallet',
     'manual-amount', 'manual-remaining', 'manual-asset', 'manual-issuer-dt', 'manual-issuer', 'manual-memo',
     'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
-    'copy-issuer-btn', 'copy-memo-btn',
+    'copy-issuer-btn', 'copy-memo-btn', 'copy-base-issuer-btn',
     'trustline-status', 'trustline-upfront', 'trustline-upfront-status',
-    'trustline-upfront-issuer', 'buyer-amount-box', 'buyer-amount-input',
+    'trustline-base-copy-status', 'trustline-upfront-issuer', 'buyer-amount-box',
+    'buyer-amount-input',
     'buyer-amount-asset', 'buyer-amount-help', 'buyer-amount-remaining',
     'buyer-amount-projection', 'buyer-amount-error',
   ]) makeEl(id);
   for (const id of [
     'freighter-card', 'freighter-status', 'base-card', 'base-resume-btn', 'base-steps',
     'base-status', 'manual-pay-card', 'manual-copy-status', 'trustline-status',
-    'trustline-upfront', 'trustline-upfront-status', 'buyer-amount-box',
-    'buyer-amount-error',
+    'trustline-upfront', 'trustline-upfront-status', 'trustline-base-copy-status',
+    'buyer-amount-box', 'buyer-amount-error',
   ]) {
     elements.get(id).hidden = true;
   }
@@ -1322,6 +1324,20 @@ test('pay page: upfront USDC trustline callout confirms OK or warns before trans
   assert.equal(okStatus.className, 'msg ok');
   assert.match(okStatus.textContent, /USDC trustline confirmed on receiving wallet/);
   assert.ok(okStatus.textContent.includes(USDC_ISSUER));
+  assert.equal(typeof okRun.elements.get('copy-base-issuer-btn').listeners.click, 'function');
+
+  const copied = [];
+  const copyRun = runBasePage({
+    fetchHandler: makePageFetch().handler,
+    navigator: { clipboard: { writeText: async (value) => { copied.push(value); } } },
+  });
+  await flush();
+  await copyRun.elements.get('copy-base-issuer-btn').listeners.click();
+  assert.deepEqual(copied, [USDC_ISSUER]);
+  const copyStatus = copyRun.elements.get('trustline-base-copy-status');
+  assert.equal(copyStatus.hidden, false);
+  assert.equal(copyStatus.className, 'msg ok');
+  assert.match(copyStatus.textContent, /Copied USDC issuer/);
 
   const errPage = makePageFetch({
     trustline: {
@@ -1429,7 +1445,7 @@ test('pay page: Base flow approves USDC, burns with invoice hook, waits for rece
   assert.equal(run.elements.get('base-status').className, 'msg ok');
   assert.match(run.elements.get('base-status').textContent, /Invoice status: PAID/);
   assert.match(run.elements.get('base-status').textContent, /Stellar mint tx/);
-  for (const step of ['wallet', 'approve', 'burn', 'attest']) {
+  for (const step of ['wallet', 'approve', 'burn', 'bridge', 'minted', 'invoice']) {
     assert.equal(run.elements.get(`base-step-${step}`).className, 'done');
   }
   assert.match(run.elements.get('status-line').textContent, /^Status: PAID/);
@@ -1453,7 +1469,9 @@ test('pay page: an unverified Stellar result never shows PAID and keeps the burn
   assert.match(run.elements.get('base-status').textContent, /not yet verified on Stellar/i);
   assert.doesNotMatch(run.elements.get('base-status').textContent, /Invoice status: PAID/);
   assert.match(run.elements.get('status-line').textContent, /^Status: UNPAID/);
-  assert.notEqual(run.elements.get('base-step-attest').className, 'done');
+  assert.equal(run.elements.get('base-step-bridge').className, 'error');
+  assert.notEqual(run.elements.get('base-step-minted').className, 'done');
+  assert.notEqual(run.elements.get('base-step-invoice').className, 'done');
   assert.equal(run.elements.get('base-pay-btn').textContent, 'Pay from Base MetaMask');
   const saved = JSON.parse(run.storage.getItem('settleflow:base-pending:SF-ABCDEF'));
   assert.equal(saved.burnTxHash, BURN_HASH_PAGE);
@@ -1539,6 +1557,8 @@ test('pay page: confirmed burn with failing process keeps the pending burn and R
   assert.equal(page.state.processCalls, 1);
   assert.match(run.elements.get('base-status').textContent, /temporary server error/i);
   assert.match(run.elements.get('base-status').textContent, /Resume interrupted payment/i);
+  assert.equal(run.elements.get('base-step-bridge').className, 'error');
+  assert.notEqual(run.elements.get('base-step-minted').className, 'done');
   const saved = JSON.parse(run.storage.getItem('settleflow:base-pending:SF-ABCDEF'));
   assert.equal(saved.burnTxHash, BURN_HASH_PAGE);
   assert.equal(saved.chainId, 84532);
@@ -1652,8 +1672,10 @@ test('pay page: missing USDC trustline warning is shown and Base approve/burn is
   assert.equal(upfrontStatus.className, 'msg err');
   assert.match(upfrontStatus.textContent, /Do not send yet/i);
   assert.match(upfrontStatus.textContent, /missing the exact testnet USDC trustline/i);
+  assert.match(upfrontStatus.textContent, /Add the USDC trustline to the receiving wallet first, then retry/i);
   assert.match(upfrontStatus.textContent, /Base CCTP mint is blocked/i);
   assert.ok(upfrontStatus.textContent.includes(USDC_ISSUER));
+  assert.equal(typeof run.elements.get('copy-base-issuer-btn').listeners.click, 'function');
 
   await run.elements.get('base-pay-btn').listeners.click();
   await flush();
@@ -1664,6 +1686,8 @@ test('pay page: missing USDC trustline warning is shown and Base approve/burn is
   assert.equal(run.elements.get('base-status').className, 'msg err');
   assert.match(run.elements.get('base-status').textContent, /no testnet USDC trustline/i);
   assert.ok(run.elements.get('base-status').textContent.includes(USDC_ISSUER));
+  assert.equal(run.elements.get('base-step-approve').className, 'error');
+  assert.notEqual(run.elements.get('base-step-burn').className, 'done');
 });
 
 test('pay page: resume trustline failure keeps the saved burn and shows clear trustline guidance, not Contract #13', async () => {
@@ -1733,12 +1757,22 @@ test('pay page: live Base progress polls status while processing and stops after
           invoiceStatus: 'UNPAID',
         });
       }
+      if (state.statusCalls === 2) {
+        return jsonResponse({
+          ok: true,
+          stage: 'waiting_stellar_mint',
+          progress: 'Bridging / Waiting for Stellar mint...',
+          message: 'Circle attestation received; waiting for the Stellar mint to confirm.',
+          mintTxHash: null,
+          invoiceStatus: 'UNPAID',
+        });
+      }
       return jsonResponse({
         ok: true,
-        stage: 'waiting_stellar_mint',
-        progress: 'Bridging / Waiting for Stellar mint...',
-        message: 'Circle attestation received; waiting for the Stellar mint to confirm.',
-        mintTxHash: null,
+        stage: 'reconciling',
+        progress: 'Stellar mint confirmed',
+        message: 'Stellar mint confirmed; reconciling the invoice...',
+        mintTxHash: MINT_HASH,
         invoiceStatus: 'UNPAID',
       });
     },
@@ -1763,30 +1797,51 @@ test('pay page: live Base progress polls status while processing and stops after
   await flush();
   assert.equal(page.state.processCalls, 1);
   assert.equal(page.state.statusCalls, 1);
-  assert.equal(run.elements.get('base-step-attest').className, 'active');
+  for (const step of ['wallet', 'approve', 'burn']) {
+    assert.equal(run.elements.get(`base-step-${step}`).className, 'done');
+  }
+  assert.equal(run.elements.get('base-step-bridge').className, 'active');
+  assert.equal(run.elements.get('base-step-minted').className, '');
+  assert.equal(run.elements.get('base-step-invoice').className, '');
   assert.match(run.elements.get('base-status').textContent, /^Bridging \/ Waiting for Stellar mint\.\.\./);
   assert.match(run.elements.get('base-status').textContent, /waiting for Circle attestation/);
+  assert.match(run.elements.get('status-line').textContent, /^Status: UNPAID/);
   const baseTimerId = [...timers.keys()].at(-1);
   assert.equal(typeof timers.get(baseTimerId), 'function');
 
   await timers.get(baseTimerId)();
   await flush();
   assert.equal(page.state.statusCalls, 2);
+  assert.equal(run.elements.get('base-step-bridge').className, 'active');
+  assert.equal(run.elements.get('base-step-minted').className, '');
   assert.match(run.elements.get('base-status').textContent, /^Bridging \/ Waiting for Stellar mint\.\.\./);
   assert.match(run.elements.get('base-status').textContent, /Circle attestation received; waiting for the Stellar mint to confirm/);
+  assert.doesNotMatch(run.elements.get('base-status').textContent, /Invoice status: PAID/);
+
+  await timers.get(baseTimerId)();
+  await flush();
+  assert.equal(page.state.statusCalls, 3);
+  assert.equal(run.elements.get('base-step-bridge').className, 'done');
+  assert.equal(run.elements.get('base-step-minted').className, 'done');
+  assert.equal(run.elements.get('base-step-invoice').className, 'active');
+  assert.match(run.elements.get('base-status').textContent, /Stellar mint confirmed — updating invoice/);
+  assert.match(run.elements.get('status-line').textContent, /^Status: UNPAID/);
+  assert.doesNotMatch(run.elements.get('base-status').textContent, /Invoice status: PAID/);
   const statusUrls = run.calls.filter((c) => c.url.includes('/base/status')).map((c) => c.url);
-  assert.equal(statusUrls.length, 2);
+  assert.equal(statusUrls.length, 3);
   assert.ok(statusUrls.every((u) => u.includes('token=priv-token-123') && u.includes(`burnTxHash=${BURN_HASH_PAGE}`)));
 
   releaseProcess();
   await clickPromise;
   await flush();
-  assert.equal(run.elements.get('base-step-attest').className, 'done');
+  for (const step of ['wallet', 'approve', 'burn', 'bridge', 'minted', 'invoice']) {
+    assert.equal(run.elements.get(`base-step-${step}`).className, 'done');
+  }
   assert.equal(run.elements.get('base-status').className, 'msg ok');
   assert.match(run.elements.get('base-status').textContent, /Invoice status: PAID/);
   assert.doesNotMatch(run.elements.get('base-status').textContent, /Bridging/);
   assert.equal(timers.has(baseTimerId), false);
-  assert.equal(page.state.statusCalls, 2);
+  assert.equal(page.state.statusCalls, 3);
 });
 
 test('pay page: missing hosted relayer error says burn saved, do not pay again, resume later', async () => {

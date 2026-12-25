@@ -42,6 +42,7 @@ button:disabled { opacity: 0.5; cursor: wait; }
 .base-steps li.active { color: #ffd479; font-weight: 600; }
 .base-steps li.done { color: var(--accent); }
 .base-steps li.done::after { content: ' ✓'; }
+.base-steps li.error { color: #ff9c9c; font-weight: 600; }
 table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
 th, td { border: 1px solid var(--border); padding: 0.4rem 0.6rem; text-align: left; }
 th { color: var(--muted); font-weight: 600; }

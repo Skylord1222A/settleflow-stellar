@@ -219,19 +219,44 @@ test('pay page: phone cards are ordered manual then Base with desktop Varial pro
   assert.doesNotMatch(css, /\.sep7-|sep7-/i);
 });
 
-test('pay page: upfront USDC trustline warning and live Base-to-Stellar progress are present', () => {
+test('pay page: upfront Base trustline warning, issuer copy button and six CCTP progress steps are present', () => {
   const html = fs.readFileSync(path.join(ROOT, 'public', 'pay.html'), 'utf8');
-  assert.match(html, /id="trustline-upfront"/);
+  const baseCard = html.indexOf('id="base-card"');
+  const upfront = html.indexOf('id="trustline-upfront"');
+  const basePayBtn = html.indexOf('id="base-pay-btn"');
+  assert.ok(baseCard > 0 && upfront > baseCard && upfront < basePayBtn,
+    'upfront USDC trustline warning must sit inside the Base card before the pay button');
   assert.match(html, /<strong>Before you send USDC:<\/strong> the receiving wallet must already/);
   assert.match(html, /exact testnet USDC trustline \(asset code/);
   assert.match(html, /id="trustline-upfront-issuer"/);
+  assert.match(html, /id="copy-base-issuer-btn">Copy<\/button>/);
   assert.match(html, /A direct\s+Stellar USDC payment fails and a Base CCTP mint is blocked/);
   assert.match(html, /id="trustline-upfront-status"/);
   assert.match(html, /Do not send yet — the receiving wallet is missing the exact testnet USDC trustline/);
+  assert.match(html, /Add the USDC trustline to the receiving wallet first, then retry/);
+  assert.match(html, /async function copyBaseIssuer\(\)/);
   assert.match(html, /Bridging \/ Waiting for Stellar mint\.\.\./);
   assert.match(html, /\/base\/status\?token=\$\{encodeURIComponent\(currentToken\)\}/);
   assert.match(html, /function startBaseProgress\(burnTxHash\)/);
   assert.match(html, /function stopBaseProgress\(\)/);
+  assert.match(html, /function markBaseStepError\(\)/);
+
+  const steps = [
+    ['wallet', 'Connect MetaMask'],
+    ['approve', 'Approve USDC'],
+    ['burn', 'Burn on Base'],
+    ['bridge', 'Bridging / Waiting for Stellar mint...'],
+    ['minted', 'Minted on Stellar'],
+    ['invoice', 'Invoice updated PARTIAL/PAID/OVERPAID'],
+  ];
+  let previous = -1;
+  for (const [id, label] of steps) {
+    const at = html.indexOf(`<li id="base-step-${id}">${label}</li>`);
+    assert.ok(at > previous, `missing or out-of-order progress step: ${label}`);
+    previous = at;
+  }
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
+  assert.match(css, /\.base-steps li\.error \{/);
 });
 
 test('freighter prepare: missing USDC trustline is a clear NO_TRUSTLINE error', async () => {
@@ -916,9 +941,10 @@ function runPayPage({
     'freighter-pay-btn', 'freighter-status', 'manual-pay-card', 'manual-wallet',
     'manual-amount', 'manual-remaining', 'manual-asset', 'manual-issuer-dt', 'manual-issuer', 'manual-memo',
     'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
-    'copy-issuer-btn', 'copy-memo-btn',
+    'copy-issuer-btn', 'copy-memo-btn', 'copy-base-issuer-btn',
     'trustline-status', 'trustline-upfront', 'trustline-upfront-status',
-    'trustline-upfront-issuer', 'base-card', 'buyer-amount-box', 'buyer-amount-input',
+    'trustline-base-copy-status', 'trustline-upfront-issuer', 'base-card',
+    'buyer-amount-box', 'buyer-amount-input',
     'buyer-amount-asset', 'buyer-amount-help', 'buyer-amount-remaining',
     'buyer-amount-projection', 'buyer-amount-error',
   ]) makeEl(id);
@@ -931,6 +957,7 @@ function runPayPage({
   elements.get('trustline-status').hidden = true;
   elements.get('trustline-upfront').hidden = true;
   elements.get('trustline-upfront-status').hidden = true;
+  elements.get('trustline-base-copy-status').hidden = true;
   elements.get('base-card').hidden = true;
   const xlmOption = { disabled: false, textContent: '' };
   makeEl('source-select', {
