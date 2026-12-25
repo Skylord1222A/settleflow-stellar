@@ -2,24 +2,29 @@
 
 Pricing hypothesis, market feedback, and the deterministic matching/reporting rules. Summary is in the [README](../README.md).
 
-## Who pays — pricing hypothesis ($19 / $49), zero paying users, zero revenue
+## Who pays — pricing hypothesis ($5–9 starter / $19 ops / $49 scale), zero paying users, zero revenue
 
 | Tier | Price (hypothesis) | Status |
 |---|---|---|
-| Customer / Solo | **$19 / month** | **Unvalidated hypothesis** — nobody has paid |
-| Business | **$49 / month** | **Unvalidated hypothesis** — nobody has paid |
+| Starter | **$5–9 / month** | **Unvalidated hypothesis** — nobody has paid; suggested by Trial 4 conditional WTP and market replies 2 and 5 |
+| Ops | **$19 / month** | **Unvalidated hypothesis** — nobody has paid |
+| Scale | **$49 / month** | **Unvalidated hypothesis** — nobody has paid |
 
-**Zero paying users. Zero revenue.** Nobody has signed up, nobody has paid $19
-or $49, and no merchant has processed a real invoice. Four role-only trials
-completed on testnet (two phone trials, one laptop Varial extension trial and
-one cross-chain Base Sepolia + Stellar testnet trial by a freelance developer /
-remote contractor; see [docs/proofs.md](proofs.md)) are feedback, not customers
-or paying users. The cross-chain trial's role-only feedback included conditional
-WTP of **$5–9/month starter or pay-per-invoice** ($19/month felt steep for a solo
-freelancer) — stated willingness-to-pay, not revenue.
-The `/pricing` page exists to
-state the hypothesis honestly and labels it **unvalidated** on the page and in
-the settlement report. $19/$49 are guesses, not validated market prices.
+**Zero paying users. Zero revenue.** Nobody has signed up, nobody has paid
+$5–9, $19 or $49, and no merchant has processed a real invoice. Four role-only
+trials completed on testnet (two phone trials, one laptop Varial extension trial
+and one cross-chain Base Sepolia + Stellar testnet trial by a freelance
+developer / remote contractor; see [docs/proofs.md](proofs.md)) are feedback,
+not customers or paying users. The cross-chain trial's role-only feedback
+included conditional WTP of **$5–9/month starter or pay-per-invoice**
+($19/month felt steep for a solo freelancer) — stated willingness-to-pay, not
+revenue. The target users are SMEs, exporters, freelancers, agencies and payment
+providers reconciling stablecoin invoices.
+
+The `/pricing` page currently shows the $19/$49 tiers and labels them
+**unvalidated** on the page and in the settlement report; the $5–9 starter tier
+is an additional unvalidated hypothesis from Trial 4 feedback. $5–9, $19 and $49
+are guesses, not validated market prices.
 
 ### Market feedback — 5 role-only replies (stated WTP, not revenue or users)
 
