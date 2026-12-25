@@ -202,7 +202,7 @@ function buildHtml(report) {
     <thead><tr><th>Tx</th><th>From</th><th>Amount</th><th>Memo</th></tr></thead>
     <tbody>${unmatchedRows}</tbody>
   </table>` : ''}
-  <p class="meta noprint">Honest limits: testnet only, 2 completed phone trials, zero paying users, zero revenue.
+  <p class="meta noprint">Honest limits: testnet only, 3 completed trials (all role-only; 2 phone, 1 laptop Varial extension), zero paying users, zero revenue.
      Pricing hypotheses ($19/$49) are unvalidated. See /pricing.</p>
 </body>
 </html>`;

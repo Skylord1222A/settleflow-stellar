@@ -113,7 +113,8 @@ test('honest labels: pricing hypothesis is labelled unvalidated; dashboard state
   assert.match(dash, /Honest limits/);
   assert.match(dash, /Testnet only/i);
   assert.match(dash, /Deterministic, not AI/i);
-  assert.match(dash, /2 completed phone trials/i);
+  assert.match(dash, /3 completed trials/i);
+  assert.match(dash, /role-only/i);
   assert.match(dash, /zero paying users/i);
   assert.match(dash, /zero revenue/i);
   assert.match(dash, /Neon Postgres persistence/i);
@@ -121,12 +122,14 @@ test('honest labels: pricing hypothesis is labelled unvalidated; dashboard state
   assert.match(dash, /seeded state/i);
 });
 
-test('honest labels: README limits reflect 2 completed phone trials, paying users/revenue, Neon persistence and Reset demo', () => {
+test('honest labels: README limits reflect 3 completed trials, paying users/revenue, Neon persistence and Reset demo', () => {
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   const proofs = fs.readFileSync(path.join(ROOT, 'docs', 'proofs.md'), 'utf8');
   const report = fs.readFileSync(path.join(ROOT, 'server', 'report.js'), 'utf8');
   const trial2 = JSON.parse(fs.readFileSync(path.join(ROOT, 'proofs', 'trial-2.json'), 'utf8'));
-  assert.match(readme, /2 completed phone trials/i);
+  const trial3 = JSON.parse(fs.readFileSync(path.join(ROOT, 'proofs', 'trial-3.json'), 'utf8'));
+  assert.match(readme, /3 completed trials/i);
+  assert.match(readme, /role-only/i);
   assert.match(readme, /zero paying users/i);
   assert.match(readme, /zero revenue/i);
   assert.match(readme, /Neon Postgres persistence/i);
@@ -134,25 +137,50 @@ test('honest labels: README limits reflect 2 completed phone trials, paying user
   assert.match(readme, /seeded state/i);
   assert.match(readme, /Testnet only/i);
   assert.match(readme, /Trial 2/i);
+  assert.match(readme, /Trial 3/i);
+  assert.match(readme, /Ops \/ Finance Lead \(crypto startup\)/);
+  assert.match(readme, /role only/i);
   assert.match(readme, /Studio ops\/agency manager/i);
   assert.match(readme, /WalletConnect/i);
   assert.match(readme, /Reown/i);
   assert.match(readme, /not claimed as built/i);
   assert.match(readme, /manual, SEP-7 and Base fallbacks remain/i);
   assert.match(proofs, /## Trial 2 — 2026-12-24 phone trial \(role-only\)/);
-  assert.match(proofs, /2 completed phone trials/i);
-  assert.match(proofs, /Trial 2 of \*\*2 completed real phone trials\*\*/);
+  assert.match(proofs, /## Trial 3 — 2026-12-25 WAT laptop trial \(role-only\)/);
+  assert.match(proofs, /3 completed trials/i);
+  assert.match(proofs, /Trial 2 of \*\*3 completed trials\*\*/);
+  assert.match(proofs, /Trial 3 of \*\*3 completed trials\*\*/);
   assert.match(proofs, /Studio ops\/agency manager/i);
+  assert.match(proofs, /Ops \/ Finance Lead \(crypto startup\)/);
+  assert.match(proofs, /LIVE Stellar testnet/i);
   assert.match(proofs, /projected `PARTIAL`\/`PAID`\/`OVERPAID`/);
-  assert.match(report, /2 completed phone trials/i);
+  assert.match(report, /3 completed trials/i);
+  assert.match(report, /role-only/i);
   const hashes = [
     '2a3dcfea76156caf50edf67f19661c6e93d7960ddd71475769b801d2040b19aa',
     'e012439c5739e01e947778f601e59381201a75d39bdd5bbc4d6c141b68855a4a',
     'aa1859a6cde7ee39ab27b32844c1ef6ce794c80bd5913feebeeec1f8bb9fcc45',
+  ];
+  const trial3Hashes = [
+    'a97094942283486ac3ef9c287288453546fcc22856602cd16ab40a246d07a0aa',
+    'a7ac4e3a7a629f5f592a6d7404545d5978abd19df41bd682438f94d378032e7c',
+    '66d7735ef3f3e8af5cebac1d72336ecd5713c2589bbbb29bbd69e8e1d1cf79af',
+    '598729d572f69217915446a6a42424d5f284f9547aff2000e20ddae846832913',
   ];
   for (const h of hashes) {
     assert.ok(readme.includes(h), `README missing Trial 2 tx ${h}`);
     assert.ok(proofs.includes(h), `docs/proofs.md missing Trial 2 tx ${h}`);
     assert.ok(JSON.stringify(trial2).includes(h), `proofs/trial-2.json missing Trial 2 tx ${h}`);
   }
+  for (const h of trial3Hashes) {
+    assert.ok(readme.includes(h), `README missing Trial 3 tx ${h}`);
+    assert.ok(proofs.includes(h), `docs/proofs.md missing Trial 3 tx ${h}`);
+    assert.ok(JSON.stringify(trial3).includes(h), `proofs/trial-3.json missing Trial 3 tx ${h}`);
+  }
+  assert.equal(trial3.trial, 3);
+  assert.equal(trial3.roleOnly, true);
+  assert.equal(trial3.testerNamePublished, false);
+  assert.equal(trial3.completedTrials, 3);
+  assert.equal(trial3.payingUsers, 0);
+  assert.equal(trial3.revenue, 0);
 });

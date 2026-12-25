@@ -1,0 +1,135 @@
+{
+  "trial": 3,
+  "date": "2026-12-25",
+  "timezone": "WAT (UTC+1)",
+  "network": "TESTNET",
+  "liveTestnetLabel": "LIVE Stellar testnet (testnet only; no mainnet, no real funds); no Soroban attestation submitted",
+  "testType": "laptop Varial extension",
+  "commit": "c5d8fda",
+  "roleOnly": true,
+  "testerRole": "Ops / Finance Lead (crypto startup)",
+  "testerNamePublished": false,
+  "publicQuotePermission": "Yes, role only; no name or photo published",
+  "trialLabel": "Completed role-only laptop Varial extension trial; feedback, not a customer, signup or payment.",
+  "completedTrials": 3,
+  "completedPhoneTrials": 2,
+  "completedLaptopExtensionTrials": 1,
+  "payingUsers": 0,
+  "revenue": 0,
+  "receivingWallet": "GCZCUSAE2MO6WOEEGG5UMPA5ZZ4K6SZO2SW24HATXTYZ4YCFE63VX7GK",
+  "evidence": {
+    "invoices": [
+      {
+        "invoiceMemo": "SF-U8UMVR",
+        "customer": "loving crop",
+        "invoiceAmount": "2.0 XLM",
+        "receivedAmount": "2.0 XLM",
+        "status": "PAID",
+        "paymentCount": 1,
+        "payPageTxPrefix": "a97094942283...",
+        "payments": [
+          {
+            "txHash": "a97094942283486ac3ef9c287288453546fcc22856602cd16ab40a246d07a0aa",
+            "amount": "2.0000000 XLM",
+            "ledger": 6425848,
+            "ledgerCreatedAt": "2026-12-24T22:54:59Z",
+            "horizonVerified": true,
+            "horizonSuccessful": true,
+            "horizonMemo": "SF-U8UMVR"
+          }
+        ]
+      },
+      {
+        "invoiceMemo": "SF-ZXTSMB",
+        "customer": "loving crop a",
+        "invoiceAmount": "2.0 XLM",
+        "receivedAmount": "2.0 XLM",
+        "statusFlow": "PARTIAL -> PAID",
+        "status": "PAID",
+        "paymentCount": 2,
+        "partialTxPrefix": "a7ac4e3a7a62...",
+        "payments": [
+          {
+            "txHash": "a7ac4e3a7a629f5f592a6d7404545d5978abd19df41bd682438f94d378032e7c",
+            "amount": "1.0000000 XLM",
+            "ledger": 6426314,
+            "ledgerCreatedAt": "2026-12-24T23:33:49Z",
+            "horizonVerified": true,
+            "horizonSuccessful": true,
+            "horizonMemo": "SF-ZXTSMB"
+          },
+          {
+            "txHash": "66d7735ef3f3e8af5cebac1d72336ecd5713c2589bbbb29bbd69e8e1d1cf79af",
+            "amount": "1.0000000 XLM",
+            "ledger": 6426320,
+            "ledgerCreatedAt": "2026-12-24T23:34:19Z",
+            "horizonVerified": true,
+            "horizonSuccessful": true,
+            "horizonMemo": "SF-ZXTSMB"
+          }
+        ]
+      },
+      {
+        "invoiceMemo": "SF-MEZJEJ",
+        "customer": "loving crop b",
+        "invoiceAmount": "2.0 XLM",
+        "receivedAmount": "5.0 XLM",
+        "status": "OVERPAID",
+        "paymentCount": 1,
+        "payments": [
+          {
+            "txHash": "598729d572f69217915446a6a42424d5f284f9547aff2000e20ddae846832913",
+            "amount": "5.0000000 XLM",
+            "ledger": 6426347,
+            "ledgerCreatedAt": "2026-12-24T23:36:34Z",
+            "horizonVerified": true,
+            "horizonSuccessful": true,
+            "horizonMemo": "SF-MEZJEJ"
+          }
+        ]
+      }
+    ],
+    "reportAndCsvChecked": {
+      "checked": true,
+      "reportJson": {
+        "invoiceCount": 13,
+        "statusTotals": {
+          "UNPAID": 4,
+          "PARTIAL": 2,
+          "PAID": 5,
+          "OVERPAID": 2
+        },
+        "unmatchedPaymentCount": 2
+      },
+      "csvRows": 13,
+      "csvIncludesFullTxHashes": true
+    },
+    "horizonVerification": {
+      "method": "GET https://horizon-testnet.stellar.org/transactions/<full-tx-hash> for all four hashes; each returned HTTP 200 with successful: true, matching memo, and ledger details",
+      "allHashesFullFromApiAndReport": true,
+      "allSuccessful": true,
+      "allMemosMatch": true
+    },
+    "sorobanAttestationSubmitted": false,
+    "sorobanAttestationNote": "No Soroban attestation was submitted for Trial 3 invoices; hosted demo auto-attestation is disabled for safety."
+  },
+  "feedback": [
+    "Desktop Varial extension flow was smooth.",
+    "Full, partial-to-remaining, and overpaid flows worked by editing the amount before signing.",
+    "Dashboard PAID, PARTIAL -> PAID, and OVERPAID statuses were accurate.",
+    "Memo was added automatically by the Varial extension flow.",
+    "Projected status was clear.",
+    "Report and CSV were clean for bookkeeping."
+  ],
+  "frictionsFoundAndFixed": [
+    {
+      "issue": "Amount was initially locked to the remaining balance, blocking partial and overpaid payments through the extension.",
+      "fix": "Editable buyer amount before signing, defaulting to the remaining balance, applied to manual, Varial extension and Base flows; destination, asset, issuer and memo stay locked from the invoice."
+    },
+    {
+      "issue": "\"Not confirmed on-chain\" wording was confusing after a payment succeeded.",
+      "fix": "Dashboard now distinguishes Horizon payment status from Soroban attestation and shows \"Payment on Horizon · Soroban attestation not submitted\" when no attestation was submitted."
+    }
+  ],
+  "conditionalWtp": "$19/month because the desktop extension, automatic memo, and CSV/settlement exports cut manual bookkeeping; stated willingness-to-pay, not revenue"
+}

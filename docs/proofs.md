@@ -91,10 +91,10 @@ reconstruction against chain state; no offline test is labelled live.
 
 ## Trial 1 — 2026-12-24 phone trial (role-only)
 
-**Label:** Trial 1 of **2 completed real phone trials** on testnet, carried out
-by a role-only **Web3 developer/tester** (tester name not published). This is
-not a paying customer, signup, or revenue. **Zero paying users and zero revenue
-remain.**
+**Label:** Trial 1 of **3 completed trials** on testnet (2 phone trials and 1
+laptop Varial extension trial), carried out by a role-only **Web3
+developer/tester** (tester name not published). This is not a paying customer,
+signup, or revenue. **Zero paying users and zero revenue remain.**
 
 | Case | Invoice memo | Path / asset | Observed result | Notes |
 |---|---|---|---|---|
@@ -133,10 +133,10 @@ price). **Zero paying users, zero revenue.**
 
 ## Trial 2 — 2026-12-24 phone trial (role-only)
 
-**Label:** Trial 2 of **2 completed real phone trials** on testnet, carried out
-by a role-only **Studio ops/agency manager** (tester name not published). This
-is not a paying customer, signup, or revenue. **Zero paying users and zero
-revenue remain.**
+**Label:** Trial 2 of **3 completed trials** on testnet (2 phone trials and 1
+laptop Varial extension trial), carried out by a role-only
+**Studio ops/agency manager** (tester name not published). This is not a paying
+customer, signup, or revenue. **Zero paying users and zero revenue remain.**
 
 | Step / case | Invoice / memo | Observed result | Evidence / notes |
 |---|---|---|---|
@@ -177,6 +177,81 @@ for this update.
 connect/sign. Reown dashboard maintenance blocked project ID creation on 24 Dec
 2026, so this upgrade is **not claimed as built**. The manual copy panel, Base
 Sepolia flow and SEP-7 button/QR remain in place.
+
+## Trial 3 — 2026-12-25 WAT laptop trial (role-only)
+
+**Label:** Trial 3 of **3 completed trials** on testnet (2 phone trials and 1
+laptop Varial extension trial), carried out on a laptop with the **Varial
+extension** by a role-only **Ops / Finance Lead (crypto startup)** (tester name
+and photo not published; public quote permission **role only**). This is not a
+paying customer, signup, or revenue. **Zero paying users and zero revenue
+remain.**
+
+| Field | Trial 3 record |
+|---|---|
+| Date | **2026-12-25 WAT** (UTC+1). Testnet ledger timestamps span `2026-12-24T22:54:59Z`–`2026-12-24T23:36:34Z`, i.e. 2026-12-24 23:54:59 WAT to 2026-12-25 00:36:34 WAT. |
+| Commit | `c5d8fda` (tested build: editable buyer amount, Base-before-SEP-7 phone order, dashboard attestation wording). |
+| Live testnet label | **LIVE Stellar testnet** (testnet only; no mainnet, no real funds). Laptop **Varial extension** trial. No Soroban attestation was submitted for these invoices; hosted demo auto-attestation is disabled for safety. |
+| Tester role | **Ops / Finance Lead (crypto startup)** — role-only. Tester name and photo are private and not published. |
+| Public quote permission | **Yes — role only**, no name or photo. |
+| Receiving wallet | `GCZCUSAE2MO6WOEEGG5UMPA5ZZ4K6SZO2SW24HATXTYZ4YCFE63VX7GK` |
+| Counts / WTP | **3 completed trials, 0 paying users, 0 revenue.** Conditional WTP **$19/month** (stated willingness-to-pay, not revenue). |
+| Evidence file | [`proofs/trial-3.json`](../proofs/trial-3.json) |
+
+**Invoices, statuses and verified full transaction hashes:**
+
+| Invoice memo | Customer label | Invoice | Received | Observed status | Verified full tx hash(es) | Horizon check |
+|---|---|---|---|---|---|---|
+| `SF-U8UMVR` | loving crop | 2.0 XLM | 2.0 XLM | **`PAID`** (1 payment; pay page tx prefix `a97094942283...`) | [`a97094942283486ac3ef9c287288453546fcc22856602cd16ab40a246d07a0aa`](https://stellar.expert/explorer/testnet/tx/a97094942283486ac3ef9c287288453546fcc22856602cd16ab40a246d07a0aa) | HTTP 200, `successful: true`, memo `SF-U8UMVR`, ledger 6425848, `2026-12-24T22:54:59Z` |
+| `SF-ZXTSMB` | loving crop a | 2.0 XLM | 1.0 XLM + 1.0 XLM = 2.0 XLM | **`PARTIAL -> PAID`** (2 payments; partial tx prefix `a7ac4e3a7a62...`) | partial 1.0 XLM [`a7ac4e3a7a629f5f592a6d7404545d5978abd19df41bd682438f94d378032e7c`](https://stellar.expert/explorer/testnet/tx/a7ac4e3a7a629f5f592a6d7404545d5978abd19df41bd682438f94d378032e7c); remaining 1.0 XLM [`66d7735ef3f3e8af5cebac1d72336ecd5713c2589bbbb29bbd69e8e1d1cf79af`](https://stellar.expert/explorer/testnet/tx/66d7735ef3f3e8af5cebac1d72336ecd5713c2589bbbb29bbd69e8e1d1cf79af) | both HTTP 200, `successful: true`, memo `SF-ZXTSMB`, ledgers 6426314 and 6426320, `2026-12-24T23:33:49Z` and `2026-12-24T23:34:19Z` |
+| `SF-MEZJEJ` | loving crop b | 2.0 XLM | 5.0 XLM | **`OVERPAID`** (1 payment) | [`598729d572f69217915446a6a42424d5f284f9547aff2000e20ddae846832913`](https://stellar.expert/explorer/testnet/tx/598729d572f69217915446a6a42424d5f284f9547aff2000e20ddae846832913) | HTTP 200, `successful: true`, memo `SF-MEZJEJ`, ledger 6426347, `2026-12-24T23:36:34Z` |
+
+Full hashes above were taken from the live `/api/invoices` response and
+`/api/report.csv`, then verified directly against Horizon; no full hash was
+invented from a displayed prefix. The prefixes shown for pay-page display are
+labelled as prefixes only.
+
+**Report and CSV checked:** live `GET /api/report.json` returned **13 invoices**:
+**5 `PAID`**, **2 `PARTIAL`**, **2 `OVERPAID`**, **4 `UNPAID`**, and **2
+unmatched payments**. The downloaded `GET /api/report.csv` had **14 lines**
+(header + 13 invoice rows) and included the exact full hashes, received amounts,
+statuses and receiving wallet for the three Trial 3 invoices. Report/CSV were
+clean for bookkeeping feedback (below).
+
+**Feedback (role-only):**
+
+- Desktop **Varial extension** flow was smooth.
+- Full payment, partial → remaining payment, and overpaid payment (by editing
+  the amount before signing) all worked; dashboard showed **`PAID`**,
+  **`PARTIAL` → `PAID`**, and **`OVERPAID`** accurately.
+- Memo was added automatically; projected status was clear.
+- Report and CSV download were clean for bookkeeping.
+- Confusing issues found and fixed: the amount was initially locked to the
+  remaining balance, which blocked partial/overpaid payments through the
+  extension → fixed with editable buyer amount before signing; **"Not confirmed
+  on-chain"** wording was confusing after payment succeeded → fixed dashboard
+  wording (`Payment on Horizon · Soroban attestation not submitted` for
+  unattested Horizon-paid rows).
+- Conditional WTP **$19/month** because the desktop extension, automatic memo
+  and CSV/settlement exports cut manual bookkeeping (**stated
+  willingness-to-pay, not revenue**). **Zero paying users and zero revenue
+  remain.**
+
+**Reproduction / check method** (read-only; no live signing, payment,
+attestation submission or secret changes were made for this docs update):
+
+```bash
+curl -s "https://settleflow-stellar.onrender.com/api/invoices?token=demo-merchant-token"
+curl -s "https://settleflow-stellar.onrender.com/api/report.json?token=demo-merchant-token"
+curl -s "https://settleflow-stellar.onrender.com/api/report.csv?token=demo-merchant-token"
+curl -s "https://horizon-testnet.stellar.org/transactions/<full-tx-hash>"
+```
+
+Check `SF-U8UMVR`, `SF-ZXTSMB` and `SF-MEZJEJ` in the invoices response and CSV,
+confirm the report summary totals, and verify each full hash at the Horizon
+`/transactions/<hash>` endpoint (HTTP 200, `successful: true`, matching memo
+`SF-...`, ledger/time above). The hosted `demo-merchant-token` is the documented
+public demo token.
 
 ## Adversarial audit batch — 2026-12-24 (offline only)
 
@@ -713,7 +788,8 @@ before exposing any verified attestation link (dashboard labels it **Verify atte
   `c87fea5ed5642253c1ff5640e9767b1c9e85496b82e32fc5338f6696f22b3099`) remains
   historical/legacy only.
 
-Testnet only, 2 completed phone trials, zero paying users and zero revenue.
+Testnet only, 3 completed trials (all role-only; 2 phone, 1 laptop Varial
+extension), zero paying users and zero revenue.
 
 ## Automatic on-chain attestation (Phase 3)
 
@@ -805,6 +881,13 @@ judge path and proof summary.
   `test/step4.test.js`: 33/33); `cargo test` **11/11** passed, 0 failed,
   exit 0. Wording only — no payment logic changes and no live signing,
   payments, attestation writes or secret changes.
+- Trial 3 docs + honest-limits update (2026-12-25, pre-commit working tree):
+  **628/628** passed, 0 failed, exit 0 (targeted `test/step4.test.js`,
+  `test/phase6.test.js`, `test/hard100.test.js`, `test/attestation.test.js`,
+  `test/ui-clarity.test.js`: **137/137**); `cargo test` **11/11** passed, 0
+  failed, exit 0. Docs/tests only — no live signing or payments, no attestation
+  submission, no secret changes; Trial 3 invoices/hashes were verified read-only
+  from the live API/CSV and Horizon.
 - Soroban contract tests: **11/11** passed (`cargo test --manifest-path
   contracts/settlement-registry/Cargo.toml`).
 

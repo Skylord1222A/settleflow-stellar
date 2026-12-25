@@ -87,7 +87,7 @@ machine-readable evidence in `proofs/`.
 
 Fresh live batch (2026-12-24): **11/11 cases passed** on **LIVE Stellar testnet / Base Sepolia** (A–K: XLM exact/partial/overpay/wrong-memo + resolve, USDC test-token exact/partial, XLM→USDC path payment, replay with no double-counting, Base Sepolia CCTP exact + wrong-memo resolve, canonical Soroban attestation read-back **30/30**). Spent `2.1105238` XLM, invoiced `1.849844` test-token USDC, burned `1.2` Base Sepolia USDC; all caps OK. The proof file was reconstructed read-only after an original proof-write crash (documented honestly; no new transactions during reconstruction): [`proofs/live-testnet-batch-2026-12-24.json`](proofs/live-testnet-batch-2026-12-24.json); full table in [docs/proofs.md](docs/proofs.md).
 
-**Trial 1 (2026-12-24, real phone trial — role-only Web3 dev/tester; 1 of 2 completed phone trials):**
+**Trial 1 (2026-12-24, real phone trial — role-only Web3 dev/tester; 1 of 3 completed trials):**
 one tester completed a real phone trial on testnet (`SF-T5ZUW2`, Base Sepolia →
 Stellar `PAID`), plus two manual-settlement cases (`SF-ND4WMJ` XLM without
 memo arrived `PARTIAL -> PAID`, `SF-WRCDPB` `OVERPAID`). Report and CSV were
@@ -103,7 +103,7 @@ before Base approve/burn plus pay-page/dashboard warnings and re-check on
 resume, and clearer hosted `CROSSCHAIN_RELAYER_SECRET` setup/error wording.
 Tester name is not published. Details: [docs/proofs.md](docs/proofs.md#trial-1--2026-12-24-phone-trial-role-only).
 
-**Trial 2 (2026-12-24, real phone trial — role-only Studio ops/agency manager; 2 of 2 completed phone trials):**
+**Trial 2 (2026-12-24, real phone trial — role-only Studio ops/agency manager; 2 of 3 completed trials):**
 a second role-only tester (Studio ops/agency manager, name not published)
 completed a real phone trial on testnet. Evidence: verified `SF-KTBXNV` on
 Stellar; resolved wrong-memo `SF-NOPE99` to `SF-NOPE98` (`PAID`); created
@@ -130,6 +130,40 @@ connect/sign. Reown dashboard maintenance blocked project ID creation on 24 Dec,
 so this is not claimed as built; manual, SEP-7 and Base fallbacks remain (Base shown before SEP-7 on phone). Details:
 [docs/proofs.md](docs/proofs.md#trial-2--2026-12-24-phone-trial-role-only).
 
+**Trial 3 (2026-12-25 WAT, laptop Varial extension trial — role-only Ops / Finance Lead (crypto startup); 3 of 3 completed trials):**
+a third role-only tester (Ops / Finance Lead at a crypto startup; public quote
+permission **role only**, name and photo not published) completed a laptop
+**Varial extension** trial on **LIVE Stellar testnet** (testnet only; no real
+funds; no Soroban attestation submitted) at tested commit `c5d8fda`. Three XLM
+invoices were paid to receiving wallet
+`GCZCUSAE2MO6WOEEGG5UMPA5ZZ4K6SZO2SW24HATXTYZ4YCFE63VX7GK`: `SF-U8UMVR` (2.0
+XLM invoiced, 2.0 received, **`PAID`**, pay-page tx prefix `a97094942283...`,
+full tx
+[`a97094942283486ac3ef9c287288453546fcc22856602cd16ab40a246d07a0aa`](https://stellar.expert/explorer/testnet/tx/a97094942283486ac3ef9c287288453546fcc22856602cd16ab40a246d07a0aa));
+`SF-ZXTSMB` (2.0 XLM invoiced, partial 1.0 then remaining 1.0, **`PARTIAL ->
+PAID`**, 2 payments, partial tx prefix `a7ac4e3a7a62...`, full txs
+[`a7ac4e3a7a629f5f592a6d7404545d5978abd19df41bd682438f94d378032e7c`](https://stellar.expert/explorer/testnet/tx/a7ac4e3a7a629f5f592a6d7404545d5978abd19df41bd682438f94d378032e7c)
+and
+[`66d7735ef3f3e8af5cebac1d72336ecd5713c2589bbbb29bbd69e8e1d1cf79af`](https://stellar.expert/explorer/testnet/tx/66d7735ef3f3e8af5cebac1d72336ecd5713c2589bbbb29bbd69e8e1d1cf79af));
+`SF-MEZJEJ` (2.0 XLM invoiced, 5.0 received, **`OVERPAID`**, full tx
+[`598729d572f69217915446a6a42424d5f284f9547aff2000e20ddae846832913`](https://stellar.expert/explorer/testnet/tx/598729d572f69217915446a6a42424d5f284f9547aff2000e20ddae846832913)).
+All four full hashes came from live `/api/invoices`/`/api/report.csv` and were
+checked on Horizon (HTTP 200, `successful: true`, matching memo); none were
+invented from prefixes. Live report checked: **13 invoices — 5 `PAID`, 2
+`PARTIAL`, 2 `OVERPAID`, 4 `UNPAID`, 2 unmatched**; CSV downloaded/checked (14
+lines: header + 13 rows) with the exact full hashes. Feedback: desktop Varial
+extension flow smooth; full, partial→remaining and overpaid by editing amount
+before signing worked; dashboard `PAID`/`PARTIAL`→`PAID`/`OVERPAID` statuses
+accurate; memo automatic; projected status clear; report/CSV clean for
+bookkeeping. Fixes from this trial: editable buyer amount before signing (old
+remaining-locked amount blocked partial/overpaid through the extension) and
+clearer dashboard wording (`Payment on Horizon · Soroban attestation not
+submitted` instead of confusing "Not confirmed on-chain"). Conditional WTP
+**$19/month** because the desktop extension, automatic memo and CSV/settlement
+exports cut manual bookkeeping (**not revenue**). **Zero paying users and zero
+revenue remain.** Details:
+[docs/proofs.md](docs/proofs.md#trial-3--2026-12-25-wat-laptop-trial-role-only).
+
 ## How to run
 
 Requires Node 24.11.0 (engines `>=22.12`) and Rust for contract tests.
@@ -147,13 +181,14 @@ Full API, layout and test detail: [docs/development.md](docs/development.md).
 
 ## Honest limits
 
-- **Testnet only; 2 completed phone trials, zero paying users and zero revenue.** No
-  mainnet, no real funds. Two completed role-only phone trials on testnet (Web3
-  developer/tester and studio ops/agency manager) are documented above and in
-  [docs/proofs.md](docs/proofs.md); they are feedback, not customers, signups or
-  payments. Pricing (`$19/$49` on `/pricing`) is an unvalidated hypothesis:
-  nobody has paid or signed up, and stated willingness-to-pay in
-  [docs/product.md](docs/product.md) is not revenue.
+- **Testnet only; 3 completed trials, zero paying users and zero revenue.** No
+  mainnet, no real funds. Three completed role-only trials on testnet (two phone
+  trials and one laptop Varial extension trial: Web3 developer/tester, studio
+  ops/agency manager, and ops/finance lead at a crypto startup) are documented
+  above and in [docs/proofs.md](docs/proofs.md); they are feedback, not
+  customers, signups or payments. Pricing (`$19/$49` on `/pricing`) is an
+  unvalidated hypothesis: nobody has paid or signed up, and stated
+  willingness-to-pay in [docs/product.md](docs/product.md) is not revenue.
 - **Resolve demo uses a seeded copy.** The `SF-NOPE99` → `SF-NOPE98` flow uses a
   clearly labelled seeded copy of a real testnet wrong-memo payment, not a new
   live payment; no new live resolution-attestation transaction is claimed.
