@@ -73,6 +73,26 @@ function manualVerifyUrl(inv) {
   return confirmed ? confirmed.attestation.verifyUrl : null;
 }
 
+function hasHorizonPayment(inv) {
+  if (!inv || typeof inv !== 'object') return false;
+  if (inv.status === 'PARTIAL' || inv.status === 'PAID' || inv.status === 'OVERPAID') return true;
+  if (Array.isArray(inv.payments) && inv.payments.length > 0) return true;
+  const received = inv.receivedAmount === undefined || inv.receivedAmount === null
+    ? ''
+    : String(inv.receivedAmount).trim();
+  return received !== '' && received !== '0' && received !== '0.0' && !/^0+(\.0+)?$/.test(received);
+}
+
+function attestationCell(inv, verifyUrl) {
+  if (verifyUrl) {
+    return `<a href="${verifyUrl}" target="_blank" rel="noopener">Verify attestation on Stellar ↗</a>`;
+  }
+  const label = hasHorizonPayment(inv)
+    ? 'Payment on Horizon · Soroban attestation not submitted'
+    : 'No payment on Horizon · Soroban attestation not submitted';
+  return `<em>${label}</em>`;
+}
+
 async function fetchTrustlineWarnings(invoices) {
   const wallets = [...new Set(invoices
     .filter((inv) => inv && inv.asset && inv.asset.code === 'USDC' && inv.receivingWallet)
@@ -121,9 +141,7 @@ async function refreshInvoices() {
         <td>${badge(inv.status)}${shortfallNote(inv)}${manualNote(inv)}${trustlineNote(inv, trustlineWarnings.get(inv.receivingWallet))}</td>
         <td>${inv.dueDate}</td>
         <td><a href="${escapeHtml(payPageHref(inv))}" target="_blank" rel="noopener">/pay/${escapeHtml(inv.memoCode)} ↗</a></td>
-        <td>${verifyUrl
-          ? `<a href="${verifyUrl}" target="_blank" rel="noopener">Verify on Stellar ↗</a>`
-          : '<em>not confirmed on-chain</em>'}</td>
+        <td>${attestationCell(inv, verifyUrl)}</td>
       </tr>`;
     }).join('');
   } catch (err) {

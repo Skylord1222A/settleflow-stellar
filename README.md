@@ -30,9 +30,9 @@ may cold-start after idle). The hosted demo sets the public demo merchant token
 in the host environment (`MERCHANT_TOKENS=demo-merchant-token=default`);
 `render.yaml` leaves it `sync: false` and no token is committed in git.
 
-1. **See the on-chain proof / Verify on Stellar.**
+1. **See the attestation proof / Verify attestation on Stellar.**
    Open the dashboard: https://settleflow-stellar.onrender.com/?token=demo-merchant-token
-   Find `SF-KTBXNV` (Exact Co, 5.0 XLM, `PAID`) and click **Verify on Stellar**
+   Find `SF-KTBXNV` (Exact Co, 5.0 XLM, `PAID`) and click **Verify attestation on Stellar**
    — it opens the real canonical-contract registration tx
    `4cb73b37080eba4be32869a30e5be16a6c088ca473bfd5c8d7da2e92bf0156a8` on
    stellar.expert. The same confirmed attestation and link appear on the buyer

@@ -661,14 +661,19 @@ test('watcher: attestation failure does not break scan summary and is persisted 
 // ---------------------------------------------------------------------------
 // F. UI + HTTP verify links
 
-test('ui: dashboard and pay page render escaped "Verify on Stellar" links', () => {
+test('ui: dashboard and pay page render attestation labels and escaped links', () => {
   const index = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
   assert.match(index, /<th>On-chain<\/th>/);
   assert.match(index, /colspan="8"/);
+  assert.match(index, /id="attestation-note"/);
+  assert.match(index, /Hosted demo auto-attestation is disabled for safety/);
+  assert.match(index, /Payment status comes from Horizon; seeded SF-KTBXNV shows confirmed attestation read-back/);
   const app = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
   assert.match(app, /inv\.verifyUrl/);
   assert.match(app, /escapeHtml\(inv\.verifyUrl\)/);
-  assert.match(app, /Verify on Stellar/);
+  assert.match(app, /Verify attestation on Stellar/);
+  assert.match(app, /Payment on Horizon · Soroban attestation not submitted/);
+  assert.doesNotMatch(app, /not confirmed on-chain/);
   assert.doesNotThrow(() => new vm.Script(app, { filename: 'app.js' }));
 
   const pay = fs.readFileSync(path.join(ROOT, 'public', 'pay.html'), 'utf8');
@@ -677,6 +682,60 @@ test('ui: dashboard and pay page render escaped "Verify on Stellar" links', () =
   assert.match(pay, /Verify on Stellar/);
   assert.match(pay, /function renderVerifyLink\(url\)/);
   assert.match(pay, /if \(!line \|\| !link\) return;/);
+});
+
+test('ui: dashboard labels Horizon-paid invoices and seeded attested invoice clearly', async () => {
+  const elements = {
+    '#invoice-table tbody': { innerHTML: '' },
+    '#scan-msg': { textContent: '' },
+    '#unmatched-table tbody': { innerHTML: '' },
+    '#wallet-list': { innerHTML: '' },
+    '#create-form': { addEventListener() {} },
+    '#wallet-form': { addEventListener() {} },
+    '#scan-btn': { addEventListener() {} },
+  };
+  const verifyUrl = EXPLORER_BASE + '/contract/' + CONTRACT_ID;
+  const invoices = [
+    {
+      memoCode: 'SF-PAID01', customer: 'Paid Co', amount: '10.0', receivedAmount: '10.0',
+      asset: XLM, status: 'PAID', dueDate: '2027-01-15', receivingWallet: WALLET_A,
+    },
+    {
+      memoCode: 'SF-KTBXNV', customer: 'Exact Co', amount: '5.0', receivedAmount: '5.0',
+      asset: XLM, status: 'PAID', dueDate: '2026-12-31', receivingWallet: WALLET_A, verifyUrl,
+    },
+    {
+      memoCode: 'SF-UNPAID', customer: 'Unpaid Co', amount: '1.0', receivedAmount: '0.0',
+      asset: XLM, status: 'UNPAID', dueDate: '2027-01-15', receivingWallet: WALLET_A,
+    },
+  ];
+  const responses = {
+    '/api/invoices': { invoices },
+    '/api/unmatched': { unmatched: [] },
+    '/api/wallets': { wallets: [] },
+  };
+  const context = {
+    document: {
+      querySelector: (sel) => elements[sel] || { innerHTML: '', textContent: '', addEventListener() {} },
+      createElement: () => ({ appendChild() {}, addEventListener() {} }),
+    },
+    location: { origin: 'https://settleflow.example' },
+    navigator: { clipboard: { writeText: async () => {} } },
+    fetch: async (url) => ({ ok: true, statusText: 'OK', json: async () => responses[url] || {} }),
+    FormData: class {},
+    console,
+  };
+  vm.createContext(context);
+  const source = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
+  new vm.Script(source, { filename: 'app.js' }).runInContext(context);
+  await context.refreshInvoices();
+
+  const html = elements['#invoice-table tbody'].innerHTML;
+  assert.match(html, /Payment on Horizon · Soroban attestation not submitted/);
+  assert.match(html, /No payment on Horizon · Soroban attestation not submitted/);
+  assert.match(html, /Verify attestation on Stellar/);
+  assert.ok(html.includes('href="' + verifyUrl + '"'));
+  assert.doesNotMatch(html, /not confirmed on-chain/i);
 });
 
 function payPageHtml() {

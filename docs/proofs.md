@@ -630,7 +630,7 @@ writes emitting no events.
 
 The hosted demo seeds the confirmed on-chain record for `SF-KTBXNV` from
 `proofs/onchain-registry.json` only, and validates the seeded invoice exactly
-before exposing any **Verify on Stellar** link (dashboard and full buyer page):
+before exposing any verified attestation link (dashboard labels it **Verify attestation on Stellar**; full buyer page uses **Verify on Stellar**):
 
 - Canonical contract `CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT`
   (proof `18/18 MATCH`, `allMatch: true`; deploy tx
@@ -738,12 +738,18 @@ logged, returned, or committed), the server attests automatically:
 - **Retries:** failed registrations/payments are persisted as `FAILED` with a
   truncated error and retried by `processPending()` on startup, on manual
   `POST /api/scan`, and on every background watcher cycle.
-- **Verify links:** dashboard rows and the buyer page (full private-token view
-  only) show **Verify on Stellar** only after that invoice or payment is
-  confirmed on-chain — the registration/attestation transaction when available,
-  otherwise the contract page for an already-on-chain record. Before
-  confirmation (unregistered, pending or failed) no success link is shown. The
-  minimal private buyer view without the token hides the link.
+- **Verify links and labels:** dashboard rows show **Verify attestation on Stellar**
+  only after that invoice or payment is confirmed on-chain — the
+  registration/attestation transaction when available, otherwise the contract
+  page for an already-on-chain record. Other dashboard rows use
+  **Payment on Horizon · Soroban attestation not submitted** (or **No payment on
+  Horizon · Soroban attestation not submitted** before payment), never the old
+  old unconfirmed label. The full buyer page shows **Verify on Stellar**
+  under the same confirmation rule. Before confirmation (unregistered, pending
+  or failed) no success link is shown; the minimal private buyer view without
+  the token hides the link. A dashboard note states that hosted demo
+  auto-attestation is disabled for safety and that payment status comes from
+  Horizon (seeded `SF-KTBXNV` shows confirmed attestation read-back).
 - **Disabled by default:** blank/unset `SOROBAN_OPERATOR_SECRET` disables
   automatic writes; unconfirmed invoices show no "Verify on Stellar" success
   link. The hosted Render demo configures no operator key, so it remains
@@ -793,6 +799,12 @@ judge path and proof summary.
   `test/base-pay.test.js` 41/41); `cargo test` **11/11** passed, 0 failed,
   exit 0. Offline only — no live signing or payments; Base burn/relayer/CCTP
   logic unchanged.
+- Dashboard attestation wording fix (2026-12-25, pre-commit working tree):
+  **628/628** passed, 0 failed, exit 0 (targeted `test/attestation.test.js`,
+  `test/ui-clarity.test.js`, `test/dashboard-pay-link.test.js`,
+  `test/step4.test.js`: 33/33); `cargo test` **11/11** passed, 0 failed,
+  exit 0. Wording only — no payment logic changes and no live signing,
+  payments, attestation writes or secret changes.
 - Soroban contract tests: **11/11** passed (`cargo test --manifest-path
   contracts/settlement-registry/Cargo.toml`).
 
