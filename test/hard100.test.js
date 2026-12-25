@@ -815,6 +815,7 @@ test('report: buildHtml has mobile viewport/responsive CSS, badges and summary c
   assert.match(html, /role-only/i);
   assert.match(html, /zero paying users/i);
   assert.match(html, /zero revenue/i);
+  assert.match(html, /Pricing hypotheses \(\$5–9\/\$19\/\$49\) are unvalidated/);
 });
 
 // ===========================================================================

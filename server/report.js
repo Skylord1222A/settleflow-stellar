@@ -203,7 +203,7 @@ function buildHtml(report) {
     <tbody>${unmatchedRows}</tbody>
   </table>` : ''}
   <p class="meta noprint">Honest limits: testnet only, 4 completed trials (all role-only; 2 phone, 1 laptop Varial extension, 1 cross-chain Base Sepolia + Stellar testnet), zero paying users, zero revenue.
-     Pricing hypotheses ($19/$49) are unvalidated. See /pricing.</p>
+     Pricing hypotheses ($5–9/$19/$49) are unvalidated. See /pricing.</p>
 </body>
 </html>`;
 }
