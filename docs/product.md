@@ -10,9 +10,13 @@ Pricing hypothesis, market feedback, and the deterministic matching/reporting ru
 | Business | **$49 / month** | **Unvalidated hypothesis** — nobody has paid |
 
 **Zero paying users. Zero revenue.** Nobody has signed up, nobody has paid $19
-or $49, and no merchant has processed a real invoice. Three role-only trials
-completed on testnet (two phone trials and one laptop Varial extension trial;
-see [docs/proofs.md](proofs.md)) are feedback, not customers or paying users.
+or $49, and no merchant has processed a real invoice. Four role-only trials
+completed on testnet (two phone trials, one laptop Varial extension trial and
+one cross-chain Base Sepolia + Stellar testnet trial by a freelance developer /
+remote contractor; see [docs/proofs.md](proofs.md)) are feedback, not customers
+or paying users. The cross-chain trial's role-only feedback included conditional
+WTP of **$5–9/month starter or pay-per-invoice** ($19/month felt steep for a solo
+freelancer) — stated willingness-to-pay, not revenue.
 The `/pricing` page exists to
 state the hypothesis honestly and labels it **unvalidated** on the page and in
 the settlement report. $19/$49 are guesses, not validated market prices.

@@ -1,0 +1,132 @@
+{
+  "trial": 4,
+  "date": "2026-12-25",
+  "timezone": "WAT (UTC+1)",
+  "network": "TESTNET",
+  "liveTestnetLabel": "LIVE Stellar testnet + Base Sepolia CCTP testnet (testnet only; no mainnet, no real funds); no Soroban attestation submitted",
+  "testType": "cross-chain Base Sepolia + Stellar testnet",
+  "commit": "52374d9",
+  "roleOnly": true,
+  "testerRole": "Freelance developer / remote contractor",
+  "testerNamePublished": false,
+  "customerLabelPublished": false,
+  "publicQuotePermission": "Yes, role only; no name, photo or customer label published",
+  "trialLabel": "Completed role-only cross-chain Base Sepolia + Stellar testnet trial; feedback, not a customer, signup or payment.",
+  "completedTrials": 4,
+  "completedPhoneTrials": 2,
+  "completedLaptopExtensionTrials": 1,
+  "completedCrossChainTrials": 1,
+  "payingUsers": 0,
+  "revenue": 0,
+  "receivingWallet": "GBM6XPTZ7GJFZY4A32EAFDGSLWA4NST4BQWLZ7HGUTJZZUHAAQV5763F",
+  "usdcIssuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "evidence": {
+    "invoices": [
+      {
+        "invoiceMemo": "SF-RT5QFH",
+        "invoiceAmount": "5.0 USDC",
+        "receivedAmount": "5.0 USDC",
+        "status": "PAID",
+        "paymentCount": 1,
+        "source": "Base CCTP",
+        "baseBurnTxHash": "0xf59e7e79f5de789f9bb2fc62c3a49ef925d5cc1561566d33d9d34e52eee3e8af",
+        "baseBurnAmount": "5.00065 USDC",
+        "cctpFeeExecuted": "0.00065 USDC",
+        "netMintedAmount": "5.0 USDC",
+        "baseBurnBlock": 76180102,
+        "baseBurnTime": "2026-12-25T00:18:09Z",
+        "stellarMintTxHash": "a9b6116bbe5aef806b3e92b85808e56e6b201c81d40dff5506974a8087a42148",
+        "stellarMintLedger": 6426848,
+        "stellarMintTime": "2026-12-25T00:18:19Z",
+        "memoVia": "CCTP hookData (Stellar tx memo_type: none)",
+        "horizonVerified": true,
+        "horizonSuccessful": true
+      },
+      {
+        "invoiceMemo": "SF-MB2GVV",
+        "invoiceAmount": "3.0 USDC",
+        "receivedAmount": "3.0 USDC",
+        "statusFlow": "PARTIAL -> PAID",
+        "status": "PAID",
+        "paymentCount": 2,
+        "source": "mixed Base CCTP + Stellar",
+        "baseBurnTxHash": "0x34838f862c48bd315c705f82ef63e5caa602d75340d359c293c0c7b7c8ff4578",
+        "baseBurnAmount": "2.00026 USDC",
+        "cctpFeeExecuted": "0.00026 USDC",
+        "netMintedAmount": "2.0 USDC",
+        "stellarMintTxHash": "70933db2affb42b81320276e7906e79b99301b265e38f70ef25426dcc6e3e447",
+        "stellarMintLedger": 6426886,
+        "stellarMintTime": "2026-12-25T00:21:29Z",
+        "stellarCompletionTxHash": "8b8e4cf212e0b24e74dc4abd723bc282824c0124c0382867ab92a3fe5293bf5b",
+        "stellarCompletionAmount": "1.0000000 USDC",
+        "stellarCompletionMemo": "SF-MB2GVV",
+        "stellarCompletionLedger": 6426966,
+        "stellarCompletionTime": "2026-12-25T00:28:09Z",
+        "horizonVerified": true,
+        "horizonSuccessful": true
+      },
+      {
+        "invoiceMemo": "SF-Q7JM67",
+        "invoiceAmount": "10.0 USDC",
+        "receivedAmount": "10.0 USDC",
+        "status": "PAID",
+        "paymentCount": 1,
+        "source": "Base CCTP",
+        "baseBurnTxHash": "0x39c638bd6f8ca226e3fb27d1d67f0cfd1ae8b62102eabbe356ef24b651302b4a",
+        "baseBurnAmount": "10.0013 USDC",
+        "cctpFeeExecuted": "0.0013 USDC",
+        "netMintedAmount": "10.0 USDC",
+        "baseBurnBlock": 76185360,
+        "baseBurnTime": "2026-12-25T00:35:40Z",
+        "stellarMintTxHash": "330fe746753bbab0ce1898ff377381d0547bbe202596f8c5dc807568e07df04d",
+        "stellarMintLedger": 6427059,
+        "stellarMintTime": "2026-12-25T00:35:54Z",
+        "memoVia": "CCTP hookData (Stellar tx memo_type: none)",
+        "horizonVerified": true,
+        "horizonSuccessful": true
+      }
+    ],
+    "totalReceived": "18.0 USDC testnet",
+    "reportAndCsvChecked": {
+      "checked": true,
+      "reportJson": {
+        "invoiceCount": 13,
+        "statusTotals": {
+          "UNPAID": 4,
+          "PARTIAL": 2,
+          "PAID": 6,
+          "OVERPAID": 1
+        },
+        "unmatchedPaymentCount": 2
+      },
+      "csvRows": 13,
+      "csvLines": 14,
+      "csvIncludesFullTxHashes": true
+    },
+    "horizonVerification": {
+      "method": "GET https://horizon-testnet.stellar.org/transactions/<full-tx-hash> for all four Stellar hashes (three CCTP mints and one Stellar completion); each returned HTTP 200 with successful: true; CCTP mint memo binding is in CCTP hookData and the forwarder event, and the Stellar completion carries memo SF-MB2GVV",
+      "allHashesFullFromApiAndIris": true,
+      "allSuccessful": true,
+      "memosVerified": true
+    },
+    "baseBurnVerification": {
+      "method": "Base Sepolia RPC receipt status 0x1 plus Circle Iris attestation status complete with destinationMintTxHash matching each Stellar mint tx",
+      "allSuccessful": true,
+      "allDestinationMintsMatch": true
+    },
+    "sorobanAttestationSubmitted": false,
+    "sorobanAttestationNote": "No Soroban attestation was submitted for Trial 4 invoices; hosted demo auto-attestation is disabled for safety."
+  },
+  "feedback": [
+    "Cross-chain Base Sepolia -> Stellar testnet worked for full Base CCTP payments and a mixed Base + Stellar completion.",
+    "Dashboard showed PAID for all three invoices; the mixed 3.0 USDC invoice showed PARTIAL -> PAID.",
+    "Memo was carried automatically from Base through the CCTP hook.",
+    "Reconciliation was clean for Base-only and Base+Stellar payments.",
+    "Report and CSV were straightforward."
+  ],
+  "requestedImprovements": [
+    "Waiting for the CCTP Stellar mint felt uncertain; tester wants live progress such as \"Bridging / Waiting for Stellar mint...\".",
+    "The USDC trustline must be set before transfer; non-technical users may trip if it is not flagged upfront."
+  ],
+  "conditionalWtp": "$5-9/month starter or pay-per-invoice; $19/month steep for a solo freelancer; stated willingness-to-pay, not revenue"
+}

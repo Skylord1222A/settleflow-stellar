@@ -91,8 +91,9 @@ reconstruction against chain state; no offline test is labelled live.
 
 ## Trial 1 — 2026-12-24 phone trial (role-only)
 
-**Label:** Trial 1 of **3 completed trials** on testnet (2 phone trials and 1
-laptop Varial extension trial), carried out by a role-only **Web3
+**Label:** Trial 1 of **4 completed trials** on testnet (2 phone trials, 1
+laptop Varial extension trial and 1 cross-chain Base Sepolia + Stellar testnet
+trial), carried out by a role-only **Web3
 developer/tester** (tester name not published). This is not a paying customer,
 signup, or revenue. **Zero paying users and zero revenue remain.**
 
@@ -133,8 +134,9 @@ price). **Zero paying users, zero revenue.**
 
 ## Trial 2 — 2026-12-24 phone trial (role-only)
 
-**Label:** Trial 2 of **3 completed trials** on testnet (2 phone trials and 1
-laptop Varial extension trial), carried out by a role-only
+**Label:** Trial 2 of **4 completed trials** on testnet (2 phone trials, 1
+laptop Varial extension trial and 1 cross-chain Base Sepolia + Stellar testnet
+trial), carried out by a role-only
 **Studio ops/agency manager** (tester name not published). This is not a paying
 customer, signup, or revenue. **Zero paying users and zero revenue remain.**
 
@@ -187,8 +189,9 @@ proof).
 
 ## Trial 3 — 2026-12-25 WAT laptop trial (role-only)
 
-**Label:** Trial 3 of **3 completed trials** on testnet (2 phone trials and 1
-laptop Varial extension trial), carried out on a laptop with the **Varial
+**Label:** Trial 3 of **4 completed trials** on testnet (2 phone trials, 1
+laptop Varial extension trial and 1 cross-chain Base Sepolia + Stellar testnet
+trial), carried out on a laptop with the **Varial
 extension** by a role-only **Ops / Finance Lead (crypto startup)** (tester name
 and photo not published; public quote permission **role only**). This is not a
 paying customer, signup, or revenue. **Zero paying users and zero revenue
@@ -202,7 +205,7 @@ remain.**
 | Tester role | **Ops / Finance Lead (crypto startup)** — role-only. Tester name and photo are private and not published. |
 | Public quote permission | **Yes — role only**, no name or photo. |
 | Receiving wallet | `GCZCUSAE2MO6WOEEGG5UMPA5ZZ4K6SZO2SW24HATXTYZ4YCFE63VX7GK` |
-| Counts / WTP | **3 completed trials, 0 paying users, 0 revenue.** Conditional WTP **$19/month** (stated willingness-to-pay, not revenue). |
+| Counts / WTP | **4 completed trials, 0 paying users, 0 revenue.** Conditional WTP **$19/month** (stated willingness-to-pay, not revenue). |
 | Evidence file | [`proofs/trial-3.json`](../proofs/trial-3.json) |
 
 **Invoices, statuses and verified full transaction hashes:**
@@ -259,6 +262,96 @@ confirm the report summary totals, and verify each full hash at the Horizon
 `/transactions/<hash>` endpoint (HTTP 200, `successful: true`, matching memo
 `SF-...`, ledger/time above). The hosted `demo-merchant-token` is the documented
 public demo token.
+
+## Trial 4 — 2026-12-25 WAT cross-chain trial (role-only)
+
+**Label:** Trial 4 of **4 completed trials** on testnet (2 phone trials, 1
+laptop Varial extension trial and 1 cross-chain Base Sepolia + Stellar testnet
+trial), carried out as a **cross-chain Base Sepolia + Stellar testnet** trial by
+a role-only **Freelance developer / remote contractor** (tester name, photo and
+customer label not published; public quote permission **role only**). This is
+not a paying customer, signup, or revenue. **Zero paying users and zero revenue
+remain.**
+
+| Field | Trial 4 record |
+|---|---|
+| Date | **2026-12-25 WAT** (UTC+1). Testnet timestamps span `2026-12-25T00:18:09Z`–`2026-12-25T00:35:54Z`, i.e. 2026-12-25 01:18:09–01:35:54 WAT; invoices were created `00:15:02Z`–`00:30:11Z`. |
+| Commit | `52374d9` (tested build: SEP-7 removed from the buyer flow; Trial 4 cross-chain Base CCTP + Stellar payments). |
+| Live testnet label | **LIVE Base Sepolia CCTP + Stellar testnet** (testnet only; no mainnet, no real funds). No Soroban attestation was submitted for these invoices; hosted demo auto-attestation is disabled for safety. |
+| Tester role | **Freelance developer / remote contractor** — role-only. Tester name and photo are private and not published. Customer labels are private and omitted. |
+| Public quote permission | **Yes — role only**, no name, photo or customer label. |
+| Receiving wallet | `GBM6XPTZ7GJFZY4A32EAFDGSLWA4NST4BQWLZ7HGUTJZZUHAAQV5763F` |
+| USDC issuer | `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` |
+| Counts / WTP | **4 completed trials, 0 paying users, 0 revenue.** Conditional WTP **$5–9/month starter or pay-per-invoice**; **$19/month steep for a solo freelancer** (stated willingness-to-pay, not revenue). |
+| Evidence file | [`proofs/trial-4.json`](../proofs/trial-4.json) |
+
+**Invoices, statuses and verified full transaction hashes** (customer labels
+intentionally omitted):
+
+| Invoice memo | Invoice | Received | Observed status / source | Verified Base burn hash(es) | Verified Stellar tx hash(es) | Horizon / CCTP check |
+|---|---|---|---|---|---|---|
+| `SF-RT5QFH` | 5.0 USDC | 5.0 USDC | **`PAID`** (1 payment, full Base CCTP) | [`0xf59e7e79f5de789f9bb2fc62c3a49ef925d5cc1561566d33d9d34e52eee3e8af`](https://sepolia.basescan.org/tx/0xf59e7e79f5de789f9bb2fc62c3a49ef925d5cc1561566d33d9d34e52eee3e8af) — burn 5.00065 USDC, fee 0.00065 USDC | Stellar mint [`a9b6116bbe5aef806b3e92b85808e56e6b201c81d40dff5506974a8087a42148`](https://stellar.expert/explorer/testnet/tx/a9b6116bbe5aef806b3e92b85808e56e6b201c81d40dff5506974a8087a42148) | Base receipt status `0x1`, block 76180102, `2026-12-25T00:18:09Z`; Iris `complete`, `destinationMintTxHash` matches; Horizon HTTP 200, `successful: true`, ledger 6426848, `2026-12-25T00:18:19Z`, `memo_type: none`, CCTP hook memo `SF-RT5QFH`, 5.0 USDC credited to receiving wallet |
+| `SF-MB2GVV` | 3.0 USDC | 2.0 USDC Base + 1.0 USDC Stellar = 3.0 USDC | **`PARTIAL -> PAID`** (2 payments, mixed Base CCTP + Stellar) | [`0x34838f862c48bd315c705f82ef63e5caa602d75340d359c293c0c7b7c8ff4578`](https://sepolia.basescan.org/tx/0x34838f862c48bd315c705f82ef63e5caa602d75340d359c293c0c7b7c8ff4578) — burn 2.00026 USDC, fee 0.00026 USDC | Base mint [`70933db2affb42b81320276e7906e79b99301b265e38f70ef25426dcc6e3e447`](https://stellar.expert/explorer/testnet/tx/70933db2affb42b81320276e7906e79b99301b265e38f70ef25426dcc6e3e447); Stellar completion [`8b8e4cf212e0b24e74dc4abd723bc282824c0124c0382867ab92a3fe5293bf5b`](https://stellar.expert/explorer/testnet/tx/8b8e4cf212e0b24e74dc4abd723bc282824c0124c0382867ab92a3fe5293bf5b) | Base mint: Iris `complete`, Horizon HTTP 200, `successful: true`, ledger 6426886, `2026-12-25T00:21:29Z`, CCTP hook memo `SF-MB2GVV`, 2.0 USDC credited; Stellar completion: Horizon HTTP 200, `successful: true`, memo text `SF-MB2GVV`, ledger 6426966, `2026-12-25T00:28:09Z`, 1.0000000 USDC to receiving wallet |
+| `SF-Q7JM67` | 10.0 USDC | 10.0 USDC | **`PAID`** (1 payment, full Base CCTP) | [`0x39c638bd6f8ca226e3fb27d1d67f0cfd1ae8b62102eabbe356ef24b651302b4a`](https://sepolia.basescan.org/tx/0x39c638bd6f8ca226e3fb27d1d67f0cfd1ae8b62102eabbe356ef24b651302b4a) — burn 10.0013 USDC, fee 0.0013 USDC | Stellar mint [`330fe746753bbab0ce1898ff377381d0547bbe202596f8c5dc807568e07df04d`](https://stellar.expert/explorer/testnet/tx/330fe746753bbab0ce1898ff377381d0547bbe202596f8c5dc807568e07df04d) | Base receipt status `0x1`, block 76185360, `2026-12-25T00:35:40Z`; Iris `complete`, `destinationMintTxHash` matches; Horizon HTTP 200, `successful: true`, ledger 6427059, `2026-12-25T00:35:54Z`, `memo_type: none`, CCTP hook memo `SF-Q7JM67`, 10.0 USDC credited to receiving wallet |
+
+`SF-RT5QFH` was the first of the three invoices and first incoming payment on the
+shared receiving wallet (`createdAt` `2026-12-25T00:15:02.933Z`, mint
+`00:18:19Z`), followed by `SF-MB2GVV` (created `00:19:48Z`) and `SF-Q7JM67`
+(created `00:30:11Z`). Total received across the three invoices: **18.0 USDC
+testnet**.
+
+Full hashes were checked against the live `/api/invoices` response,
+`/api/report.csv`, Base Sepolia receipts/RPC and Circle Iris attestations, then
+verified directly on Horizon for the Stellar transactions; no full hash was
+invented from a displayed prefix. For CCTP mints, the invoice memo is carried in
+the CCTP hook and forwarder event; the Stellar mint transactions themselves have
+`memo_type: none` and should not be described as carrying a Stellar text memo.
+
+**Report and CSV checked:** live `GET /api/report.json` returned **13 invoices**:
+**6 `PAID`**, **2 `PARTIAL`**, **1 `OVERPAID`**, **4 `UNPAID`**, and **2
+unmatched payments**. The downloaded `GET /api/report.csv` had **14 lines**
+(header + 13 invoice rows) with the exact full hashes, received amounts,
+statuses and receiving wallet for the three Trial 4 invoices. Report/CSV were
+straightforward for feedback (below).
+
+**Feedback (role-only):**
+
+- Cross-chain Base Sepolia → Stellar testnet worked; dashboard showed **`PAID`**
+  on all three invoices, and the mixed 3.0 USDC invoice showed **`PARTIAL ->
+  PAID`**.
+- Memo was carried automatically from Base; reconciliation was clean for both
+  Base-only and Base + Stellar payments.
+- Report and CSV were straightforward.
+- Confusing: waiting for the CCTP Stellar mint felt uncertain; tester wants live
+  progress such as **“Bridging / Waiting for Stellar mint...”**.
+- The USDC trustline must be set before transfer; non-technical users may trip
+  if it is not flagged upfront.
+- Conditional WTP **$5–9/month starter or pay-per-invoice**; **$19/month steep
+  for a solo freelancer** (**stated willingness-to-pay, not revenue**). **Zero
+  paying users and zero revenue remain.** Tester name and customer label are not
+  published.
+
+**Requested improvements (open, not claimed built in this docs update):** live
+CCTP progress wording such as “Bridging / Waiting for Stellar mint...” and a more
+upfront USDC trustline flag before transfer.
+
+**Reproduction / check method** (read-only; no live signing, payment,
+attestation submission or secret changes were made for this docs update):
+
+```bash
+curl -s "https://settleflow-stellar.onrender.com/api/invoices?token=demo-merchant-token"
+curl -s "https://settleflow-stellar.onrender.com/api/report.json?token=demo-merchant-token"
+curl -s "https://settleflow-stellar.onrender.com/api/report.csv?token=demo-merchant-token"
+curl -s "https://horizon-testnet.stellar.org/transactions/<full-stellar-tx-hash>"
+curl -s -X POST "https://sepolia.base.org" -H 'Content-Type: application/json' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"eth_getTransactionReceipt","params":["<base-burn-hash>"]}'
+curl -s "https://iris-api-sandbox.circle.com/v2/messages/6?transactionHash=<base-burn-hash>"
+```
+
+Check `SF-RT5QFH`, `SF-MB2GVV` and `SF-Q7JM67` in the invoices response and CSV,
+confirm the report summary totals, verify the four Stellar hashes on Horizon, and
+confirm the three Base burn receipts plus Circle Iris `destinationMintTxHash`
+matches. The hosted `demo-merchant-token` is the documented public demo token.
 
 ## Adversarial audit batch — 2026-12-24 (offline only)
 
@@ -795,8 +888,9 @@ before exposing any verified attestation link (dashboard labels it **Verify atte
   `c87fea5ed5642253c1ff5640e9767b1c9e85496b82e32fc5338f6696f22b3099`) remains
   historical/legacy only.
 
-Testnet only, 3 completed trials (all role-only; 2 phone, 1 laptop Varial
-extension), zero paying users and zero revenue.
+Testnet only, 4 completed trials (all role-only; 2 phone, 1 laptop Varial
+extension, 1 cross-chain Base Sepolia + Stellar testnet), zero paying users and
+zero revenue.
 
 ## Automatic on-chain attestation (Phase 3)
 
@@ -904,6 +998,13 @@ judge path and proof summary.
   `web+stellar:pay` text but treated it as text/Google search and did nothing on
   Open in Stellar wallet app; no completed SEP-7 payment proof. No live signing,
   payments, attestation writes or secret changes.
+- Trial 4 docs + honest-limits update (2026-12-25, pre-commit working tree):
+  **624/624** passed, 0 failed, exit 0 (targeted `test/step4.test.js`,
+  `test/phase6.test.js`, `test/hard100.test.js`: **110/110**); `cargo test`
+  **11/11** passed, 0 failed, exit 0. Docs/tests only — no live signing,
+  payments, attestation submission or secret changes; Trial 4 invoices/hashes
+  were verified read-only from the live API/CSV, Horizon, Base Sepolia receipts
+  and Circle Iris.
 - Soroban contract tests: **11/11** passed (`cargo test --manifest-path
   contracts/settlement-registry/Cargo.toml`).
 

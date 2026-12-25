@@ -87,7 +87,7 @@ machine-readable evidence in `proofs/`.
 
 Fresh live batch (2026-12-24): **11/11 cases passed** on **LIVE Stellar testnet / Base Sepolia** (A–K: XLM exact/partial/overpay/wrong-memo + resolve, USDC test-token exact/partial, XLM→USDC path payment, replay with no double-counting, Base Sepolia CCTP exact + wrong-memo resolve, canonical Soroban attestation read-back **30/30**). Spent `2.1105238` XLM, invoiced `1.849844` test-token USDC, burned `1.2` Base Sepolia USDC; all caps OK. The proof file was reconstructed read-only after an original proof-write crash (documented honestly; no new transactions during reconstruction): [`proofs/live-testnet-batch-2026-12-24.json`](proofs/live-testnet-batch-2026-12-24.json); full table in [docs/proofs.md](docs/proofs.md).
 
-**Trial 1 (2026-12-24, real phone trial — role-only Web3 dev/tester; 1 of 3 completed trials):**
+**Trial 1 (2026-12-24, real phone trial — role-only Web3 dev/tester; 1 of 4 completed trials):**
 one tester completed a real phone trial on testnet (`SF-T5ZUW2`, Base Sepolia →
 Stellar `PAID`), plus two manual-settlement cases (`SF-ND4WMJ` XLM without
 memo arrived `PARTIAL -> PAID`, `SF-WRCDPB` `OVERPAID`). Report and CSV were
@@ -103,7 +103,7 @@ before Base approve/burn plus pay-page/dashboard warnings and re-check on
 resume, and clearer hosted `CROSSCHAIN_RELAYER_SECRET` setup/error wording.
 Tester name is not published. Details: [docs/proofs.md](docs/proofs.md#trial-1--2026-12-24-phone-trial-role-only).
 
-**Trial 2 (2026-12-24, real phone trial — role-only Studio ops/agency manager; 2 of 3 completed trials):**
+**Trial 2 (2026-12-24, real phone trial — role-only Studio ops/agency manager; 2 of 4 completed trials):**
 a second role-only tester (Studio ops/agency manager, name not published)
 completed a real phone trial on testnet. Evidence: verified `SF-KTBXNV` on
 Stellar; resolved wrong-memo `SF-NOPE99` to `SF-NOPE98` (`PAID`); created
@@ -138,7 +138,7 @@ connect/sign. Reown dashboard maintenance blocked project ID creation on 24 Dec,
 so this is not claimed as built. Details:
 [docs/proofs.md](docs/proofs.md#trial-2--2026-12-24-phone-trial-role-only).
 
-**Trial 3 (2026-12-25 WAT, laptop Varial extension trial — role-only Ops / Finance Lead (crypto startup); 3 of 3 completed trials):**
+**Trial 3 (2026-12-25 WAT, laptop Varial extension trial — role-only Ops / Finance Lead (crypto startup); 3 of 4 completed trials):**
 a third role-only tester (Ops / Finance Lead at a crypto startup; public quote
 permission **role only**, name and photo not published) completed a laptop
 **Varial extension** trial on **LIVE Stellar testnet** (testnet only; no real
@@ -172,6 +172,43 @@ exports cut manual bookkeeping (**not revenue**). **Zero paying users and zero
 revenue remain.** Details:
 [docs/proofs.md](docs/proofs.md#trial-3--2026-12-25-wat-laptop-trial-role-only).
 
+**Trial 4 (2026-12-25 WAT, cross-chain Base Sepolia + Stellar testnet trial — role-only Freelance developer / remote contractor; 4 of 4 completed trials):**
+a fourth role-only tester (Freelance developer / remote contractor; public quote
+permission **role only**, name, photo and customer label not published) completed
+a **cross-chain Base Sepolia + Stellar testnet** trial on **LIVE testnet**
+(testnet only; no real funds; no Soroban attestation submitted) at tested commit
+`52374d9`. Three USDC invoices were paid to the same receiving wallet
+`GBM6XPTZ7GJFZY4A32EAFDGSLWA4NST4BQWLZ7HGUTJZZUHAAQV5763F` (USDC issuer
+`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`): `SF-RT5QFH` (5.0
+USDC, **`PAID`**, full Base CCTP; Base burn
+[`0xf59e7e79f5de789f9bb2fc62c3a49ef925d5cc1561566d33d9d34e52eee3e8af`](https://sepolia.basescan.org/tx/0xf59e7e79f5de789f9bb2fc62c3a49ef925d5cc1561566d33d9d34e52eee3e8af),
+burn 5.00065, fee 0.00065, Stellar mint
+[`a9b6116bbe5aef806b3e92b85808e56e6b201c81d40dff5506974a8087a42148`](https://stellar.expert/explorer/testnet/tx/a9b6116bbe5aef806b3e92b85808e56e6b201c81d40dff5506974a8087a42148));
+`SF-MB2GVV` (3.0 USDC, **`PARTIAL -> PAID`**, mixed Base CCTP + Stellar: Base 2.0
+USDC burn
+[`0x34838f862c48bd315c705f82ef63e5caa602d75340d359c293c0c7b7c8ff4578`](https://sepolia.basescan.org/tx/0x34838f862c48bd315c705f82ef63e5caa602d75340d359c293c0c7b7c8ff4578),
+Stellar mint
+[`70933db2affb42b81320276e7906e79b99301b265e38f70ef25426dcc6e3e447`](https://stellar.expert/explorer/testnet/tx/70933db2affb42b81320276e7906e79b99301b265e38f70ef25426dcc6e3e447),
+Stellar 1.0 USDC completion
+[`8b8e4cf212e0b24e74dc4abd723bc282824c0124c0382867ab92a3fe5293bf5b`](https://stellar.expert/explorer/testnet/tx/8b8e4cf212e0b24e74dc4abd723bc282824c0124c0382867ab92a3fe5293bf5b)
+with memo `SF-MB2GVV`); and `SF-Q7JM67` (10.0 USDC, **`PAID`**, full Base CCTP;
+Base burn
+[`0x39c638bd6f8ca226e3fb27d1d67f0cfd1ae8b62102eabbe356ef24b651302b4a`](https://sepolia.basescan.org/tx/0x39c638bd6f8ca226e3fb27d1d67f0cfd1ae8b62102eabbe356ef24b651302b4a),
+burn 10.0013, fee 0.0013, Stellar mint
+[`330fe746753bbab0ce1898ff377381d0547bbe202596f8c5dc807568e07df04d`](https://stellar.expert/explorer/testnet/tx/330fe746753bbab0ce1898ff377381d0547bbe202596f8c5dc807568e07df04d)).
+Total received **18.0 USDC testnet**. Report/CSV checked: **13 invoices — 6
+`PAID`, 2 `PARTIAL`, 1 `OVERPAID`, 4 `UNPAID`, 2 unmatched**; CSV 14 lines
+(header + 13 rows) with full hashes. Feedback: cross-chain Base→Stellar worked;
+dashboard showed `PAID` on all three and mixed 3 USDC `PARTIAL -> PAID`; memo
+carried automatically from Base; reconciliation clean for Base or Base+Stellar;
+report/CSV straightforward. Confusing: waiting for CCTP mint was uncertain —
+tester wants live progress (“Bridging / Waiting for Stellar mint...”); USDC
+trustline must be set before transfer and non-technical users may trip if not
+flagged upfront. Conditional WTP **$5–9/month starter or pay-per-invoice**;
+**$19/month steep for a solo freelancer** (**not revenue**). **Zero paying users
+and zero revenue remain.** Tester name and customer label are not published.
+Details: [docs/proofs.md](docs/proofs.md#trial-4--2026-12-25-wat-cross-chain-trial-role-only).
+
 ## How to run
 
 Requires Node 24.11.0 (engines `>=22.12`) and Rust for contract tests.
@@ -189,14 +226,16 @@ Full API, layout and test detail: [docs/development.md](docs/development.md).
 
 ## Honest limits
 
-- **Testnet only; 3 completed trials, zero paying users and zero revenue.** No
-  mainnet, no real funds. Three completed role-only trials on testnet (two phone
-  trials and one laptop Varial extension trial: Web3 developer/tester, studio
-  ops/agency manager, and ops/finance lead at a crypto startup) are documented
-  above and in [docs/proofs.md](docs/proofs.md); they are feedback, not
-  customers, signups or payments. Pricing (`$19/$49` on `/pricing`) is an
-  unvalidated hypothesis: nobody has paid or signed up, and stated
-  willingness-to-pay in [docs/product.md](docs/product.md) is not revenue.
+- **Testnet only; 4 completed trials, zero paying users and zero revenue.** No
+  mainnet, no real funds. Four completed role-only trials on testnet (two phone
+  trials, one laptop Varial extension trial and one cross-chain Base Sepolia +
+  Stellar testnet trial: Web3 developer/tester, studio ops/agency manager,
+  ops/finance lead at a crypto startup, and freelance developer/remote
+  contractor) are documented above and in [docs/proofs.md](docs/proofs.md); they
+  are feedback, not customers, signups or payments. Pricing (`$19/$49` on
+  `/pricing`) is an unvalidated hypothesis: nobody has paid or signed up, and
+  stated willingness-to-pay in [docs/product.md](docs/product.md) is not
+  revenue.
 - **Resolve demo uses a seeded copy.** The `SF-NOPE99` → `SF-NOPE98` flow uses a
   clearly labelled seeded copy of a real testnet wrong-memo payment, not a new
   live payment; no new live resolution-attestation transaction is claimed.

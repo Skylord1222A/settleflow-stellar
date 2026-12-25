@@ -80,7 +80,7 @@ test('readme: concise problem, judge demo 3 steps, proof summary, how to run, ho
   assert.match(readme, /Legacy Soroban contract/i);
   assert.match(readme, /Node 24\.11\.0/);
   assert.match(readme, /Testnet only/i);
-  assert.match(readme, /3 completed trials/i);
+  assert.match(readme, /4 completed trials/i);
   assert.match(readme, /zero paying users/i);
   assert.match(readme, /zero revenue/i);
   assert.match(readme, /seeded copy/i);
