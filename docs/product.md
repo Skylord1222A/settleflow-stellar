@@ -21,10 +21,10 @@ included conditional WTP of **$5–9/month starter or pay-per-invoice**
 revenue. The target users are SMEs, exporters, freelancers, agencies and payment
 providers reconciling stablecoin invoices.
 
-The `/pricing` page currently shows the $19/$49 tiers and labels them
-**unvalidated** on the page and in the settlement report; the $5–9 starter tier
-is an additional unvalidated hypothesis from Trial 4 feedback. $5–9, $19 and $49
-are guesses, not validated market prices.
+The `/pricing` page shows all three tiers (**$5–9 starter**, **$19 ops**,
+**$49 scale**) and labels them **unvalidated**; the settlement report notes
+pricing hypotheses are unvalidated. $5–9, $19 and $49 are guesses, not validated
+market prices.
 
 ### Market feedback — 5 role-only replies (stated WTP, not revenue or users)
 

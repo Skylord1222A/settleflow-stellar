@@ -1530,12 +1530,18 @@ test('public: pricing page labels hypothesis honestly, no inline 2-col grid, vie
   const html = fs.readFileSync(path.join(ROOT, 'public', 'pricing.html'), 'utf8');
   assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
   assert.ok(!/style="[^"]*grid-template-columns/.test(html));
+  assert.match(html, /\$5–9\/month/);
   assert.match(html, /\$19\/month/);
   assert.match(html, /\$49\/month/);
-  assert.match(html, /unvalidated/i);
+  assert.match(html, /Starter[\s\S]*Ops[\s\S]*Scale/);
+  assert.match(html, /unvalidated hypothesis/i);
   assert.match(html, /zero revenue/i);
   assert.match(html, /zero paying users/i);
   assert.match(html, /zero users/i);
+  assert.match(html, /stated willingness-to-pay is not revenue/i);
+  assert.match(html, /no checkout, payment or signup/i);
+  assert.match(html, /planned, not offered/i);
+  assert.match(html, /roadmap only, not built/i);
   assert.match(html, /not machine learning|not AI/i);
   assert.match(html, /Testnet only/i);
   assert.match(html, /href="\/"/);
@@ -1560,6 +1566,9 @@ test('public: style.css mobile rules/badges and app.js syntax/API/escaping are i
   assert.match(media, /grid-template-columns: 1fr/);
   assert.match(media, /label\.inline input \{[^}]*min-width: 0/);
   assert.match(css, /\.table-wrap \{[^}]*overflow-x: auto/);
+  assert.match(css, /main\.pricing-three \{[^}]*grid-template-columns: repeat\(3/);
+  assert.match(css, /@media \(max-width: 900px\) \{[^}]*main\.pricing-three \{[^}]*grid-template-columns: 1fr/);
+  assert.match(css, /\.tier-for \{[^}]*color: var\(--muted\)/);
   for (const cls of ['badge.paid', 'badge.partial', 'badge.overpaid', 'badge.unpaid', 'badge.unmatched', 'memo-box', 'callout']) {
     assert.ok(css.includes(`.${cls}`), cls);
   }

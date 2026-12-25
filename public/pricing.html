@@ -9,41 +9,58 @@
 <body>
 <header>
   <h1>Settle<span>Flow</span></h1>
-  <p class="tagline">Pricing — <strong>hypothesis, not validated</strong></p>
+  <p class="tagline">Pricing — <strong>unvalidated hypothesis</strong> · testnet demo</p>
   <nav>
     <a href="/">Dashboard</a>
     <a href="/pricing">Pricing</a>
   </nav>
 </header>
-<main>
+<main class="pricing-three">
   <section class="card">
-    <h2>Solo — $19/month <span class="hypo">unvalidated</span></h2>
+    <h2>Starter — $5–9/month <span class="hypo">unvalidated</span></h2>
+    <p class="tier-for">Freelancers and solo operators with low invoice volume.</p>
     <ul>
       <li>1 merchant wallet</li>
       <li>Unlimited invoices</li>
       <li>Auto-matching (memo + asset + wallet)</li>
       <li>Settlement reports (JSON / CSV / printable)</li>
+      <li>Pay-per-invoice alternative noted in feedback (not a checkout option)</li>
     </ul>
   </section>
   <section class="card">
-    <h2>Business — $49/month <span class="hypo">unvalidated</span></h2>
+    <h2>Ops — $19/month <span class="hypo">unvalidated</span></h2>
+    <p class="tier-for">SMEs, agencies and ops teams reconciling invoices.</p>
     <ul>
       <li>Multiple merchant wallets</li>
-      <li>Everything in Solo</li>
-      <li>Unmatched-payment triage view</li>
-      <li>Priority support (aspirational)</li>
+      <li>Everything in Starter</li>
+      <li>Reports and CSV with payment tx hashes</li>
+      <li>Wrong-memo rescue (deterministic suggestions + manual resolution)</li>
+      <li>Base-to-Stellar reconciliation (CCTP V2)</li>
+    </ul>
+  </section>
+  <section class="card">
+    <h2>Scale — $49/month <span class="hypo">unvalidated</span></h2>
+    <p class="tier-for">Higher invoice volume and payment providers.</p>
+    <ul>
+      <li>Everything in Ops</li>
+      <li>Higher-volume reconciliation (testnet demo)</li>
+      <li>Priority support — planned, not offered</li>
+      <li>Self-serve API and webhooks — roadmap only, not built</li>
     </ul>
   </section>
   <section class="card wide honest">
     <h2>Read this before believing the numbers above</h2>
     <ul>
-      <li><strong>These prices are a hypothesis.</strong> Nobody has paid $19 or $49.
+      <li><strong>These prices are an unvalidated hypothesis.</strong> Nobody has paid $5–9, $19 or $49.
           There is <strong>zero revenue</strong> and <strong>zero paying users</strong>.</li>
-      <li><strong>Zero users.</strong> No one has signed up, ever.</li>
-      <li><strong>Testnet only.</strong> The whole system runs on Stellar testnet.
+      <li><strong>Stated willingness-to-pay is not revenue.</strong> Trial feedback and informal replies
+          are not customers, signups or payments.</li>
+      <li><strong>Zero users.</strong> No one has signed up, ever. No checkout, payment or signup exists;
+          these tiers cannot be purchased.</li>
+      <li><strong>Testnet only.</strong> This is a testnet demo on Stellar testnet and Base Sepolia.
           No mainnet funds, no real money.</li>
-      <li><strong>Deterministic, not AI.</strong> SettleFlow uses exact
-          rule-based matching, not machine learning. No model, no training data.</li>
+      <li><strong>Deterministic, not AI.</strong> SettleFlow uses exact rule-based matching, not
+          machine learning. No model, no training data.</li>
       <li>This page exists to state a pricing hypothesis honestly and label it as such.</li>
     </ul>
   </section>

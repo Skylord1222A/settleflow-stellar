@@ -103,10 +103,19 @@ test('render.yaml: free plan, npm start, health check, no secrets, contract ID m
 
 test('honest labels: pricing hypothesis is labelled unvalidated; dashboard states limits', () => {
   const pricing = fs.readFileSync(path.join(ROOT, 'public', 'pricing.html'), 'utf8');
-  assert.match(pricing, /\$19/);
-  assert.match(pricing, /\$49/);
-  assert.match(pricing, /unvalidated/i);
+  assert.match(pricing, /\$5–9\/month/);
+  assert.match(pricing, /\$19\/month/);
+  assert.match(pricing, /\$49\/month/);
+  assert.match(pricing, /Starter[\s\S]*Ops[\s\S]*Scale/);
+  assert.match(pricing, /unvalidated hypothesis/i);
+  assert.match(pricing, /Testnet only/i);
   assert.match(pricing, /zero revenue/i);
+  assert.match(pricing, /zero paying users/i);
+  assert.match(pricing, /zero users/i);
+  assert.match(pricing, /stated willingness-to-pay is not revenue/i);
+  assert.match(pricing, /no checkout, payment or signup/i);
+  assert.match(pricing, /planned, not offered/i);
+  assert.match(pricing, /roadmap only, not built/i);
   assert.match(pricing, /not AI|not machine learning/i);
 
   const dash = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');

@@ -100,3 +100,8 @@ a { color: var(--accent); }
 @media (min-width: 721px) {
   .pay-methods #freighter-card { order: -1; }
 }
+main.pricing-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tier-for { color: var(--muted); font-size: 0.88rem; margin: 0 0 0.6rem; }
+@media (max-width: 900px) {
+  main.pricing-three { grid-template-columns: 1fr; }
+}
