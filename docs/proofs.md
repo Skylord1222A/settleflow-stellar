@@ -161,9 +161,14 @@ revenue.**
 **Current phone flow:** manual copy-and-paste is the main phone method (receiving
 wallet, remaining balance, amount to send from the editable amount input, asset,
 issuer for non-XLM assets and memo, each copyable). **Pay from Base MetaMask** is
-second for USDC cross-chain; SEP-7 is third as a fallback with a blank/black-screen
-warning because Varial Android opened black/stuck in Trial 2. Desktop Chrome
-keeps Varial extension connect/sign prominent.
+second for USDC cross-chain. Desktop Chrome keeps Varial extension connect/sign
+prominent. SEP-7 is not offered on the buyer page: it was tried and removed after
+phone tests failed to open a wallet smoothly — in Trial 2 the SEP-7 link opened
+Varial Android black/stuck, and in the 2026-12-25 phone test on invoice
+`SF-Q7JM67` the QR scan decoded `web+stellar:pay` text correctly but the phone
+treated it as text/Google search instead of opening a prefilled wallet, and
+tapping Open in the Stellar wallet app did nothing; there is no completed SEP-7
+payment proof.
 
 **Buyer page update — built, offline-tested (2026-12-25):** editable buyer
 amount before signing, defaulting to remaining balance, with projected `PARTIAL`/`PAID`/`OVERPAID` status and remaining after payment; destination,
@@ -175,8 +180,10 @@ for this update.
 
 **Next upgrade — documented, not built:** Stellar WalletConnect mobile
 connect/sign. Reown dashboard maintenance blocked project ID creation on 24 Dec
-2026, so this upgrade is **not claimed as built**. The manual copy panel, Base
-Sepolia flow and SEP-7 button/QR remain in place.
+2026, so this upgrade is **not claimed as built**. The manual copy panel and Base
+Sepolia flow remain in place; SEP-7 was removed from the buyer flow on 2026-12-25
+after phone tests failed to open a wallet smoothly (no completed SEP-7 payment
+proof).
 
 ## Trial 3 — 2026-12-25 WAT laptop trial (role-only)
 
@@ -190,7 +197,7 @@ remain.**
 | Field | Trial 3 record |
 |---|---|
 | Date | **2026-12-25 WAT** (UTC+1). Testnet ledger timestamps span `2026-12-24T22:54:59Z`–`2026-12-24T23:36:34Z`, i.e. 2026-12-24 23:54:59 WAT to 2026-12-25 00:36:34 WAT. |
-| Commit | `c5d8fda` (tested build: editable buyer amount, Base-before-SEP-7 phone order, dashboard attestation wording). |
+| Commit | `c5d8fda` (tested build: editable buyer amount, Base-before-SEP-7 phone order, dashboard attestation wording; SEP-7 was later removed from the buyer flow on 2026-12-25). |
 | Live testnet label | **LIVE Stellar testnet** (testnet only; no mainnet, no real funds). Laptop **Varial extension** trial. No Soroban attestation was submitted for these invoices; hosted demo auto-attestation is disabled for safety. |
 | Tester role | **Ops / Finance Lead (crypto startup)** — role-only. Tester name and photo are private and not published. |
 | Public quote permission | **Yes — role only**, no name or photo. |
@@ -888,6 +895,15 @@ judge path and proof summary.
   failed, exit 0. Docs/tests only — no live signing or payments, no attestation
   submission, no secret changes; Trial 3 invoices/hashes were verified read-only
   from the live API/CSV and Horizon.
+- SEP-7 buyer-method removal (2026-12-25, pre-commit working tree): **624/624**
+  passed, 0 failed, exit 0 (targeted `test/freighter.test.js` 33/33,
+  `test/base-pay.test.js` 41/41, `test/step4.test.js` 5/5: **79/79**);
+  `cargo test` **11/11** passed, 0 failed, exit 0. Removed the unproven SEP-7
+  card, link, QR, copy-SEP-7-link and buyer wording after Trial 2 opened Varial
+  Android black/stuck and the 2026-12-25 phone test on `SF-Q7JM67` decoded
+  `web+stellar:pay` text but treated it as text/Google search and did nothing on
+  Open in Stellar wallet app; no completed SEP-7 payment proof. No live signing,
+  payments, attestation writes or secret changes.
 - Soroban contract tests: **11/11** passed (`cargo test --manifest-path
   contracts/settlement-registry/Cargo.toml`).
 

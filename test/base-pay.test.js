@@ -1078,16 +1078,14 @@ function runBasePage({
     'base-step-attest', 'base-status', 'manual-pay-card', 'manual-wallet',
     'manual-amount', 'manual-remaining', 'manual-asset', 'manual-issuer-dt', 'manual-issuer', 'manual-memo',
     'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
-    'copy-issuer-btn', 'copy-memo-btn', 'sep7-card', 'sep7-uri', 'sep7-qr',
-    'sep7-qr-note', 'sep7-open-link', 'copy-sep7-btn', 'sep7-copy-status',
+    'copy-issuer-btn', 'copy-memo-btn',
     'trustline-status', 'buyer-amount-box', 'buyer-amount-input',
     'buyer-amount-asset', 'buyer-amount-help', 'buyer-amount-remaining',
     'buyer-amount-projection', 'buyer-amount-error',
   ]) makeEl(id);
   for (const id of [
     'freighter-card', 'freighter-status', 'base-card', 'base-resume-btn', 'base-steps',
-    'base-status', 'manual-pay-card', 'manual-copy-status', 'sep7-card',
-    'sep7-qr', 'sep7-qr-note', 'sep7-copy-status', 'trustline-status',
+    'base-status', 'manual-pay-card', 'manual-copy-status', 'trustline-status',
     'buyer-amount-box', 'buyer-amount-error',
   ]) {
     elements.get(id).hidden = true;
@@ -1199,8 +1197,7 @@ test('pay page: Base card shows only for full USDC invoices and stays hidden for
   await flush();
   assert.equal(privateRun.elements.get('base-card').hidden, true);
   assert.equal(privateRun.elements.get('base-resume-btn').hidden, true);
-  assert.equal(privateRun.elements.get('sep7-card').hidden, true);
-  assert.equal(privateRun.elements.get('sep7-qr').hidden, true);
+  assert.equal(privateRun.elements.get('manual-pay-card').hidden, true);
   assert.equal(privateRun.elements.get('private-notice').hidden, false);
 
   const usdcRun = runBasePage({

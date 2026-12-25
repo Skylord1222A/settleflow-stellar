@@ -144,7 +144,9 @@ test('honest labels: README limits reflect 3 completed trials, paying users/reve
   assert.match(readme, /WalletConnect/i);
   assert.match(readme, /Reown/i);
   assert.match(readme, /not claimed as built/i);
-  assert.match(readme, /manual, SEP-7 and Base fallbacks remain/i);
+  assert.match(readme, /SEP-7 was tried and removed from the buyer flow/i);
+  assert.match(readme, /SF-Q7JM67/);
+  assert.match(readme, /Web\+stellar:pay/i);
   assert.match(proofs, /## Trial 2 — 2026-12-24 phone trial \(role-only\)/);
   assert.match(proofs, /## Trial 3 — 2026-12-25 WAT laptop trial \(role-only\)/);
   assert.match(proofs, /3 completed trials/i);

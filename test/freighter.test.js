@@ -190,31 +190,33 @@ test('pay page: Varial (formerly Freighter) label, self-hosted SDK and license n
   assert.match(notice, /MIT License/);
 });
 
-test('pay page: payment cards are ordered manual, Base, SEP-7 with desktop Varial kept prominent', () => {
+test('pay page: phone cards are ordered manual then Base with desktop Varial prominent and no SEP-7 buyer method', () => {
   const html = fs.readFileSync(path.join(ROOT, 'public', 'pay.html'), 'utf8');
   const manual = html.indexOf('id="manual-pay-card"');
-  const sep7 = html.indexOf('id="sep7-card"');
   const base = html.indexOf('id="base-card"');
   const freighter = html.indexOf('id="freighter-card"');
   assert.ok(manual > 0, 'manual payment card must exist');
-  assert.ok(manual < base, 'manual payment must come before Base');
-  assert.ok(base < sep7, 'Base must come before SEP-7 on phones');
-  assert.ok(sep7 < freighter, 'desktop extension card must remain in the markup');
+  assert.ok(manual < base, 'manual payment must come before Base on phones');
+  assert.ok(base < freighter, 'desktop extension card must remain in the markup');
   assert.match(html, /<div class="pay-methods">/);
   assert.match(html, /<h3>Pay manually from phone wallet<\/h3>/);
-  assert.match(html, /<h3>Try open in Stellar wallet app \(SEP-7\)<\/h3>/);
   assert.match(html, /<h3>Pay from Base MetaMask \(USDC\)<\/h3>/);
   assert.match(html, /<h3>Pay with Varial \(formerly Freighter\)<\/h3>/);
-  assert.match(html, /opens blank\/black or does not load[\s\S]*?use the manual payment above/i);
+  assert.match(html, /Phone order: 1\) pay manually from your phone wallet; 2\) for USDC invoices,[\s\S]*?Pay from Base MetaMask below is the second option/i);
   assert.match(html, /Remaining balance on this invoice/i);
   assert.match(html, /dashboard will show PARTIAL, PAID or OVERPAID/i);
   assert.match(html, /id="buyer-amount-input"/);
   assert.match(html, /id="manual-remaining"/);
   assert.match(html, /id="trustline-status"/);
+  assert.doesNotMatch(html, /sep-?7/i, 'SEP-7 buyer card/link/wording must be removed');
+  assert.doesNotMatch(html, /web\+stellar:pay/i);
+  assert.doesNotMatch(html, /Open in Stellar wallet app|Copy SEP-7 link|QR code/i);
+  assert.doesNotMatch(html, /WalletConnect/i, 'no WalletConnect wording on buyer page');
 
   const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
   assert.match(css, /@media \(min-width: 721px\) \{[\s\S]*?\.pay-methods #freighter-card \{ order: -1; \}/);
   assert.match(css, /\.manual-steps \{/);
+  assert.doesNotMatch(css, /\.sep7-|sep7-/i);
 });
 
 test('freighter prepare: missing USDC trustline is a clear NO_TRUSTLINE error', async () => {
@@ -899,8 +901,7 @@ function runPayPage({
     'freighter-pay-btn', 'freighter-status', 'manual-pay-card', 'manual-wallet',
     'manual-amount', 'manual-remaining', 'manual-asset', 'manual-issuer-dt', 'manual-issuer', 'manual-memo',
     'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
-    'copy-issuer-btn', 'copy-memo-btn', 'sep7-card', 'sep7-uri', 'sep7-qr',
-    'sep7-qr-note', 'sep7-open-link', 'copy-sep7-btn', 'sep7-copy-status',
+    'copy-issuer-btn', 'copy-memo-btn',
     'trustline-status', 'base-card', 'buyer-amount-box', 'buyer-amount-input',
     'buyer-amount-asset', 'buyer-amount-help', 'buyer-amount-remaining',
     'buyer-amount-projection', 'buyer-amount-error',
@@ -911,10 +912,6 @@ function runPayPage({
   elements.get('freighter-status').hidden = true;
   elements.get('manual-pay-card').hidden = true;
   elements.get('manual-copy-status').hidden = true;
-  elements.get('sep7-card').hidden = true;
-  elements.get('sep7-qr').hidden = true;
-  elements.get('sep7-qr-note').hidden = true;
-  elements.get('sep7-copy-status').hidden = true;
   elements.get('trustline-status').hidden = true;
   elements.get('base-card').hidden = true;
   const xlmOption = { disabled: false, textContent: '' };
@@ -1086,7 +1083,7 @@ test('pay page: source chooser XLM passes source XLM to prepare for path payment
   assert.equal(elements.get('status-line').textContent.includes('PAID'), true);
 });
 
-test('pay page: buyer amount defaults to remaining, projects PARTIAL/PAID/OVERPAID and updates manual + SEP-7', async () => {
+test('pay page: buyer amount defaults to remaining, projects PARTIAL/PAID/OVERPAID and updates manual + Varial', async () => {
   const run = runPayPage({
     freighterApi: makeFreighterMock().api,
     fetchHandler: async ({ url }) => {
@@ -1106,8 +1103,6 @@ test('pay page: buyer amount defaults to remaining, projects PARTIAL/PAID/OVERPA
   assert.equal(elements.get('manual-remaining').textContent, '10.0 USDC');
   assert.equal(elements.get('buyer-amount-error').hidden, true);
   assert.equal(elements.get('freighter-pay-btn').disabled, false);
-  let params = new URLSearchParams(elements.get('sep7-uri').textContent.slice('web+stellar:pay?'.length));
-  assert.equal(params.get('amount'), '10.0');
 
   input.value = '4.0';
   input.listeners.input();
@@ -1117,9 +1112,6 @@ test('pay page: buyer amount defaults to remaining, projects PARTIAL/PAID/OVERPA
   assert.equal(elements.get('manual-remaining').textContent, '10.0 USDC');
   assert.equal(elements.get('buyer-amount-remaining').textContent, 'Remaining balance: 10.0 USDC.');
   assert.equal(elements.get('freighter-pay-btn').disabled, false);
-  params = new URLSearchParams(elements.get('sep7-uri').textContent.slice('web+stellar:pay?'.length));
-  assert.equal(params.get('amount'), '4.0');
-  assert.equal(elements.get('sep7-open-link').href, elements.get('sep7-uri').textContent);
 
   input.value = '12.5';
   input.listeners.input();
@@ -1127,12 +1119,6 @@ test('pay page: buyer amount defaults to remaining, projects PARTIAL/PAID/OVERPA
   assert.match(elements.get('buyer-amount-projection').textContent, /Remaining after payment: 0\.0 USDC/);
   assert.match(elements.get('buyer-amount-projection').textContent, /over by 2\.5 USDC/);
   assert.equal(elements.get('manual-amount').textContent, '12.5');
-  params = new URLSearchParams(elements.get('sep7-uri').textContent.slice('web+stellar:pay?'.length));
-  assert.equal(params.get('amount'), '12.5');
-  assert.equal(params.get('destination'), WALLET_A);
-  assert.equal(params.get('asset_code'), 'USDC');
-  assert.equal(params.get('asset_issuer'), USDC_ISSUER);
-  assert.equal(params.get('memo'), 'SF-ABCDEF');
 });
 
 test('pay page: partial invoice buyer amount defaults to the remaining balance', async () => {
@@ -1154,8 +1140,6 @@ test('pay page: partial invoice buyer amount defaults to the remaining balance',
   assert.match(elements.get('buyer-amount-projection').textContent, /Remaining after payment: 0\.0 USDC/);
   assert.equal(elements.get('manual-amount').textContent, '7.2');
   assert.equal(elements.get('manual-remaining').textContent, '7.2 USDC');
-  const params = new URLSearchParams(elements.get('sep7-uri').textContent.slice('web+stellar:pay?'.length));
-  assert.equal(params.get('amount'), '7.2');
 });
 
 test('pay page: zero, negative, malformed and >7 decimal buyer amounts are blocked before signing', async () => {
@@ -1184,8 +1168,6 @@ test('pay page: zero, negative, malformed and >7 decimal buyer amounts are block
     assert.match(elements.get('buyer-amount-projection').textContent, /unavailable until the amount above is valid/i, bad);
     assert.equal(elements.get('manual-amount').textContent, '—');
     assert.equal(elements.get('freighter-pay-btn').disabled, true, bad);
-    assert.match(elements.get('sep7-uri').textContent, /Enter a valid amount above/i, bad);
-    assert.equal(elements.get('sep7-open-link').href, '#', bad);
   }
   input.value = '';
   input.listeners.input();
@@ -1446,215 +1428,4 @@ test('pay page: mobile shows manual payment panel, copyable exact fields and no 
   assert.match(message, /Missing or wrong memo payments go to Unmatched/i);
   assert.doesNotMatch(message, /installed but not available/i);
   assert.equal(run.calls.some((c) => c.opts && c.opts.method === 'POST'), false);
-});
-
-test('pay page: SEP-7 USDC URI prefills destination, amount, asset, memo and testnet passphrase; copy link works', async () => {
-  const copied = [];
-  const navigatorMock = {
-    userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
-    clipboard: { writeText: async (value) => { copied.push(value); } },
-  };
-  const run = runPayPage({
-    freighterApi: makeFreighterMock().api,
-    navigator: navigatorMock,
-    fetchHandler: async ({ url }) => {
-      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  await flush();
-  const { elements } = run;
-  const uri = elements.get('sep7-uri').textContent;
-  assert.ok(uri.startsWith('web+stellar:pay?'));
-  assert.ok(uri.includes('network_passphrase=Test%20SDF%20Network%20%3B%20September%202015'));
-  const params = new URLSearchParams(uri.slice('web+stellar:pay?'.length));
-  assert.equal(params.get('destination'), WALLET_A);
-  assert.equal(params.get('amount'), '10.0');
-  assert.equal(params.get('asset_code'), 'USDC');
-  assert.equal(params.get('asset_issuer'), USDC_ISSUER);
-  assert.equal(params.get('memo'), 'SF-ABCDEF');
-  assert.equal(params.get('memo_type'), 'MEMO_TEXT');
-  assert.equal(params.get('network_passphrase'), Networks.TESTNET);
-  assert.equal(elements.get('sep7-open-link').href, uri);
-  assert.equal(elements.get('sep7-card').hidden, false);
-  assert.equal(elements.get('manual-pay-card').hidden, false);
-  assert.equal(elements.get('freighter-card').hidden, false);
-
-  await elements.get('copy-sep7-btn').listeners.click();
-  assert.equal(copied.length, 1);
-  assert.equal(copied[0], uri);
-  assert.match(elements.get('sep7-copy-status').textContent, /^Copied SEP-7 payment link/);
-  assert.equal(elements.get('sep7-copy-status').className, 'msg ok');
-
-  const html = fs.readFileSync(path.join(ROOT, 'public', 'pay.html'), 'utf8');
-  assert.match(html, /id="sep7-card"/);
-  assert.match(html, /Try open in Stellar wallet app/i);
-  assert.match(html, /secondary\/fallback option to the manual payment above/i);
-  assert.match(html, /Copy SEP-7 link/);
-  assert.match(html, /If the wallet app opens with details prefilled, review amount\/address\/memo before signing/i);
-  assert.match(html, /opens blank\/black or does not load, return to this page and use the manual payment above/i);
-});
-
-test('pay page: SEP-7 XLM partial URI uses remaining amount, omits asset params and encodes memo safely', async () => {
-  const inv = payInvoiceFixture({
-    asset: { code: 'XLM' },
-    amount: '10.3',
-    receivedAmount: '3.1',
-    status: 'PARTIAL',
-    memoCode: 'SF-AB CD&X=1',
-  });
-  const run = runPayPage({
-    freighterApi: null,
-    fetchHandler: async ({ url }) => {
-      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(inv);
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  await flush();
-  const uri = run.elements.get('sep7-uri').textContent;
-  assert.equal(run.elements.get('manual-amount').textContent, '7.2');
-  assert.equal(run.elements.get('manual-issuer-dt').hidden, true);
-  assert.equal(run.elements.get('manual-issuer').hidden, true);
-  assert.ok(uri.includes('memo=SF-AB%20CD%26X%3D1'));
-  assert.ok(!uri.includes('asset_code='));
-  assert.ok(!uri.includes('asset_issuer='));
-  const params = new URLSearchParams(uri.slice('web+stellar:pay?'.length));
-  assert.equal(params.get('destination'), WALLET_A);
-  assert.equal(params.get('amount'), '7.2');
-  assert.equal(params.get('asset_code'), null);
-  assert.equal(params.get('asset_issuer'), null);
-  assert.equal(params.get('memo'), 'SF-AB CD&X=1');
-  assert.equal(params.get('memo_type'), 'MEMO_TEXT');
-  assert.equal(params.get('network_passphrase'), Networks.TESTNET);
-});
-
-function serializeNode(node) {
-  const attrs = Object.entries(node.attributes)
-    .map(([k, v]) => ` ${k}="${String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`)
-    .join('');
-  if (!node.children.length) return `<${node.tagName}${attrs}/>`;
-  return `<${node.tagName}${attrs}>${node.children.map(serializeNode).join('')}</${node.tagName}>`;
-}
-
-function qrSvgFromElement(el) {
-  return el.children.length ? serializeNode(el.children[0]) : '';
-}
-
-function parseQrSvgModules(svg) {
-  const pathMatch = /<path d="([^"]+)"/.exec(svg);
-  assert.ok(pathMatch, 'QR SVG must contain a path');
-  const modules = Array.from({ length: 65 }, () => new Array(65).fill(false));
-  const runRe = /M(\d+) (\d+)h(\d+)v1h-\d+z/g;
-  let match;
-  let count = 0;
-  while ((match = runRe.exec(pathMatch[1])) !== null) {
-    const sx = Number(match[1]);
-    const sy = Number(match[2]);
-    const run = Number(match[3]);
-    assert.ok(sx >= 4 && sy >= 4 && sx + run <= 69 && sy < 69, 'QR dark modules must stay inside the 4-module quiet zone');
-    const x = sx - 4;
-    const y = sy - 4;
-    for (let i = 0; i < run; i++) modules[y][x + i] = true;
-    count++;
-  }
-  assert.ok(count > 0, 'QR path must contain dark modules');
-  return modules;
-}
-
-function assertQrFinder(modules, ox, oy) {
-  const pattern = [
-    '1111111',
-    '1000001',
-    '1011101',
-    '1011101',
-    '1011101',
-    '1000001',
-    '1111111',
-  ];
-  for (let dy = 0; dy < 7; dy++) {
-    for (let dx = 0; dx < 7; dx++) {
-      assert.equal(modules[oy + dy][ox + dx], pattern[dy][dx] === '1', `finder mismatch at ${ox + dx},${oy + dy}`);
-    }
-  }
-}
-
-test('pay page: SEP-7 QR renders inline SVG with quiet zone, finders and no external resource', async () => {
-  const makeRun = () => runPayPage({
-    freighterApi: makeFreighterMock().api,
-    fetchHandler: async ({ url }) => {
-      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  const run = makeRun();
-  await flush();
-  const qr = run.elements.get('sep7-qr');
-  assert.equal(qr.hidden, false);
-  const svg = qrSvgFromElement(qr);
-  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 73 73" width="220" height="220" role="img" aria-label="QR code for SEP-7 payment link"/);
-  assert.ok(!svg.includes('<img'));
-  assert.ok(!svg.includes('src='));
-  assert.ok(!svg.includes('href='));
-  assert.ok(!svg.includes('<script'));
-  const modules = parseQrSvgModules(svg);
-  assertQrFinder(modules, 0, 0);
-  assertQrFinder(modules, 58, 0);
-  assertQrFinder(modules, 0, 58);
-  assert.equal(modules[57][8], true, 'dark module must be set');
-  assert.equal(run.elements.get('sep7-qr-note').hidden, true);
-
-  const run2 = makeRun();
-  await flush();
-  assert.equal(qrSvgFromElement(run2.elements.get('sep7-qr')), svg, 'QR must be deterministic for the same URI');
-});
-
-test('pay page: SEP-7 QR changes with URI and hides with a clear fallback when URI exceeds capacity', async () => {
-  const usdcRun = runPayPage({
-    freighterApi: makeFreighterMock().api,
-    fetchHandler: async ({ url }) => {
-      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') return jsonResponse(payInvoiceFixture());
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  await flush();
-  const usdcSvg = qrSvgFromElement(usdcRun.elements.get('sep7-qr'));
-
-  const xlmRun = runPayPage({
-    freighterApi: null,
-    fetchHandler: async ({ url }) => {
-      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') {
-        return jsonResponse(payInvoiceFixture({
-          asset: { code: 'XLM' }, amount: '10.3', receivedAmount: '3.1', status: 'PARTIAL',
-        }));
-      }
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  await flush();
-  assert.equal(xlmRun.elements.get('sep7-qr').hidden, false);
-  const xlmSvg = qrSvgFromElement(xlmRun.elements.get('sep7-qr'));
-  assert.notEqual(xlmSvg, usdcSvg);
-  const xlmModules = parseQrSvgModules(xlmSvg);
-  assertQrFinder(xlmModules, 0, 0);
-  assert.equal(xlmRun.elements.get('sep7-qr-note').hidden, true);
-
-  const longMemo = `SF-${'A'.repeat(400)}`;
-  const longRun = runPayPage({
-    freighterApi: null,
-    fetchHandler: async ({ url }) => {
-      if (url === '/api/pay/SF-ABCDEF?token=priv-token-123') {
-        return jsonResponse(payInvoiceFixture({ memoCode: longMemo }));
-      }
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  await flush();
-  assert.equal(longRun.elements.get('sep7-card').hidden, false);
-  assert.equal(longRun.elements.get('sep7-qr').hidden, true);
-  assert.equal(qrSvgFromElement(longRun.elements.get('sep7-qr')), '');
-  assert.equal(longRun.elements.get('sep7-qr-note').hidden, false);
-  assert.match(longRun.elements.get('sep7-qr-note').textContent, /too long to render as a QR code/i);
-  assert.match(longRun.elements.get('sep7-qr-note').textContent, /Open button or copy the link/i);
-  assert.ok(longRun.elements.get('sep7-open-link').href.startsWith('web+stellar:pay?'));
-  assert.equal(longRun.elements.get('sep7-open-link').href, longRun.elements.get('sep7-uri').textContent);
 });

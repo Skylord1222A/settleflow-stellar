@@ -80,7 +80,7 @@ target (`cargo`). The built wasm is committed at
 | Route | What it is |
 |---|---|
 | `/` | Merchant dashboard: create invoices (optional off-by-default fee tolerance), watch wallets, scan, unmatched view, per-invoice shortfall, "Verify attestation on Stellar" link once attestation is confirmed on-chain, "Payment on Horizon · Soroban attestation not submitted" labels, and the hosted-demo auto-attestation-disabled note |
-| `/pay/SF-XXXXXX[?token=…]` | Buyer payment page: **private link** (memo/status only until the token); with token: editable **amount to pay** input before signing (defaults to remaining balance, allows lower partial or higher overpayment/top-up, validates positive amounts with at most 7 decimals, projects `PARTIAL`/`PAID`/`OVERPAID` and remaining after payment; destination/asset/issuer/memo stay locked from the invoice; Base rejects non-zero 7th decimals), choose XLM or USDC, live path quote, memo to include, shortfall + honest contract status when tolerance applies, "Verify on Stellar" link once confirmed on-chain, manual phone payment first (copyable receiving wallet, remaining balance, amount to send from the amount input, asset, issuer for non-XLM assets and memo; main phone method), **Pay from Base MetaMask** second for USDC cross-chain (EVM browser wallet, USDC trustline preflight/status warning, fee-aware CCTP V2 plan, step progress, resumable after interruption), SEP-7 `web+stellar:pay` third as fallback with a blank/black-screen warning, open/copy link and prefilled destination/amount/asset/memo/testnet passphrase (no `asset_code`/`asset_issuer` for XLM) plus an inline dependency-free SVG QR (version 12-L encoder, 4-module quiet zone, safe text fallback when the URI exceeds 367 bytes), and desktop Varial (formerly Freighter) extension connect/sign kept prominent on laptop Chrome |
+| `/pay/SF-XXXXXX[?token=…]` | Buyer payment page: **private link** (memo/status only until the token); with token: editable **amount to pay** input before signing (defaults to remaining balance, allows lower partial or higher overpayment/top-up, validates positive amounts with at most 7 decimals, projects `PARTIAL`/`PAID`/`OVERPAID` and remaining after payment; destination/asset/issuer/memo stay locked from the invoice; Base rejects non-zero 7th decimals), choose XLM or USDC, live path quote, memo to include, shortfall + honest contract status when tolerance applies, "Verify on Stellar" link once confirmed on-chain, manual phone payment first (copyable receiving wallet, remaining balance, amount to send from the amount input, asset, issuer for non-XLM assets and memo; main phone method), **Pay from Base MetaMask** second for USDC cross-chain (EVM browser wallet, USDC trustline preflight/status warning, fee-aware CCTP V2 plan, step progress, resumable after interruption), and desktop Varial (formerly Freighter) extension connect/sign kept prominent on laptop Chrome. SEP-7 was removed from the buyer flow on 2026-12-25 after phone tests failed to open a wallet smoothly (no completed SEP-7 payment proof). |
 | `/vendor/varial-sdk-7.0.0.min.js` | Self-hosted `@stellar/varial-sdk` 7.0.0 browser build (no unpkg/CDN); license notices at `/vendor/varial-sdk-7.0.0.NOTICE.md` |
 | `/pricing` | Pricing hypothesis, clearly labelled unvalidated |
 | `/report.html` | Printable settlement report |
@@ -117,7 +117,7 @@ node --test test/dedup-identity.test.js                                   # 6 op
 node --test test/auth-persistence.test.js                                 # 25 merchant auth/tenant/persistence tests: 25/25
 node --test test/merchant-pg.test.js                                      # 9 Phase 5 token + Postgres snapshot tests: 9/9
 node --test test/phase6.test.js                                           # 4 Phase 6 CI + route-module + README/docs tests: 4/4
-node --test test/freighter.test.js                                        # 37 Freighter/Varial pay-button/mobile/SEP-7/QR/editable-amount tests: 37/37
+node --test test/freighter.test.js                                        # 33 Freighter/Varial pay-button/mobile/editable-amount tests: 33/33
 node --test test/attestation.test.js                                      # 23 auto-attestation tests: 23/23
 node --test test/resolve-unmatched.test.js                                # 20 resolve-unmatched unit/attestation/persistence tests: 20/20
 node --test test/resolve-unmatched-api.test.js                            # 5 resolve-unmatched HTTP/auth/isolation tests: 5/5
@@ -142,7 +142,7 @@ cargo test --manifest-path contracts/settlement-registry/Cargo.toml       # 11 S
 | Merchant auth / tenant isolation / persistence (`test/auth-persistence.test.js`) | 26 | 26 | 0 | 0 |
 | Phase 5 tokens + Postgres snapshot persistence (`test/merchant-pg.test.js`) | 9 | 9 | 0 | 0 |
 | Phase 6 CI + route modules + README/docs (`test/phase6.test.js`) | 4 | 4 | 0 | 0 |
-| Freighter/Varial pay-button + SEP-7/QR + editable amount tests (`test/freighter.test.js`) | 37 | 37 | 0 | 0 |
+| Freighter/Varial pay-button + editable amount tests (`test/freighter.test.js`) | 33 | 33 | 0 | 0 |
 | Auto-attestation tests (`test/attestation.test.js`) | 23 | 23 | 0 | 0 |
 | Resolve-unmatched unit/attestation/persistence tests (`test/resolve-unmatched.test.js`) | 20 | 20 | 0 | 0 |
 | Resolve-unmatched HTTP/auth/isolation tests (`test/resolve-unmatched-api.test.js`) | 5 | 5 | 0 | 0 |
@@ -203,15 +203,11 @@ Coverage includes:
   Varial SDK + license notice and "Varial (formerly Freighter)" wallet label,
   the mobile manual-payment panel with copyable wallet/amount/asset/
   issuer/memo, `Memo: None`/Unmatched/MetaMask guidance, desktop flow
-  unchanged, and SEP-7 `web+stellar:pay` URIs for USDC/XLM with remaining
-  amount on partial invoices, safe encoding, memo/testnet passphrase, copy link
-  and fallback wording, inline SVG QR generation (quiet zone, finder
-  patterns, dark module, determinism, URI-dependent output, no external
-  resources, and over-capacity fallback), and editable buyer amount tests
-  (default remaining, partial/overpaid projection, invalid and >7-decimal
-  blocking, edited amount in Varial prepare/submit and signed-tx validation,
-  locked destination/asset/issuer/memo, manual panel sync, and phone card
-  order manual -> Base -> SEP-7 with desktop Varial still first).
+  unchanged, buyer page has no SEP-7 card/link/QR/WalletConnect wording, and
+  editable buyer amount tests (default remaining, partial/overpaid projection,
+  invalid and >7-decimal blocking, edited amount in Varial prepare/submit and
+  signed-tx validation, locked destination/asset/issuer/memo, manual panel sync,
+  and phone card order manual -> Base with desktop Varial still first).
 - **26 merchant auth / tenant isolation / persistence tests (`test/auth-persistence.test.js`):** fail-closed 401 on dashboard/report/merchant API without a token, wrong-token rejection across Bearer / `X-Merchant-Token` / query / cookie, valid auth carriers, HttpOnly `sf_merchant` cookie from `/?token=`, tenant-scoped invoices/wallets/scan/unmatched/reports/CSV/HTML between two token tenants, shared-wallet isolation with unknown/missing/ambiguous memos failing closed, public/gated buyer routes, self-hosted Varial SDK and notice assets, new-vs-legacy Soroban proof artifacts, Rust auth/operation-identity source checks, atomic save rotation, `.bak` recovery after corrupt/missing main, restart reload, and corrupt-without-backup SyntaxError.
 - **11 Soroban Rust tests (`cargo test`):** trusted operator stored by `__constructor`; attacker with their own signature rejected with `Unauthorized` on every write; register requires operator auth and stores the merchant as data without a merchant signature; payment/hash commits require operator auth; duplicate operation attestations rejected; duplicate legacy tx ids rejected; two distinct operations in one transaction both count and replay is rejected; legacy tx-id fallback after a modern operation in the same tx is rejected; register/payment/hash events emitted and storage TTLs extended; rejected writes emit no events.
 - **6 operation-identity dedup tests (`test/dedup-identity.test.js`):**
@@ -316,12 +312,12 @@ seed/demo-store.json             public proof state loaded on hosted boot (DEMO_
 docs/             proofs.md, product.md, development.md, operations.md + screenshots/
 .github/workflows/ci.yml  GitHub Actions: npm test + cargo test (no secrets)
 render.yaml                      Render Blueprint (free plan, no card)
-test/             node:test suite (offline; 612 tests: 32 original + 9 + 100 + 200 new hard
+test/             node:test suite (offline; 624 tests: 32 original + 9 + 100 + 200 new hard
                   + 16 any-asset + 16 agent auto-pay/private link + 18 CCTP cross-chain
                   + 17 endpoint audit/regression + 4 Volume 2 planner/simulation
                   + 6 operation-identity dedup + 25 merchant auth/tenant/persistence
                   + 9 Phase 5 token/Postgres snapshot + 4 Phase 6 CI/routes/docs
-                  + 37 Freighter/Varial pay-button/mobile/SEP-7/QR/editable-amount + 23 auto-attestation + 41 Base pay
+                  + 33 Freighter/Varial pay-button/mobile/editable-amount + 23 auto-attestation + 41 Base pay
                   + 20 resolve-unmatched unit/attestation/persistence
                   + 5 resolve-unmatched HTTP/auth/isolation + 3 UI clarity/dashboard)
 proofs/           wallet-setup.json, proof-cases.json, circle-faucet-attempt.json,

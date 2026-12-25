@@ -116,18 +116,26 @@ created `SF-46UR82` (2 XLM), received 5 XLM, `OVERPAID` (tx
 Settlement report and CSV were checked. Feedback: mobile Varial connect was
 expected to work like MetaMask on Base; Varial Android opened black/stuck on the
 SEP-7 link; the Varial Android memo field was unclear. Manual copy-and-paste is
-the main phone method; Base from MetaMask is second for USDC cross-chain, and
-SEP-7 is third as a fallback with a blank/black-screen warning. The tester liked unmatched resolution, clear `PARTIAL`/`PAID`/`OVERPAID` statuses, copyable
-manual fields, and report/bookkeeping. Conditional WTP **$19/month** if mobile
-wallet connect/SEP-7 is smooth (**not revenue**). **Zero paying users and zero
-revenue remain.** Tester name is not published. **Buyer page update
+the main phone method; Base from MetaMask is second for USDC cross-chain. The
+tester liked unmatched resolution, clear `PARTIAL`/`PAID`/`OVERPAID` statuses,
+copyable manual fields, and report/bookkeeping. Conditional WTP **$19/month** if
+mobile wallet connect is smooth (**not revenue**). **Zero paying users and zero
+revenue remain.** Tester name is not published. **SEP-7 removed (2026-12-25):**
+SEP-7 was tried and removed from the buyer flow after phone tests failed to open
+a wallet smoothly: in Trial 2 the SEP-7 link opened Varial Android black/stuck,
+and in the 2026-12-25 phone test on invoice `SF-Q7JM67` the QR scan decoded
+`web+stellar:pay` text correctly but the phone treated it as text/Google search
+instead of opening a prefilled wallet, and tapping Open in the Stellar wallet app
+did nothing; there is no completed SEP-7 payment proof. The buyer page now shows
+manual phone payment first, Base MetaMask second for USDC, and keeps the desktop
+Varial extension connect/sign prominent. **Buyer page update
 (built, offline-tested):** editable buyer amount before signing, defaulting to
 remaining balance, with projected `PARTIAL`/`PAID`/`OVERPAID` status while
 destination, asset, issuer and memo stay locked from the invoice; applied to
 manual, Varial extension and Base MetaMask payments (Base rejects non-zero 7th
 decimal). **Next upgrade (planned, not built):** Stellar WalletConnect mobile
 connect/sign. Reown dashboard maintenance blocked project ID creation on 24 Dec,
-so this is not claimed as built; manual, SEP-7 and Base fallbacks remain (Base shown before SEP-7 on phone). Details:
+so this is not claimed as built. Details:
 [docs/proofs.md](docs/proofs.md#trial-2--2026-12-24-phone-trial-role-only).
 
 **Trial 3 (2026-12-25 WAT, laptop Varial extension trial — role-only Ops / Finance Lead (crypto startup); 3 of 3 completed trials):**
