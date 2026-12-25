@@ -219,6 +219,21 @@ test('pay page: phone cards are ordered manual then Base with desktop Varial pro
   assert.doesNotMatch(css, /\.sep7-|sep7-/i);
 });
 
+test('pay page: upfront USDC trustline warning and live Base-to-Stellar progress are present', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'public', 'pay.html'), 'utf8');
+  assert.match(html, /id="trustline-upfront"/);
+  assert.match(html, /<strong>Before you send USDC:<\/strong> the receiving wallet must already/);
+  assert.match(html, /exact testnet USDC trustline \(asset code/);
+  assert.match(html, /id="trustline-upfront-issuer"/);
+  assert.match(html, /A direct\s+Stellar USDC payment fails and a Base CCTP mint is blocked/);
+  assert.match(html, /id="trustline-upfront-status"/);
+  assert.match(html, /Do not send yet — the receiving wallet is missing the exact testnet USDC trustline/);
+  assert.match(html, /Bridging \/ Waiting for Stellar mint\.\.\./);
+  assert.match(html, /\/base\/status\?token=\$\{encodeURIComponent\(currentToken\)\}/);
+  assert.match(html, /function startBaseProgress\(burnTxHash\)/);
+  assert.match(html, /function stopBaseProgress\(\)/);
+});
+
 test('freighter prepare: missing USDC trustline is a clear NO_TRUSTLINE error', async () => {
   const inv = fixtureInvoice({ amount: '10.00' });
   await withOutboundMock(
@@ -902,7 +917,8 @@ function runPayPage({
     'manual-amount', 'manual-remaining', 'manual-asset', 'manual-issuer-dt', 'manual-issuer', 'manual-memo',
     'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
     'copy-issuer-btn', 'copy-memo-btn',
-    'trustline-status', 'base-card', 'buyer-amount-box', 'buyer-amount-input',
+    'trustline-status', 'trustline-upfront', 'trustline-upfront-status',
+    'trustline-upfront-issuer', 'base-card', 'buyer-amount-box', 'buyer-amount-input',
     'buyer-amount-asset', 'buyer-amount-help', 'buyer-amount-remaining',
     'buyer-amount-projection', 'buyer-amount-error',
   ]) makeEl(id);
@@ -913,6 +929,8 @@ function runPayPage({
   elements.get('manual-pay-card').hidden = true;
   elements.get('manual-copy-status').hidden = true;
   elements.get('trustline-status').hidden = true;
+  elements.get('trustline-upfront').hidden = true;
+  elements.get('trustline-upfront-status').hidden = true;
   elements.get('base-card').hidden = true;
   const xlmOption = { disabled: false, textContent: '' };
   makeEl('source-select', {
@@ -1385,6 +1403,12 @@ test('pay page: mobile shows manual payment panel, copyable exact fields and no 
   assert.equal(elements.get('trustline-status').hidden, false);
   assert.match(elements.get('trustline-status').textContent, /USDC trustline on receiving wallet: OK/);
   assert.ok(elements.get('trustline-status').textContent.includes(USDC_ISSUER));
+  assert.equal(elements.get('trustline-upfront').hidden, false);
+  assert.ok(elements.get('trustline-upfront-issuer').textContent.includes(USDC_ISSUER));
+  assert.equal(elements.get('trustline-upfront-status').hidden, false);
+  assert.equal(elements.get('trustline-upfront-status').className, 'msg ok');
+  assert.match(elements.get('trustline-upfront-status').textContent, /USDC trustline confirmed on receiving wallet/);
+  assert.ok(elements.get('trustline-upfront-status').textContent.includes(USDC_ISSUER));
 
   const html = fs.readFileSync(path.join(ROOT, 'public', 'pay.html'), 'utf8');
   assert.match(html, /id="manual-pay-card"/);

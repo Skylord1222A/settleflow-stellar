@@ -36,6 +36,14 @@
          will not be auto-matched to this invoice. Missing or wrong memo payments
          go to <strong>Unmatched</strong> and need merchant resolution.</p>
     </div>
+    <div class="callout" id="trustline-upfront" hidden>
+      <p><strong>Before you send USDC:</strong> the receiving wallet must already
+         have the exact testnet USDC trustline (asset code <span class="mono">USDC</span>,
+         issuer <span class="mono" id="trustline-upfront-issuer"></span>). A direct
+         Stellar USDC payment fails and a Base CCTP mint is blocked until the
+         merchant adds it. Check the live status below before transferring.</p>
+      <p class="msg" id="trustline-upfront-status" role="status" hidden></p>
+    </div>
     <h3 style="margin-top:1.2rem;" id="source-heading">Pay with</h3>
     <label class="inline" for="source-select">
       <select id="source-select" aria-label="Choose the asset you pay with">
@@ -165,6 +173,8 @@ let chooserWired = false;
 let statusPollTimer = null;
 let payBusy = false;
 let baseBusy = false;
+let baseProgressTimer = null;
+let baseProgressSeq = 0;
 let trustlineCache = { key: '', status: null, pending: null };
 let buyerAmountEdited = false;
 let buyerAmountInvoiceKey = '';
@@ -376,23 +386,50 @@ async function copyManualField(targetId) {
 
 function applyTrustlineStatus(status) {
   const el = document.getElementById('trustline-status');
-  if (!el || !status || (!status.error && typeof status.hasTrustline !== 'boolean')) return;
+  const upfront = document.getElementById('trustline-upfront');
+  const upfrontStatus = document.getElementById('trustline-upfront-status');
+  if ((!el && !upfrontStatus) || !status || (!status.error && typeof status.hasTrustline !== 'boolean')) return;
+  const issuer = status.issuer
+    || (currentInvoice && (currentInvoice.usdcIssuer || (currentInvoice.asset && currentInvoice.asset.issuer)))
+    || '';
+  let baseText = '';
+  let baseClass = 'msg';
+  let upfrontText = '';
+  let upfrontClass = 'msg';
   if (status.error) {
-    el.textContent = status.message || 'Could not check the receiving wallet USDC trustline.';
-    el.className = 'msg err';
+    baseText = status.message || 'Could not check the receiving wallet USDC trustline.';
+    baseClass = 'msg err';
+    upfrontText = `Could not verify the receiving wallet USDC trustline yet. Confirm the receiving wallet has the exact testnet USDC trustline before sending${issuer ? ` (issuer ${issuer})` : ''}.`;
+    upfrontClass = 'msg err';
   } else if (!status.hasTrustline) {
-    el.textContent = `USDC trustline warning: ${status.message || 'receiving wallet is missing the exact USDC trustline.'} `
+    baseText = `USDC trustline warning: ${status.message || 'receiving wallet is missing the exact USDC trustline.'} `
       + 'Base burn/mint is blocked until this trustline is added.';
-    el.className = 'msg err';
+    baseClass = 'msg err';
+    upfrontText = `Do not send yet — the receiving wallet is missing the exact testnet USDC trustline${issuer ? ` for issuer ${issuer}` : ''}. `
+      + 'A direct Stellar USDC payment will fail and a Base CCTP mint is blocked until the merchant adds it.';
+    upfrontClass = 'msg err';
   } else {
-    el.textContent = `USDC trustline on receiving wallet: OK (issuer ${status.issuer}).`;
-    el.className = 'msg ok';
+    baseText = `USDC trustline on receiving wallet: OK (issuer ${status.issuer}).`;
+    baseClass = 'msg ok';
+    upfrontText = `USDC trustline confirmed on receiving wallet (issuer ${status.issuer}).`;
+    upfrontClass = 'msg ok';
   }
-  el.hidden = false;
+  if (el) {
+    el.textContent = baseText;
+    el.className = baseClass;
+    el.hidden = false;
+  }
+  if (upfront) upfront.hidden = false;
+  setTextIfPresent('trustline-upfront-issuer', issuer);
+  if (upfrontStatus) {
+    upfrontStatus.textContent = upfrontText;
+    upfrontStatus.className = upfrontClass;
+    upfrontStatus.hidden = false;
+  }
 }
 
 function ensureTrustlineStatus(inv) {
-  const el = document.getElementById('trustline-status');
+  const el = document.getElementById('trustline-status') || document.getElementById('trustline-upfront-status');
   if (!el || !inv || inv.asset.code !== 'USDC') return;
   const key = `${inv.receivingWallet}|${inv.usdcIssuer || inv.asset.issuer || ''}`;
   if (trustlineCache.key === key && trustlineCache.status) {
@@ -401,6 +438,14 @@ function ensureTrustlineStatus(inv) {
   }
   if (trustlineCache.key === key && trustlineCache.pending) return;
   trustlineCache = { key, status: null, pending: true };
+  const upfront = document.getElementById('trustline-upfront');
+  const upfrontStatus = document.getElementById('trustline-upfront-status');
+  if (upfront) upfront.hidden = false;
+  if (upfrontStatus) {
+    upfrontStatus.textContent = 'Checking receiving wallet USDC trustline before transfer…';
+    upfrontStatus.className = 'msg';
+    upfrontStatus.hidden = false;
+  }
   (async () => {
     try {
       const res = await fetch(
@@ -465,6 +510,8 @@ function renderInvoice(inv) {
     if (manualCard) manualCard.hidden = true;
     const trustlineEl = document.getElementById('trustline-status');
     if (trustlineEl) trustlineEl.hidden = true;
+    const upfront = document.getElementById('trustline-upfront');
+    if (upfront) upfront.hidden = true;
     const baseCard = document.getElementById('base-card');
     if (baseCard) baseCard.hidden = true;
     const buyerAmountBox = document.getElementById('buyer-amount-box');
@@ -504,6 +551,12 @@ function renderInvoice(inv) {
   if (freighterMemo) freighterMemo.textContent = inv.memoCode;
   const baseCard = document.getElementById('base-card');
   if (baseCard) baseCard.hidden = inv.asset.code !== 'USDC';
+  const upfront = document.getElementById('trustline-upfront');
+  if (upfront) upfront.hidden = inv.asset.code !== 'USDC';
+  setTextIfPresent(
+    'trustline-upfront-issuer',
+    inv.asset.code === 'USDC' ? (inv.usdcIssuer || inv.asset.issuer || '') : ''
+  );
   if (inv.asset.code === 'USDC') {
     ensureTrustlineStatus(inv);
   } else {
@@ -818,6 +871,50 @@ function setBaseMessage(text, kind) {
   el.className = kind === 'err' ? 'msg err' : kind === 'ok' ? 'msg ok' : 'msg';
 }
 
+function applyBaseProgress(progress) {
+  if (!progress || !progress.stage) return;
+  if (progress.stage === 'complete' || progress.stage === 'reconciling') {
+    setBaseMessage('Stellar mint confirmed — updating invoice…', 'info');
+  } else if (progress.stage === 'waiting_stellar_mint') {
+    setBaseMessage(
+      'Bridging / Waiting for Stellar mint... Circle attestation received; waiting for the Stellar mint to confirm.',
+      'info'
+    );
+  } else if (progress.stage === 'bridging') {
+    setBaseMessage(
+      'Bridging / Waiting for Stellar mint... Base burn confirmed; waiting for Circle attestation.',
+      'info'
+    );
+  }
+}
+
+function stopBaseProgress() {
+  baseProgressSeq += 1;
+  if (baseProgressTimer && typeof clearInterval === 'function') clearInterval(baseProgressTimer);
+  baseProgressTimer = null;
+}
+
+function startBaseProgress(burnTxHash) {
+  stopBaseProgress();
+  if (typeof setInterval !== 'function') return;
+  const seq = baseProgressSeq;
+  const poll = async () => {
+    try {
+      const res = await fetch(
+        `/api/pay/${encodeURIComponent(memoCode)}/base/status?token=${encodeURIComponent(currentToken)}`
+        + `&burnTxHash=${encodeURIComponent(burnTxHash)}`
+      );
+      if (!res.ok) return;
+      const body = await res.json().catch(() => ({}));
+      if (seq !== baseProgressSeq) return;
+      applyBaseProgress(body);
+    } catch { /* transient request error — the next poll retries */ }
+  };
+  baseProgressTimer = setInterval(poll, 2000);
+  if (baseProgressTimer && typeof baseProgressTimer.unref === 'function') baseProgressTimer.unref();
+  poll();
+}
+
 function resetBaseSteps() {
   const list = document.getElementById('base-steps');
   if (list) list.hidden = false;
@@ -994,41 +1091,49 @@ async function waitForBaseReceipt(txHash, { attempts = 60, delayMs = 3000 } = {}
 
 async function finishBasePayment(burnTxHash) {
   setBaseStep('attest', 'active');
-  setBaseMessage('Base burn confirmed. Waiting for Circle attestation and Stellar mint…', 'info');
-  let res;
+  startBaseProgress(burnTxHash);
+  setBaseMessage(
+    'Bridging / Waiting for Stellar mint... Base burn confirmed; waiting for Circle attestation.',
+    'info'
+  );
   try {
-    res = await fetch(
-      `/api/pay/${encodeURIComponent(memoCode)}/base/process?token=${encodeURIComponent(currentToken)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ burnTxHash }),
-      }
-    );
-  } catch (err) {
-    throw new Error(`Base burn confirmed, but the server could not be reached: ${err.message || err}`);
+    let res;
+    try {
+      res = await fetch(
+        `/api/pay/${encodeURIComponent(memoCode)}/base/process?token=${encodeURIComponent(currentToken)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ burnTxHash }),
+        }
+      );
+    } catch (err) {
+      throw new Error(`Base burn confirmed, but the server could not be reached: ${err.message || err}`);
+    }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (body.trustline) applyTrustlineStatus(body.trustline);
+      throw new Error(body.error || `Could not process Base payment (HTTP ${res.status})`);
+    }
+    if (body.invoice) renderInvoice(body.invoice);
+    else await refreshInvoice();
+    const status = body.status || (body.invoice && body.invoice.status) || (currentInvoice && currentInvoice.status);
+    const settled = status === 'PAID' || status === 'PARTIAL' || status === 'OVERPAID';
+    if (settled) {
+      // Only clear recovery state and finish after the server confirms the
+      // Stellar mint was verified and credited.
+      clearBasePending();
+      setBaseStep('attest', 'done');
+      const mintShort = body.mintTxHash ? ` Stellar mint tx: ${String(body.mintTxHash).slice(0, 12)}….` : '';
+      setBaseMessage(`Payment confirmed. Invoice status: ${status}.${mintShort}`, status === 'PAID' ? 'ok' : 'info');
+    } else {
+      updateBaseButtons();
+      setBaseMessage(`Base payment not yet verified on Stellar. Invoice status: ${status}. Keep this page open or resume the saved burn.`, 'info');
+    }
+    return body;
+  } finally {
+    stopBaseProgress();
   }
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    if (body.trustline) applyTrustlineStatus(body.trustline);
-    throw new Error(body.error || `Could not process Base payment (HTTP ${res.status})`);
-  }
-  if (body.invoice) renderInvoice(body.invoice);
-  else await refreshInvoice();
-  const status = body.status || (body.invoice && body.invoice.status) || (currentInvoice && currentInvoice.status);
-  const settled = status === 'PAID' || status === 'PARTIAL' || status === 'OVERPAID';
-  if (settled) {
-    // Only clear recovery state and finish after the server confirms the
-    // Stellar mint was verified and credited.
-    clearBasePending();
-    setBaseStep('attest', 'done');
-    const mintShort = body.mintTxHash ? ` Stellar mint tx: ${String(body.mintTxHash).slice(0, 12)}….` : '';
-    setBaseMessage(`Payment confirmed. Invoice status: ${status}.${mintShort}`, status === 'PAID' ? 'ok' : 'info');
-  } else {
-    updateBaseButtons();
-    setBaseMessage(`Base payment not yet verified on Stellar. Invoice status: ${status}. Keep this page open or resume the saved burn.`, 'info');
-  }
-  return body;
 }
 
 function baseErrorSuffix(message) {

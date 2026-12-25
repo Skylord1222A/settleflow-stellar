@@ -331,9 +331,21 @@ straightforward for feedback (below).
   paying users and zero revenue remain.** Tester name and customer label are not
   published.
 
-**Requested improvements (open, not claimed built in this docs update):** live
-CCTP progress wording such as “Bridging / Waiting for Stellar mint...” and a more
-upfront USDC trustline flag before transfer.
+**Requested improvements (implemented after Trial 4; offline-tested, no new live
+payment):**
+
+- **Live Base→Stellar CCTP progress:** while `/base/process` is running, the
+  buyer page polls read-only `GET /api/pay/:memo/base/status?token=…&burnTxHash=…`
+  and shows **“Bridging / Waiting for Stellar mint...”** with stage detail
+  (waiting for Circle attestation → Circle attestation received; waiting for the
+  Stellar mint → Stellar mint confirmed / reconciling). The status route is
+  owner-checked and private-token gated, exposes no merchant data, and does not
+  change burn/relayer/mint logic.
+- **Upfront USDC trustline warning:** every non-private USDC buyer view shows a
+  callout above the pay methods before transfer, checks the receiving wallet's
+  exact testnet USDC trustline and warns **“Do not send yet”** when it is
+  missing, with pending, error and confirmed states. Existing server-side
+  `NO_TRUSTLINE` guards for prepare/process remain.
 
 **Reproduction / check method** (read-only; no live signing, payment,
 attestation submission or secret changes were made for this docs update):
@@ -1005,6 +1017,13 @@ judge path and proof summary.
   payments, attestation submission or secret changes; Trial 4 invoices/hashes
   were verified read-only from the live API/CSV, Horizon, Base Sepolia receipts
   and Circle Iris.
+- Trial 4 improvements — live Base→Stellar progress and upfront USDC trustline
+  warning (2026-12-25, pre-commit working tree): **628/628** passed, 0 failed,
+  exit 0 (targeted `test/base-pay.test.js` 44/44, `test/freighter.test.js`
+  34/34, `test/step4.test.js`, `test/phase6.test.js`, `test/hard100.test.js`,
+  `test/ui-clarity.test.js`: **191/191**); `cargo test` **11/11** passed, 0
+  failed, exit 0. Offline only — no live signing, payments, attestation
+  submission or secret changes; existing burn/relayer/mint guards unchanged.
 - Soroban contract tests: **11/11** passed (`cargo test --manifest-path
   contracts/settlement-registry/Cargo.toml`).
 

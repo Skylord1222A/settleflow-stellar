@@ -428,6 +428,83 @@ function readCrosschainRecord(store, txId) {
   return map && map[key] ? map[key] : null;
 }
 
+// Buyer-facing, read-only progress for one Base burn. Returns only stage
+// metadata and the mint hash; never amounts, customer data or secrets.
+function getCrosschainProgress(store, { burnTxHash, invoice } = {}) {
+  const txId = normalizeBurnTxHash(burnTxHash);
+  if (!txId) {
+    throw Object.assign(new Error('burnTxHash must be a 32-byte 0x-prefixed transaction hash'), { statusCode: 400 });
+  }
+  const expectedMemo = invoice && invoice.memoCode ? String(invoice.memoCode).trim().toUpperCase() : '';
+  const expectedRecipient = invoice && invoice.receivingWallet ? invoice.receivingWallet : '';
+  const record = readCrosschainRecord(store, txId);
+  const payment = store.listPayments().find((p) => p.txId === txId) || null;
+
+  const validateOwnership = ({ memo, recipient }) => {
+    if (expectedMemo && memo && String(memo).trim().toUpperCase() !== expectedMemo) {
+      throw Object.assign(new Error('burn does not match this invoice'), { statusCode: 400 });
+    }
+    if (expectedRecipient && recipient && recipient !== expectedRecipient) {
+      throw Object.assign(new Error('burn recipient does not match this invoice'), { statusCode: 400 });
+    }
+  };
+  if (record) {
+    validateOwnership({
+      memo: record.memo || (record.payment && record.payment.memo) || '',
+      recipient: record.forwardRecipient || (record.payment && record.payment.to) || '',
+    });
+  }
+  if (payment) {
+    validateOwnership({ memo: payment.memo || '', recipient: payment.to || '' });
+  }
+
+  const invoiceStatus = invoice ? invoice.status : null;
+  const mintTxHash = record && record.mintTxHash ? record.mintTxHash : null;
+  const recordStatus = record && record.status;
+  if (payment || recordStatus === 'complete') {
+    return {
+      ok: true,
+      burnTxHash: txId,
+      stage: 'complete',
+      progress: 'Stellar mint confirmed',
+      message: 'Stellar mint confirmed; invoice update is completing.',
+      mintTxHash,
+      invoiceStatus,
+    };
+  }
+  if (recordStatus === 'minted') {
+    return {
+      ok: true,
+      burnTxHash: txId,
+      stage: 'reconciling',
+      progress: 'Stellar mint confirmed',
+      message: 'Stellar mint confirmed; reconciling the invoice...',
+      mintTxHash,
+      invoiceStatus,
+    };
+  }
+  if (recordStatus === 'pending') {
+    return {
+      ok: true,
+      burnTxHash: txId,
+      stage: 'waiting_stellar_mint',
+      progress: 'Bridging / Waiting for Stellar mint...',
+      message: 'Circle attestation received; waiting for the Stellar mint to confirm.',
+      mintTxHash: null,
+      invoiceStatus,
+    };
+  }
+  return {
+    ok: true,
+    burnTxHash: txId,
+    stage: 'bridging',
+    progress: 'Bridging / Waiting for Stellar mint...',
+    message: 'Base burn confirmed; bridging USDC with Circle and waiting for attestation.',
+    mintTxHash: null,
+    invoiceStatus,
+  };
+}
+
 function writeCrosschainRecord(store, txId, record, save = true) {
   if (typeof store.setCrosschain === 'function') {
     return store.setCrosschain(txId, record, { save });
@@ -725,5 +802,6 @@ module.exports = {
   grossUpBurnAmount,
   fetchIrisAttestation,
   mintAndForwardStellar,
+  getCrosschainProgress,
   processCrosschainBurn,
 };

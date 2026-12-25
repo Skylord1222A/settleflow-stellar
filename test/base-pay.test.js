@@ -854,6 +854,86 @@ test('api base: GET trustline is private-token gated and reports mocked Horizon 
   assert.equal((await xlmRes.json()).code, 'UNSUPPORTED_ASSET');
 });
 
+test('api base: GET base/status is buyer-token gated and reports live bridging/attestation/mint progress', async () => {
+  const { memoCode, privateToken } = await createApiInvoice({
+    customer: 'Base Progress Co', amount: '10.00', asset: 'USDC',
+    dueDate: '2027-01-15', receivingWallet: MERCHANT,
+  });
+  const statusUrl = (hash, token = privateToken) => (
+    `/api/pay/${memoCode}/base/status?token=${token}&burnTxHash=${hash}`
+  );
+  assert.equal((await httpReq(`/api/pay/${memoCode}/base/status?burnTxHash=${BURN_HASH}`)).status, 403);
+  assert.equal((await httpReq(statusUrl(BURN_HASH, 'bad'))).status, 403);
+  assert.equal((await httpReq(`/api/pay/SF-NOPE22/base/status?token=x&burnTxHash=${BURN_HASH}`)).status, 404);
+  assert.equal((await httpReq(statusUrl('0xdeadbeef'))).status, 400);
+
+  const bridgingRes = await httpReq(statusUrl(BURN_HASH));
+  assert.equal(bridgingRes.status, 200, 'buyer-token status must not require merchant auth');
+  const bridging = await bridgingRes.json();
+  assert.equal(bridging.stage, 'bridging');
+  assert.match(bridging.progress, /Bridging \/ Waiting for Stellar mint/);
+  assert.match(bridging.message, /Base burn confirmed; bridging USDC with Circle/i);
+  assert.equal(bridging.mintTxHash, null);
+  assert.equal(bridging.invoiceStatus, 'UNPAID');
+
+  const apiStore = require('../server/index').store;
+  const statusBurn = `0x${'ef'.repeat(32)}`;
+  try {
+    apiStore.setCrosschain(statusBurn, {
+      status: 'pending', memo: memoCode, forwardRecipient: MERCHANT,
+      payment: { txId: statusBurn, memo: memoCode, to: MERCHANT },
+    });
+    const pendingRes = await httpReq(statusUrl(statusBurn));
+    assert.equal(pendingRes.status, 200);
+    const pending = await pendingRes.json();
+    assert.equal(pending.stage, 'waiting_stellar_mint');
+    assert.match(pending.progress, /Bridging \/ Waiting for Stellar mint/);
+    assert.match(pending.message, /Circle attestation received; waiting for the Stellar mint/i);
+    assert.equal(pending.mintTxHash, null);
+
+    apiStore.setCrosschain(statusBurn, {
+      status: 'minted', memo: memoCode, forwardRecipient: MERCHANT,
+      payment: { txId: statusBurn, memo: memoCode, to: MERCHANT },
+      mintTxHash: MINT_HASH,
+    });
+    const mintedRes = await httpReq(statusUrl(statusBurn));
+    assert.equal(mintedRes.status, 200);
+    const minted = await mintedRes.json();
+    assert.equal(minted.stage, 'reconciling');
+    assert.match(minted.message, /reconciling the invoice/i);
+    assert.equal(minted.mintTxHash, MINT_HASH);
+
+    apiStore.setCrosschain(statusBurn, {
+      status: 'complete', memo: memoCode, forwardRecipient: MERCHANT,
+      payment: { txId: statusBurn, memo: memoCode, to: MERCHANT },
+      mintTxHash: MINT_HASH,
+    });
+    const complete = await (await httpReq(statusUrl(statusBurn))).json();
+    assert.equal(complete.stage, 'complete');
+    assert.equal(complete.mintTxHash, MINT_HASH);
+
+    apiStore.setCrosschain(statusBurn, {
+      status: 'pending', memo: 'SF-OTHER2', forwardRecipient: MERCHANT,
+      payment: { txId: statusBurn, memo: 'SF-OTHER2', to: MERCHANT },
+    });
+    const mismatch = await httpReq(statusUrl(statusBurn));
+    assert.equal(mismatch.status, 400);
+    assert.match((await mismatch.json()).error, /burn does not match this invoice/i);
+  } finally {
+    apiStore.deleteCrosschain(statusBurn);
+  }
+
+  const xlm = await createApiInvoice({
+    customer: 'Base Progress XLM Co', amount: '5.00', asset: 'XLM',
+    dueDate: '2027-01-15', receivingWallet: MERCHANT,
+  });
+  const xlmRes = await httpReq(
+    `/api/pay/${xlm.memoCode}/base/status?token=${xlm.privateToken}&burnTxHash=${BURN_HASH}`
+  );
+  assert.equal(xlmRes.status, 400);
+  assert.equal((await xlmRes.json()).code, 'UNSUPPORTED_ASSET');
+});
+
 test('api base: process validates burn hash and reports unconfigured relayer as 503', async () => {
   const { memoCode, privateToken } = await createApiInvoice({
     customer: 'Base Process Co', amount: '10.00', asset: 'USDC',
@@ -1046,6 +1126,7 @@ function runBasePage({
   storage = makeStorage(),
   timer = (fn) => { fn(); return 1; },
   navigator = undefined,
+  intervals = null,
 } = {}) {
   const elements = new Map();
   function makeEl(id, extra = {}) {
@@ -1079,14 +1160,16 @@ function runBasePage({
     'manual-amount', 'manual-remaining', 'manual-asset', 'manual-issuer-dt', 'manual-issuer', 'manual-memo',
     'manual-copy-status', 'copy-wallet-btn', 'copy-amount-btn', 'copy-asset-btn',
     'copy-issuer-btn', 'copy-memo-btn',
-    'trustline-status', 'buyer-amount-box', 'buyer-amount-input',
+    'trustline-status', 'trustline-upfront', 'trustline-upfront-status',
+    'trustline-upfront-issuer', 'buyer-amount-box', 'buyer-amount-input',
     'buyer-amount-asset', 'buyer-amount-help', 'buyer-amount-remaining',
     'buyer-amount-projection', 'buyer-amount-error',
   ]) makeEl(id);
   for (const id of [
     'freighter-card', 'freighter-status', 'base-card', 'base-resume-btn', 'base-steps',
     'base-status', 'manual-pay-card', 'manual-copy-status', 'trustline-status',
-    'buyer-amount-box', 'buyer-amount-error',
+    'trustline-upfront', 'trustline-upfront-status', 'buyer-amount-box',
+    'buyer-amount-error',
   ]) {
     elements.get(id).hidden = true;
   }
@@ -1116,6 +1199,7 @@ function runBasePage({
     window: wallet ? { ethereum: wallet.provider } : {},
     localStorage: storage,
     setTimeout: timer,
+    ...(intervals ? { setInterval: intervals.setInterval, clearInterval: intervals.clearInterval } : {}),
     ...(navigator ? { navigator } : {}),
   });
   vm.runInContext(payPageHtml(), context, { filename: 'pay.html' });
@@ -1130,13 +1214,14 @@ function makePageFetch({
   processInvoice = null,
   onProcess = null,
   onPrepare = null,
+  statusHandler = null,
   trustline = {
     checked: true, error: false, ok: true, accountFunded: true, hasTrustline: true,
     assetCode: 'USDC', issuer: USDC_ISSUER, wallet: MERCHANT,
     message: `Receiving wallet has the testnet USDC trustline for issuer ${USDC_ISSUER}.`,
   },
 } = {}) {
-  const state = { processCalls: 0, rpcCalls: [], prepareCalls: 0, processBodies: [], trustlineCalls: 0 };
+  const state = { processCalls: 0, statusCalls: 0, rpcCalls: [], prepareCalls: 0, processBodies: [], trustlineCalls: 0 };
   const receiptFor = (hash) => {
     const key = String(hash).toLowerCase();
     if (typeof receipts === 'function') return receipts(key, state.rpcCalls.length);
@@ -1160,6 +1245,18 @@ function makePageFetch({
       state.prepareCalls += 1;
       if (onPrepare) return onPrepare(state, { invoice, plan });
       return jsonResponse(plan);
+    }
+    if (url.includes('/base/status')) {
+      state.statusCalls += 1;
+      if (statusHandler) return statusHandler(state, { invoice, plan });
+      return jsonResponse({
+        ok: true,
+        stage: 'bridging',
+        progress: 'Bridging / Waiting for Stellar mint...',
+        message: 'Base burn confirmed; bridging USDC with Circle and waiting for attestation.',
+        mintTxHash: null,
+        invoiceStatus: invoice.status,
+      });
     }
     if (url.includes('/base/process')) {
       state.processCalls += 1;
@@ -1189,6 +1286,7 @@ test('pay page: Base card shows only for full USDC invoices and stays hidden for
   await flush();
   assert.equal(xlmRun.elements.get('base-card').hidden, true);
   assert.equal(xlmRun.elements.get('base-pay-btn').disabled, true);
+  assert.equal(xlmRun.elements.get('trustline-upfront').hidden, true);
 
   const privateRun = runBasePage({
     invoice: { memoCode: 'SF-ABCDEF', status: 'UNPAID', private: true },
@@ -1199,6 +1297,7 @@ test('pay page: Base card shows only for full USDC invoices and stays hidden for
   assert.equal(privateRun.elements.get('base-resume-btn').hidden, true);
   assert.equal(privateRun.elements.get('manual-pay-card').hidden, true);
   assert.equal(privateRun.elements.get('private-notice').hidden, false);
+  assert.equal(privateRun.elements.get('trustline-upfront').hidden, true);
 
   const usdcRun = runBasePage({
     fetchHandler: async () => jsonResponse(pageInvoice()),
@@ -1208,6 +1307,38 @@ test('pay page: Base card shows only for full USDC invoices and stays hidden for
   assert.equal(usdcRun.elements.get('base-pay-btn').disabled, false);
   assert.equal(usdcRun.elements.get('base-pay-btn').textContent, 'Pay from Base MetaMask');
   assert.equal(usdcRun.elements.get('base-resume-btn').hidden, true);
+  assert.equal(usdcRun.elements.get('trustline-upfront').hidden, false);
+});
+
+test('pay page: upfront USDC trustline callout confirms OK or warns before transfer', async () => {
+  const okPage = makePageFetch();
+  const okRun = runBasePage({ fetchHandler: okPage.handler });
+  await flush();
+  assert.equal(okPage.state.trustlineCalls, 1);
+  assert.equal(okRun.elements.get('trustline-upfront').hidden, false);
+  assert.ok(okRun.elements.get('trustline-upfront-issuer').textContent.includes(USDC_ISSUER));
+  const okStatus = okRun.elements.get('trustline-upfront-status');
+  assert.equal(okStatus.hidden, false);
+  assert.equal(okStatus.className, 'msg ok');
+  assert.match(okStatus.textContent, /USDC trustline confirmed on receiving wallet/);
+  assert.ok(okStatus.textContent.includes(USDC_ISSUER));
+
+  const errPage = makePageFetch({
+    trustline: {
+      checked: false, error: true, ok: false, hasTrustline: false,
+      assetCode: 'USDC', issuer: USDC_ISSUER, wallet: MERCHANT,
+      message: 'Horizon is temporarily unavailable.',
+    },
+  });
+  const errRun = runBasePage({ fetchHandler: errPage.handler });
+  await flush();
+  const errStatus = errRun.elements.get('trustline-upfront-status');
+  assert.equal(errRun.elements.get('trustline-upfront').hidden, false);
+  assert.equal(errStatus.hidden, false);
+  assert.equal(errStatus.className, 'msg err');
+  assert.match(errStatus.textContent, /Could not verify the receiving wallet USDC trustline/i);
+  assert.match(errStatus.textContent, /before sending/i);
+  assert.ok(errStatus.textContent.includes(USDC_ISSUER));
 });
 
 test('pay page: Base payment uses the buyer-edited amount and sends it to prepare', async () => {
@@ -1514,6 +1645,16 @@ test('pay page: missing USDC trustline warning is shown and Base approve/burn is
   assert.match(warning.textContent, /Base burn\/mint is blocked until this trustline is added/);
   assert.ok(warning.textContent.includes(USDC_ISSUER));
 
+  assert.equal(run.elements.get('trustline-upfront').hidden, false);
+  assert.ok(run.elements.get('trustline-upfront-issuer').textContent.includes(USDC_ISSUER));
+  const upfrontStatus = run.elements.get('trustline-upfront-status');
+  assert.equal(upfrontStatus.hidden, false);
+  assert.equal(upfrontStatus.className, 'msg err');
+  assert.match(upfrontStatus.textContent, /Do not send yet/i);
+  assert.match(upfrontStatus.textContent, /missing the exact testnet USDC trustline/i);
+  assert.match(upfrontStatus.textContent, /Base CCTP mint is blocked/i);
+  assert.ok(upfrontStatus.textContent.includes(USDC_ISSUER));
+
   await run.elements.get('base-pay-btn').listeners.click();
   await flush();
   assert.equal(page.state.prepareCalls, 1);
@@ -1563,6 +1704,89 @@ test('pay page: resume trustline failure keeps the saved burn and shows clear tr
   assert.doesNotMatch(status, /Contract #13/);
   assert.equal(run.elements.get('trustline-status').className, 'msg err');
   assert.match(run.elements.get('trustline-status').textContent, /Base burn\/mint is blocked/);
+});
+
+test('pay page: live Base progress polls status while processing and stops after PAID', async () => {
+  const timers = new Map();
+  let nextTimerId = 100;
+  const intervals = {
+    setInterval(fn) {
+      const id = nextTimerId++;
+      timers.set(id, fn);
+      return id;
+    },
+    clearInterval(id) { timers.delete(id); },
+  };
+  let releaseProcess;
+  let markProcessStarted;
+  const processGate = new Promise((resolve) => { releaseProcess = resolve; });
+  const processStarted = new Promise((resolve) => { markProcessStarted = resolve; });
+  const page = makePageFetch({
+    statusHandler: (state) => {
+      if (state.statusCalls === 1) {
+        return jsonResponse({
+          ok: true,
+          stage: 'bridging',
+          progress: 'Bridging / Waiting for Stellar mint...',
+          message: 'Base burn confirmed; bridging USDC with Circle and waiting for attestation.',
+          mintTxHash: null,
+          invoiceStatus: 'UNPAID',
+        });
+      }
+      return jsonResponse({
+        ok: true,
+        stage: 'waiting_stellar_mint',
+        progress: 'Bridging / Waiting for Stellar mint...',
+        message: 'Circle attestation received; waiting for the Stellar mint to confirm.',
+        mintTxHash: null,
+        invoiceStatus: 'UNPAID',
+      });
+    },
+    onProcess: async () => {
+      markProcessStarted();
+      await processGate;
+      return jsonResponse({
+        ok: true,
+        duplicate: false,
+        status: 'PAID',
+        mintTxHash: MINT_HASH,
+        invoice: pageInvoice({ status: 'PAID', receivedAmount: '10.0' }),
+      });
+    },
+  });
+  const wallet = makeWallet({ balance: 20000000n, allowance: 50000000n });
+  const run = runBasePage({ fetchHandler: page.handler, wallet, intervals });
+  await flush();
+
+  const clickPromise = run.elements.get('base-pay-btn').listeners.click();
+  await processStarted;
+  await flush();
+  assert.equal(page.state.processCalls, 1);
+  assert.equal(page.state.statusCalls, 1);
+  assert.equal(run.elements.get('base-step-attest').className, 'active');
+  assert.match(run.elements.get('base-status').textContent, /^Bridging \/ Waiting for Stellar mint\.\.\./);
+  assert.match(run.elements.get('base-status').textContent, /waiting for Circle attestation/);
+  const baseTimerId = [...timers.keys()].at(-1);
+  assert.equal(typeof timers.get(baseTimerId), 'function');
+
+  await timers.get(baseTimerId)();
+  await flush();
+  assert.equal(page.state.statusCalls, 2);
+  assert.match(run.elements.get('base-status').textContent, /^Bridging \/ Waiting for Stellar mint\.\.\./);
+  assert.match(run.elements.get('base-status').textContent, /Circle attestation received; waiting for the Stellar mint to confirm/);
+  const statusUrls = run.calls.filter((c) => c.url.includes('/base/status')).map((c) => c.url);
+  assert.equal(statusUrls.length, 2);
+  assert.ok(statusUrls.every((u) => u.includes('token=priv-token-123') && u.includes(`burnTxHash=${BURN_HASH_PAGE}`)));
+
+  releaseProcess();
+  await clickPromise;
+  await flush();
+  assert.equal(run.elements.get('base-step-attest').className, 'done');
+  assert.equal(run.elements.get('base-status').className, 'msg ok');
+  assert.match(run.elements.get('base-status').textContent, /Invoice status: PAID/);
+  assert.doesNotMatch(run.elements.get('base-status').textContent, /Bridging/);
+  assert.equal(timers.has(baseTimerId), false);
+  assert.equal(page.state.statusCalls, 2);
 });
 
 test('pay page: missing hosted relayer error says burn saved, do not pay again, resume later', async () => {

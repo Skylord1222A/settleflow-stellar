@@ -5,7 +5,7 @@
 const { scanWallets, ensureWalletBaseline, checkUsdcTrustline } = require('../horizon');
 const { preparePayment, submitSignedPayment } = require('../freighter');
 const { tokensMatch } = require('../intent');
-const { normalizeBurnTxHash } = require('../crosschain');
+const { normalizeBurnTxHash, getCrosschainProgress } = require('../crosschain');
 const { prepareBasePayment, processBasePayment } = require('../base-pay');
 const {
   decodeSegment, isPlainObject, readBody, RELAYER_NOT_CONFIGURED_MESSAGE,
@@ -145,6 +145,48 @@ async function handle(req, res, url, parts, ctx) {
         code: err.code,
         ...(err.txHash ? { txHash: err.txHash } : {}),
       });
+    }
+    return true;
+  }
+
+  // Read-only live progress for one Base burn: bridging/attestation → waiting
+  // for Stellar mint → confirmed. Private-token gated like the pay actions.
+  if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'pay'
+    && parts[2] && parts[3] === 'base' && parts[4] === 'status' && parts.length === 5) {
+    const invoice = store.getInvoiceByMemo(decodeSegment(parts[2]));
+    if (!invoice) {
+      await sendJson(res, 404, { error: 'invoice not found' });
+      return true;
+    }
+    if (!invoice.privateToken) {
+      await sendJson(res, 403, { error: 'invoice has no private token (legacy or seeded invoice) - create a new invoice to get one' });
+      return true;
+    }
+    const token = url.searchParams.get('token') || '';
+    if (!tokensMatch(token, invoice.privateToken)) {
+      await sendJson(res, 403, { error: 'invalid or missing private token' });
+      return true;
+    }
+    if (!invoice.asset || invoice.asset.code !== 'USDC') {
+      await sendJson(res, 400, {
+        error: 'Base Sepolia USDC payments are only supported for USDC invoices',
+        code: 'UNSUPPORTED_ASSET',
+      });
+      return true;
+    }
+    const burnTxHash = normalizeBurnTxHash(url.searchParams.get('burnTxHash'));
+    if (!burnTxHash) {
+      await sendJson(res, 400, { error: 'burnTxHash must be a 32-byte 0x-prefixed transaction hash' });
+      return true;
+    }
+    try {
+      const progress = getCrosschainProgress(store, {
+        burnTxHash,
+        invoice: store.getInvoiceByMemo(invoice.memoCode) || invoice,
+      });
+      await sendJson(res, 200, progress);
+    } catch (err) {
+      await sendJson(res, err.statusCode || 500, { error: err.message });
     }
     return true;
   }

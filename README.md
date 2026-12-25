@@ -207,6 +207,9 @@ trustline must be set before transfer and non-technical users may trip if not
 flagged upfront. Conditional WTP **$5–9/month starter or pay-per-invoice**;
 **$19/month steep for a solo freelancer** (**not revenue**). **Zero paying users
 and zero revenue remain.** Tester name and customer label are not published.
+Both Trial 4 requested improvements are now implemented (offline-tested; no new
+live payment): live Base→Stellar progress (“Bridging / Waiting for Stellar
+mint...”) and an upfront USDC trustline warning before transfer.
 Details: [docs/proofs.md](docs/proofs.md#trial-4--2026-12-25-wat-cross-chain-trial-role-only).
 
 ## How to run
