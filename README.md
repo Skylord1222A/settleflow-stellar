@@ -1,6 +1,6 @@
 # SettleFlow — The invoice memo survives the bridge. Pay from Base, reconciled on Stellar.
 
-**Live demo:** https://settleflow-stellar.onrender.com/ — **Testnet only. 4 completed trials, zero paying users, zero revenue.**
+**Live demo:** https://settleflow-stellar.onrender.com/?token=demo-merchant-token — **Testnet only. 4 completed trials, zero paying users, zero revenue.**
 
 ## Problem
 
