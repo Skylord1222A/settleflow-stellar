@@ -19,6 +19,7 @@ const sdk = require('@stellar/stellar-sdk');
 const { toStroops } = require('./money');
 const { dueDateToUnix, ensureCustomerSalt, customerHash } = require('../scripts/lib/attest');
 const { clientFromContractId, invoke } = require('../scripts/lib/soroban');
+const { verifyPaymentOnHorizon } = require('./payment-verification');
 
 const EXPLORER_BASE = 'https://stellar.expert/explorer/testnet';
 const TX_HASH_RE = /^[0-9a-f]{64}$/i;
@@ -120,19 +121,25 @@ class AttestationService {
     store,
     contractId,
     rpcUrl,
+    horizonUrl = 'https://horizon-testnet.stellar.org',
     operatorSecret,
     logger = console,
     createClient = null,
     invokeFn = null,
+    fetchImpl = null,
+    verifyFn = null,
     now = () => new Date().toISOString(),
   } = {}) {
     if (!store) throw new Error('AttestationService requires a store');
     this.store = store;
     this.contractId = typeof contractId === 'string' ? contractId.trim() : '';
     this.rpcUrl = rpcUrl || 'https://soroban-testnet.stellar.org';
+    this.horizonUrl = horizonUrl || 'https://horizon-testnet.stellar.org';
     this.logger = logger || null;
     this.createClient = createClient;
     this.invokeFn = invokeFn || invoke;
+    this.fetchImpl = fetchImpl;
+    this.verifyFn = verifyFn;
     this.now = now;
     this.keypair = null;
     this.publicKey = null;
@@ -261,11 +268,51 @@ class AttestationService {
     return { record, registered: record.status === 'REGISTERED' };
   }
 
+  async verifyPayment(invoice, payment) {
+    const args = {
+      store: this.store,
+      invoice,
+      payment,
+      horizonUrl: this.horizonUrl,
+      fetchImpl: this.fetchImpl,
+    };
+    if (this.verifyFn) return this.verifyFn(args);
+    return verifyPaymentOnHorizon({ ...args, now: this.now });
+  }
+
+  findDuplicateAttestation(invoice, record, identity, evidence) {
+    const txHash = String(evidence.txHash || '').toLowerCase();
+    const operationId = String(evidence.operationId || '');
+    if (!txHash || !operationId) return null;
+    const matches = (entry) => {
+      if (!entry || entry.status !== 'ATTESTED') return false;
+      if (entry.verification && entry.verification.txHash && entry.verification.operationId) {
+        return String(entry.verification.txHash).toLowerCase() === txHash
+          && String(entry.verification.operationId) === operationId;
+      }
+      if (String(entry.txId || '').toLowerCase() !== txHash) return false;
+      const storedOp = String(entry.operationId || '');
+      return storedOp === operationId || storedOp.toLowerCase() === txHash;
+    };
+    for (const [key, other] of Object.entries(record.payments || {})) {
+      if (key === identity) continue;
+      if (matches(other)) return { memoCode: invoice.memoCode, operationId: other.operationId || key };
+    }
+    const currentMemo = String(invoice.memoCode || '').toUpperCase();
+    for (const [memoCode, att] of Object.entries(this.store.listAttestations() || {})) {
+      if (String(memoCode || '').toUpperCase() === currentMemo) continue;
+      for (const [key, other] of Object.entries((att && att.payments) || {})) {
+        if (matches(other)) return { memoCode, operationId: other.operationId || key };
+      }
+    }
+    return null;
+  }
+
   // Caller holds the mutex.
   async attestPayment(invoice, payment) {
     const { record, registered } = await this.ensureRegistered(invoice);
     if (!registered) {
-      return { record, status: record.status, skipped: false, txHash: null };
+      return { record, status: record.status, skipped: false, txHash: null, verification: null };
     }
 
     const identity = operationIdentity(payment);
@@ -280,15 +327,79 @@ class AttestationService {
         lastAttemptAt: null,
         attestedAt: null,
         attestTxHash: null,
+        verification: null,
       };
       record.payments[identity] = entry;
     }
     if (entry.status === 'ATTESTED') {
-      return { record, status: 'ATTESTED', skipped: true, txHash: entry.attestTxHash || null, lastError: null };
+      return {
+        record,
+        status: 'ATTESTED',
+        skipped: true,
+        txHash: entry.attestTxHash || null,
+        lastError: null,
+        verification: entry.verification || null,
+      };
     }
 
     entry.attempts = Number(entry.attempts || 0) + 1;
     entry.lastAttemptAt = this.now();
+    let evidence;
+    try {
+      evidence = await this.verifyPayment(invoice, payment);
+      if (!evidence || evidence.status !== 'VERIFIED' || !evidence.txHash
+        || !evidence.operationId || !evidence.checkedFields) {
+        throw new Error('Horizon verification returned no evidence');
+      }
+    } catch (err) {
+      entry.status = 'FAILED';
+      entry.lastError = `verification failed: ${safeError(err)}`;
+      entry.verification = {
+        status: 'FAILED',
+        txHash: String(payment.txId ?? ''),
+        ledger: null,
+        operationId: identity,
+        checkedFields: {
+          successful: false,
+          recipient: false,
+          asset: false,
+          amount: false,
+          memo: false,
+        },
+        checkedAt: this.now(),
+        error: safeError(err),
+      };
+      if (this.logger) this.logger.error(`[attest] verify ${invoice.memoCode} ${identity} failed: ${entry.lastError}`);
+      this.store.setAttestation(invoice.memoCode, record);
+      return {
+        record,
+        status: entry.status,
+        skipped: false,
+        txHash: entry.attestTxHash || null,
+        lastError: entry.lastError,
+        verification: entry.verification,
+      };
+    }
+
+    const verified = { ...evidence, checkedAt: evidence.checkedAt || this.now() };
+    const duplicate = this.findDuplicateAttestation(invoice, record, identity, verified);
+    if (duplicate) {
+      entry.status = 'FAILED';
+      entry.lastError = `duplicate payment rejected: transaction ${verified.txHash} operation ${verified.operationId} already attested for ${duplicate.memoCode}`;
+      entry.verification = { ...verified, status: 'REJECTED', error: entry.lastError };
+      if (this.logger) this.logger.error(`[attest] ${invoice.memoCode} ${identity}: ${entry.lastError}`);
+      this.store.setAttestation(invoice.memoCode, record);
+      return {
+        record,
+        status: entry.status,
+        skipped: false,
+        txHash: entry.attestTxHash || null,
+        lastError: entry.lastError,
+        verification: entry.verification,
+      };
+    }
+    entry.verification = verified;
+
     try {
       const out = await this.invokeMethod('record_payment', {
         operator: this.publicKey,
@@ -319,7 +430,14 @@ class AttestationService {
       }
     }
     this.store.setAttestation(invoice.memoCode, record);
-    return { record, status: entry.status, skipped: false, txHash: entry.attestTxHash || null, lastError: entry.lastError || null };
+    return {
+      record,
+      status: entry.status,
+      skipped: false,
+      txHash: entry.attestTxHash || null,
+      lastError: entry.lastError || null,
+      verification: entry.verification || null,
+    };
   }
 
   // Caller holds the mutex.
@@ -380,6 +498,7 @@ class AttestationService {
       txHash: existingAtt.txHash || null,
       lastError: existingAtt.lastError || null,
       lastAttemptAt: existingAtt.lastAttemptAt || null,
+      verification: existingAtt.verification || null,
     };
     resolution.attestation = att;
 
@@ -392,6 +511,7 @@ class AttestationService {
       asset: resolution.asset,
       memo: resolution.originalMemo,
       ledgerCreatedAt: resolution.ledgerCreatedAt || null,
+      manualResolutionId: resolution.id,
     };
     if (resolution.operationId) payment.operationId = resolution.operationId;
     if (resolution.pagingToken) payment.pagingToken = resolution.pagingToken;
@@ -427,6 +547,7 @@ class AttestationService {
 
     try {
       const result = await this.attestPayment(invoice, payment);
+      att.verification = result.verification || att.verification || null;
       if (result.status === 'ATTESTED') {
         att.status = 'CONFIRMED';
         att.txHash = result.txHash || null;

@@ -35,6 +35,7 @@ const attestation = new AttestationService({
   store,
   contractId: config.SETTLEMENT_CONTRACT_ID,
   rpcUrl: config.SOROBAN_RPC_URL,
+  horizonUrl: config.HORIZON_URL,
   operatorSecret: ATTESTATION_OPERATOR_SECRET,
   logger: console,
 });

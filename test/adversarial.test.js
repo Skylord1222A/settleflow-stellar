@@ -15,6 +15,7 @@ const { Store } = require('../server/store');
 const { createInvoice } = require('../server/invoices');
 const { reconcile, applyReconciliation } = require('../server/engine');
 const { AttestationService, buildVerifyUrl } = require('../server/attestation');
+const { makeHorizonFetch } = require('./horizon-fixture');
 const { createViews } = require('../server/views');
 const { paymentKey } = require('../server/payment-identity');
 const {
@@ -465,8 +466,10 @@ test('replay: repeated attestation sync and duplicate contract errors never doub
     store,
     contractId: CANONICAL_CONTRACT_ID,
     rpcUrl: 'https://rpc.invalid',
+    horizonUrl: 'https://horizon.invalid',
     operatorSecret: keypair.secret(),
     logger: null,
+    fetchImpl: makeHorizonFetch(store),
     createClient: async () => ({ fake: true }),
     invokeFn: async (client, method, args) => {
       calls.push(method);
@@ -504,8 +507,10 @@ test('replay: repeated attestation sync and duplicate contract errors never doub
     store: store2,
     contractId: CANONICAL_CONTRACT_ID,
     rpcUrl: 'https://rpc.invalid',
+    horizonUrl: 'https://horizon.invalid',
     operatorSecret: sdk.Keypair.random().secret(),
     logger: null,
+    fetchImpl: makeHorizonFetch(store2),
     createClient: async () => ({ fake: true }),
     invokeFn: async (client, method) => {
       errorCalls.push(method);

@@ -13,6 +13,7 @@ const vm = require('node:vm');
 const sdk = require('@stellar/stellar-sdk');
 const { Store } = require('../server/store');
 const { scanWallets } = require('../server/horizon');
+const { makeHorizonFetch } = require('./horizon-fixture');
 const { dueDateToUnix, customerHash } = require('../scripts/lib/attest');
 const {
   AttestationService,
@@ -87,8 +88,10 @@ function makeService(store, { handler = null, contractId = CONTRACT_ID, secret, 
     store,
     contractId,
     rpcUrl: 'https://rpc.invalid',
+    horizonUrl: 'https://horizon.invalid',
     operatorSecret: secret === undefined ? keypair.secret() : secret,
     logger,
+    fetchImpl: makeHorizonFetch(store),
     createClient: async () => ({ fake: true }),
     invokeFn: async (client, method, args, opts) => {
       const call = { client, method, args, opts, index: calls.length };

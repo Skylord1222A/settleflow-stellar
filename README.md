@@ -2,6 +2,8 @@
 
 **Live demo:** https://settleflow-stellar.onrender.com/?token=demo-merchant-token — **Testnet only. 4 completed trials, zero paying users, zero revenue.**
 
+**Demo video:** https://youtu.be/QtpQXBwin6Y
+
 ## Problem
 
 Stablecoin invoices become spreadsheet work when payments arrive partial, from another payer, with a wrong/missing memo or from another chain. SettleFlow deterministically matches **memo + asset + wallet** on Stellar testnet, tracks `UNPAID` / `PARTIAL` / `PAID` / `OVERPAID`, triages `UNMATCHED`, exports JSON/CSV/printable reports and can attest to Soroban. Wrong-memo and missing-memo cases get up to three deterministic resolutions; the merchant confirms one and an audit trail records it. No custody, no AI.
@@ -19,7 +21,8 @@ Proofs are testnet only; tables, run history, **Legacy Soroban contract** proofs
 | Proof | Result |
 |---|---|
 | **Canonical Soroban contract** (testnet) | `CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT` — deploy tx [`c9b38188fda7a2f4a6b8bb65fbe1194717e245d29c5ed0b2948961e5ea793cc1`](https://stellar.expert/explorer/testnet/tx/c9b38188fda7a2f4a6b8bb65fbe1194717e245d29c5ed0b2948961e5ea793cc1); `SF-KTBXNV` register tx [`4cb73b37080eba4be32869a30e5be16a6c088ca473bfd5c8d7da2e92bf0156a8`](https://stellar.expert/explorer/testnet/tx/4cb73b37080eba4be32869a30e5be16a6c088ca473bfd5c8d7da2e92bf0156a8); **18/18 MATCH** |
-| **Offline suite** | `npm test` **628/628** passed, exit 0 |
+| **Pre-attestation Horizon verification** | Backend independently re-fetches the Stellar transaction and operation on Horizon and verifies success/ledger, recipient, asset/issuer, amount and memo (plus CCTP mint hook and balance change) before `record_payment`; mismatch/failed/missing evidence blocks attestation, duplicate on-chain operations are rejected, and evidence (tx hash, ledger, operation id, checked fields, timestamp) is persisted. **Soroban remains a trusted-operator registry, not independent payment proof.** |
+| **Offline suite** | `npm test` **640/640** passed, exit 0 |
 | **Soroban contract tests** | `cargo test` **11/11** passed, exit 0 |
 | **Live Stellar USDC matching** (test token) | **200/200** testnet payments passed |
 | **CCTP V2 Base Sepolia → Stellar mints** | **20/20** live cases passed |
@@ -66,6 +69,7 @@ CI runs `npm test` and `cargo test` without secrets. API and layout: [docs/devel
 - **Testnet only; no traction.** 4 completed role-only trials, zero paying users, zero revenue; pricing is an unvalidated hypothesis; stated WTP is not revenue.
 - **Wallet flows are partial.** Phone is manual copy-and-paste first, Base MetaMask second; desktop keeps the Varial extension. SEP-7 was tried and removed from the buyer flow (`web+stellar:pay` had no completed proof). WalletConnect is planned, not built (Reown blocked; not claimed as built).
 - **Hosted new invoices are not attested.** No hosted operator secret or live writes; seeded `SF-KTBXNV` uses recorded proof, and `SF-NOPE99`→`SF-NOPE98` uses a seeded copy, not a new payment. Base CCTP needs an injected EVM wallet + relayer secret; missing USDC trustline blocks approve/burn.
+- **Soroban attestation is not independent payment proof.** Before submitting `record_payment`, the backend independently verifies the payment transaction and operation on Horizon and persists the evidence; mismatches, failed transactions, missing verification and duplicate on-chain operations are blocked. The Soroban contract remains a trusted-operator registry (single operator auth), not a trustless payment oracle.
 - **Simple auth and storage.** Bearer `MERCHANT_TOKENS`, private buyer tokens; no accounts/RBAC. Neon Postgres persistence is one JSONB snapshot (last-write-wins, not HA); **Reset demo** restores the seeded state for the default tenant only.
 - **Deterministic and offline-tested.** Exact rules, not AI. USDC proofs use a testnet test token via SDEX (Circle faucet reCAPTCHA-blocked). `npm test` is offline; the 11/11 proof file was reconstructed read-only after a write crash, with no new transactions.
 

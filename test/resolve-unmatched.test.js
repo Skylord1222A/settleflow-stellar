@@ -11,6 +11,7 @@ const path = require('node:path');
 const sdk = require('@stellar/stellar-sdk');
 const { Store } = require('../server/store');
 const { AttestationService, EXPLORER_BASE } = require('../server/attestation');
+const { makeHorizonFetch } = require('./horizon-fixture');
 const { PostgresSnapshotStore } = require('../server/pg-store');
 const { createViews } = require('../server/views');
 const { paymentKey } = require('../server/payment-identity');
@@ -120,8 +121,10 @@ function makeAttService(store, { handler = null, contractId = CANONICAL_CONTRACT
     store,
     contractId,
     rpcUrl: 'https://rpc.invalid',
+    horizonUrl: 'https://horizon.invalid',
     operatorSecret: secret === undefined ? keypair.secret() : secret,
     logger: null,
+    fetchImpl: makeHorizonFetch(store),
     createClient: async () => ({ fake: true }),
     invokeFn: async (client, method, args, invokeOpts) => {
       const index = calls.length;

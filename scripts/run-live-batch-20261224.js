@@ -1363,6 +1363,7 @@ async function main() {
         store,
         contractId: CANONICAL_CONTRACT,
         rpcUrl: config.SOROBAN_RPC_URL,
+        horizonUrl: config.HORIZON_URL,
         operatorSecret,
         logger: { error: (msg) => console.error(`  [attest] ${msg}`) },
         createClient: async () => readClient,

@@ -476,6 +476,7 @@ No new live evidence is claimed.
 | `test/phase6.test.js` — Phase 6: GitHub Actions workflow, route-module split, README cleanup and docs link checks | **4/4 passed, exit 0** | offline, no network | `test/phase6.test.js` |
 | `test/freighter.test.js` — Varial (formerly Freighter) pay-button flow (Prepare/Submit API + pay-page UI), editable buyer amount and phone card order | **37/37 passed, exit 0** | offline, mocked wallet/Horizon | `test/freighter.test.js` |
 | `test/attestation.test.js` — auto-attestation, watcher sync, retries, verify links | **23/23 passed, exit 0** | offline, mocked Soroban invoke | `test/attestation.test.js` |
+| `test/payment-verification.test.js` — independent Horizon verification before attestation: exact tx/operation match, evidence persistence, wrong recipient/asset/issuer/amount/memo, failed tx, missing/unverified payment, duplicate replay, forged manual resolution, CCTP mint verification | **12/12 passed, exit 0** | offline, mocked Horizon and Soroban invoke | `test/payment-verification.test.js` |
 | `test/resolve-unmatched.test.js` — deterministic suggestions, confirm/undo, attestation lifecycle, persistence, report/CSV/buyer agreement, demo seed | **20/20 passed, exit 0** | offline, mocked Soroban invoke, fake Postgres snapshot pool | `test/resolve-unmatched.test.js` |
 | `test/resolve-unmatched-api.test.js` — merchant auth gate, tenant/shared-wallet isolation, simultaneous double-click resolution, undo lock, buyer/report/CSV agreement, demo reset | **5/5 passed, exit 0** | offline, ephemeral server + temp store | `test/resolve-unmatched-api.test.js` |
 | `test/seed-attestation.test.js` — seeded `SF-KTBXNV` proof match, reset persistence, mismatch/missing-proof rejection | **4/4 passed, exit 0** | offline, no network | `test/seed-attestation.test.js` |
@@ -484,6 +485,7 @@ No new live evidence is claimed.
 | **Adversarial audit — `test/adversarial.test.js`** (2026-12-24, commit `fb099c5`) | **10/10 passed, exit 0** (pre-fix repro was 7 passed / 3 failed, exit 1) | offline, no network | `test/adversarial.test.js` |
 | **Full suite — adversarial audit batch** (`npm test`, offline, 2026-12-24, commit `fb099c5`) | **595/595 passed, 0 failed, exit 0** — two clean-commit runs; targeted regression 66/66 exit 0; `cargo test` **11/11 passed, 0 failed, exit 0** | offline, no network; mocked Horizon/Soroban/Postgres and simulated engine — **not live testnet proof** | `npm test`, `cargo test --manifest-path contracts/settlement-registry/Cargo.toml` |
 | **Full suite — live-batch docs + UI clarity** (`npm test`, offline, 2026-12-24, pre-commit working tree) | **597/597 passed, 0 failed, exit 0** (144.99s); `cargo test` **11/11 passed, 0 failed, exit 0** | offline, no network; mocked Horizon/Soroban/Postgres and simulated engine — **not live testnet proof** | `npm test`, `cargo test --manifest-path contracts/settlement-registry/Cargo.toml` |
+| **Full suite — Horizon verification before attestation** (`npm test`, offline, 2026-12-29, branch `settleflow-payment-verification`) | **640/640 passed, 0 failed, exit 0** (148.01s); `cargo test` **11/11 passed, 0 failed, exit 0** | offline, no network; mocked Horizon/Soroban/Postgres and simulated engine — **not live testnet proof** | `npm test`, `cargo test --manifest-path contracts/settlement-registry/Cargo.toml` |
 
 **Honest USDC line:** the Circle testnet faucet is gated by Google reCAPTCHA
 (`RECAPTCHA_ERROR` — exact response in `proofs/circle-faucet-attempt.json`),
@@ -806,6 +808,21 @@ only; no merchant signature is required, so the contract does not
 cryptographically prove merchant ownership of that address. All security rests
 on protecting the operator secret (kept in `.env` only); read functions are
 public.
+
+**Pre-attestation Horizon verification (backend, 2026-12-29):** before any
+`register_invoice` / `record_payment` flow submits a payment attestation, the
+backend independently re-fetches the transaction and operation from Stellar
+Horizon and verifies: transaction success and ledger, recipient wallet,
+asset/issuer, amount, and memo (classic payments) or the CCTP `mint_and_forward`
+hook, forwarder contract, net amount and delivered balance change (CCTP mints).
+The verification evidence (tx hash, ledger, operation id, checked fields,
+timestamp) is persisted with the attestation record; mismatched, failed,
+missing or unverified payments are blocked with a `FAILED` error state, and a
+duplicate on-chain operation already attested for another invoice is rejected
+(`REJECTED`, no second `record_payment`). This verification is performed by the
+backend, not by the Soroban contract: the contract remains a **trusted-operator
+registry**, not independent payment proof or a trustless oracle. Offline
+adversarial coverage is in `test/payment-verification.test.js` (12/12 passed).
 
 Rust unit tests (`cargo test`, 11/11 passing) cover: status flow, register
 requiring operator auth and storing merchant without a signature,
