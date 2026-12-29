@@ -2,7 +2,7 @@
   "name": "settleflow-stellar",
   "version": "0.1.0",
   "private": true,
-  "description": "SettleFlow - stablecoin invoice reconciliation on Stellar testnet (Stellar Hacks scaffold)",
+  "description": "SettleFlow - stablecoin invoice reconciliation with Soroban attestation on Stellar testnet",
   "type": "commonjs",
   "main": "server/index.js",
   "scripts": {
