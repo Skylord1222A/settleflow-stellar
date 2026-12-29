@@ -64,10 +64,13 @@ function normalizeHorizonPayment(record) {
 
 // Fetch one page of payments for a wallet from Horizon.
 // Uses the public Horizon REST API with join=transactions so the memo is included.
+const PAGE_LIMIT = 50;
+const MAX_PAGES_PER_SCAN = 1000;
+
 async function fetchWalletPayments(horizonUrl, wallet, cursor) {
   const url = new URL(`${horizonUrl.replace(/\/$/, '')}/accounts/${wallet}/payments`);
   url.searchParams.set('order', 'asc');
-  url.searchParams.set('limit', '50');
+  url.searchParams.set('limit', String(PAGE_LIMIT));
   url.searchParams.set('join', 'transactions');
   if (cursor) url.searchParams.set('cursor', cursor);
 
@@ -77,6 +80,36 @@ async function fetchWalletPayments(horizonUrl, wallet, cursor) {
     throw new Error(`Horizon ${res.status} for ${wallet}: ${body.slice(0, 200)}`);
   }
   return res.json();
+}
+
+function nextPageLink(page, horizonUrl) {
+  const next = page?._links?.next;
+  const href = typeof next === 'string' ? next : next?.href;
+  if (!href) return null;
+  try {
+    const base = `${String(horizonUrl || 'https://horizon.invalid').replace(/\/$/, '')}/`;
+    const cursor = new URL(href, base).searchParams.get('cursor');
+    return { cursor: cursor === null || cursor === '' ? null : cursor };
+  } catch {
+    return null;
+  }
+}
+
+function comparePagingTokens(a, b) {
+  const left = String(a);
+  const right = String(b);
+  if (/^\d+$/.test(left) && /^\d+$/.test(right)) {
+    const x = BigInt(left);
+    const y = BigInt(right);
+    return x < y ? -1 : x > y ? 1 : 0;
+  }
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function cursorAdvances(current, next) {
+  if (next === undefined || next === null || String(next) === '') return false;
+  if (current === undefined || current === null || String(current) === '' || current === 'now') return true;
+  return comparePagingTokens(current, next) < 0;
 }
 
 // Latest payment paging token for a wallet, or null when the wallet has no
@@ -124,71 +157,105 @@ async function scanWallets(store, { horizonUrl, logger = console, wallets, attes
       if (cursor === 'now') {
         cursor = await ensureWalletBaseline(store, { horizonUrl, wallet });
       }
-      const page = await fetchWalletPayments(horizonUrl, wallet, cursor);
-      const records = page._embedded?.records || [];
-      const payments = records
-        .map(normalizeHorizonPayment)
-        .filter(Boolean);
-      summary.checked += payments.length;
 
-      // Skip anything already persisted (matched or unmatched), so re-polls
-      // and duplicate operations in one page are counted once. Identity is
-      // operation id / paging token; txId is only a legacy fallback.
-      const knownKeys = new Set();
-      const seenTxIds = new Set();
-      const legacyTxIds = new Set();
-      for (const p of store.listPayments()) {
-        for (const k of paymentKeys(p)) knownKeys.add(k);
-        if (p.txId !== undefined && p.txId !== null) seenTxIds.add(String(p.txId));
-        if (!hasOperationIdentity(p) && p.txId !== undefined && p.txId !== null) {
-          legacyTxIds.add(String(p.txId));
-        }
-      }
-      const fresh = [];
-      for (const p of payments) {
-        const opKeys = operationKeys(p);
-        const txId = p.txId === undefined || p.txId === null ? '' : String(p.txId);
-        const duplicate = opKeys.length > 0
-          ? opKeys.some((k) => knownKeys.has(k)) || legacyTxIds.has(txId)
-          : seenTxIds.has(txId);
-        if (duplicate) {
-          summary.duplicates++;
-          continue;
-        }
-        for (const k of paymentKeys(p)) knownKeys.add(k);
-        if (txId) {
-          seenTxIds.add(txId);
-          if (!hasOperationIdentity(p)) legacyTxIds.add(txId);
-        }
-        fresh.push(p);
-      }
+      const visitedCursors = new Set();
+      let pages = 0;
 
-      if (fresh.length > 0) {
-        const outcome = reconcile(store.listInvoices(), fresh);
-        applyReconciliation(store, outcome);
-        summary.applied += outcome.applied.length;
-        summary.unmatched += outcome.unmatched.length;
-        summary.duplicates += outcome.duplicates.length;
+      while (true) {
+        const requestCursor = cursor || null;
+        if (requestCursor !== null) {
+          if (visitedCursors.has(String(requestCursor))) break;
+          visitedCursors.add(String(requestCursor));
+        }
 
-        if (attestation && outcome.applied.length > 0) {
-          const memos = [...new Set(outcome.applied.map((p) => p.memo))];
-          for (const memo of memos) {
-            const invoice = store.getInvoiceByMemo(memo);
-            if (!invoice) continue;
-            try {
-              await attestation.syncInvoice(invoice);
-            } catch (err) {
-              if (logger) logger.error(`[attest] invoice ${memo}: ${err.message}`);
+        const page = await fetchWalletPayments(horizonUrl, wallet, requestCursor);
+        pages++;
+        const records = Array.isArray(page?._embedded?.records) ? page._embedded.records : [];
+        if (records.length === 0) break;
+
+        const payments = records
+          .map(normalizeHorizonPayment)
+          .filter(Boolean);
+        summary.checked += payments.length;
+
+        // Skip anything already persisted (matched or unmatched), so re-polls,
+        // duplicate operations in one page, and overlapping pages are counted
+        // once. Identity is operation id / paging token; txId is only a legacy
+        // fallback.
+        const knownKeys = new Set();
+        const seenTxIds = new Set();
+        const legacyTxIds = new Set();
+        for (const p of store.listPayments()) {
+          for (const k of paymentKeys(p)) knownKeys.add(k);
+          if (p.txId !== undefined && p.txId !== null) seenTxIds.add(String(p.txId));
+          if (!hasOperationIdentity(p) && p.txId !== undefined && p.txId !== null) {
+            legacyTxIds.add(String(p.txId));
+          }
+        }
+        const fresh = [];
+        for (const p of payments) {
+          const opKeys = operationKeys(p);
+          const txId = p.txId === undefined || p.txId === null ? '' : String(p.txId);
+          const duplicate = opKeys.length > 0
+            ? opKeys.some((k) => knownKeys.has(k)) || legacyTxIds.has(txId)
+            : seenTxIds.has(txId);
+          if (duplicate) {
+            summary.duplicates++;
+            continue;
+          }
+          for (const k of paymentKeys(p)) knownKeys.add(k);
+          if (txId) {
+            seenTxIds.add(txId);
+            if (!hasOperationIdentity(p)) legacyTxIds.add(txId);
+          }
+          fresh.push(p);
+        }
+
+        if (fresh.length > 0) {
+          const outcome = reconcile(store.listInvoices(), fresh);
+          applyReconciliation(store, outcome);
+          summary.applied += outcome.applied.length;
+          summary.unmatched += outcome.unmatched.length;
+          summary.duplicates += outcome.duplicates.length;
+
+          if (attestation && outcome.applied.length > 0) {
+            const memos = [...new Set(outcome.applied.map((p) => p.memo))];
+            for (const memo of memos) {
+              const invoice = store.getInvoiceByMemo(memo);
+              if (!invoice) continue;
+              try {
+                await attestation.syncInvoice(invoice);
+              } catch (err) {
+                if (logger) logger.error(`[attest] invoice ${memo}: ${err.message}`);
+              }
             }
           }
         }
-      }
 
-      // Advance past the last record in the page, even if it was a
-      // non-payment operation that normalizeHorizonPayment ignored.
-      const lastRecord = records[records.length - 1];
-      const last = lastRecord?.paging_token || (paymentsLast(payments));
-      if (last && last !== cursor) store.setCursor(wallet, last);
+        // Advance past the last record in the page, even if it was a
+        // non-payment operation that normalizeHorizonPayment ignored. Persist
+        // only after the page's payments are saved; a crash before this leaves
+        // the previous cursor, and retrying is idempotent via operation dedup.
+        const lastRecord = records[records.length - 1];
+        const lastToken = lastRecord?.paging_token || paymentsLast(payments);
+        if (!lastToken || !cursorAdvances(requestCursor, lastToken)) break;
+        const advancedCursor = String(lastToken);
+        if (store.getCursor(wallet) !== advancedCursor) {
+          store.setCursor(wallet, advancedCursor);
+        }
+        cursor = advancedCursor;
+
+        const nextLink = nextPageLink(page, horizonUrl);
+        if (!nextLink) break;
+        const nextCursor = nextLink.cursor || advancedCursor;
+        if (nextCursor !== advancedCursor) {
+          if (!cursorAdvances(advancedCursor, nextCursor)) break;
+          if (visitedCursors.has(String(nextCursor))) break;
+        }
+        if (String(nextCursor) === String(requestCursor)) break;
+        if (pages >= MAX_PAGES_PER_SCAN) break;
+        cursor = nextCursor;
+      }
     } catch (err) {
       summary.errors.push({ wallet, message: err.message });
       if (logger) logger.error(`[horizon] wallet ${wallet}: ${err.message}`);
