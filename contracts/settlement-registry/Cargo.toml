@@ -3,7 +3,7 @@ name = "settlement-registry"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "SettleFlow Soroban settlement registry (SCAFFOLD ONLY - not deployed, not built as part of the hack milestone)"
+description = "SettleFlow Soroban trusted-operator settlement registry: deployed testnet invoice and payment attestation log (no custody or value transfer)"
 
 [lib]
 crate-type = ["cdylib"]

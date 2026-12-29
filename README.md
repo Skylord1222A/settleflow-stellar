@@ -21,13 +21,25 @@ Proofs are testnet only; tables, run history, **Legacy Soroban contract** proofs
 | Proof | Result |
 |---|---|
 | **Canonical Soroban contract** (testnet) | `CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT` — deploy tx [`c9b38188fda7a2f4a6b8bb65fbe1194717e245d29c5ed0b2948961e5ea793cc1`](https://stellar.expert/explorer/testnet/tx/c9b38188fda7a2f4a6b8bb65fbe1194717e245d29c5ed0b2948961e5ea793cc1); `SF-KTBXNV` register tx [`4cb73b37080eba4be32869a30e5be16a6c088ca473bfd5c8d7da2e92bf0156a8`](https://stellar.expert/explorer/testnet/tx/4cb73b37080eba4be32869a30e5be16a6c088ca473bfd5c8d7da2e92bf0156a8); **18/18 MATCH** |
-| **Pre-attestation Horizon verification** | Backend independently re-fetches the Stellar transaction and operation on Horizon and verifies success/ledger, recipient, asset/issuer, amount and memo (plus CCTP mint hook and balance change) before `record_payment`; mismatch/failed/missing evidence blocks attestation, duplicate on-chain operations are rejected, and evidence (tx hash, ledger, operation id, checked fields, timestamp) is persisted. **Soroban remains a trusted-operator registry, not independent payment proof.** |
+| **Horizon verification before attestation** | Backend independently re-fetches the Stellar transaction and operation on Horizon and verifies success/ledger, recipient, asset/issuer, amount and memo (plus CCTP mint hook and balance change) before `record_payment`; mismatch/failed/missing evidence blocks attestation, duplicate on-chain operations are rejected, and evidence (tx hash, ledger, operation id, checked fields, timestamp) is persisted. **Soroban remains a trusted-operator registry, not independent payment proof.** |
 | **Offline suite** | `npm test` **640/640** passed, exit 0 |
 | **Soroban contract tests** | `cargo test` **11/11** passed, exit 0 |
 | **Live Stellar USDC matching** (test token) | **200/200** testnet payments passed |
 | **CCTP V2 Base Sepolia → Stellar mints** | **20/20** live cases passed |
 | **Fresh live batch (2026-12-24)** | **11/11** cases passed; Soroban read-back **30/30 MATCH** |
 | **Exact XLM live proof (`SF-KTBXNV`)** | [`d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795`](https://horizon-testnet.stellar.org/transactions/d65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795) |
+
+## Screenshots
+
+Existing screenshots from the running app (also in [docs/proofs.md](docs/proofs.md#screenshots)):
+
+| Dashboard | Buyer payment page |
+|---|---|
+| ![Dashboard](docs/screenshots/01-dashboard.png) | ![Buyer payment page](docs/screenshots/02-buyer-payment-page.png) |
+
+| Pricing hypothesis | Settlement report |
+|---|---|
+| ![Pricing hypothesis](docs/screenshots/03-pricing-hypothesis.png) | ![Settlement report](docs/screenshots/04-settlement-report.png) |
 
 ## Real trial examples (role-only)
 
