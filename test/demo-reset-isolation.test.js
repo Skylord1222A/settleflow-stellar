@@ -16,7 +16,7 @@ const SHARED_WALLET = 'GB2PEOPZIZZTFATI3ZVRGFN43ENHHTQ7ABJFEIR2EHMYKWOYR4FZBCDR'
 const DEFAULT_ONLY_WALLET = 'GBTEHTVE3AVMIGEMFL5QAKGFBURXTIJTG6XLHWMKO3CJ7FX3WXGIPR2E';
 const PAYER = 'GCUSYQ7SF2IL7E63EBUK2RAG4G2O4IVMK5WLPOJTPD4ABPVCCSCQ766V';
 const CANONICAL_CONTRACT_ID = 'CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT';
-const SEED_PROOF_TX = '4cb73b37080eba4be32869a30e5be16a6c088ca473bfd5c8d7da2e92bf0156a8';
+const SEED_RECORD_PAYMENT_TX = 'e5232f6f3064c51d88f2959b43356a6abb7836936f85d0a8d0c7e2b0d1cd7c9e';
 
 let server = null;
 let store = null;
@@ -385,13 +385,13 @@ test('adversarial: default demo reset restores default only and leaves tenant-b 
   assert.equal(ktbxnv.attestation.status, 'REGISTERED');
   assert.equal(
     ktbxnv.verifyUrl,
-    `https://stellar.expert/explorer/testnet/tx/${SEED_PROOF_TX}`
+    `https://stellar.expert/explorer/testnet/tx/${SEED_RECORD_PAYMENT_TX}`
   );
   const buyerKtbxnv = await req('/api/pay/SF-KTBXNV?token=demo-sf-ktbxnv');
   assert.equal(buyerKtbxnv.status, 200);
   assert.equal(
     buyerKtbxnv.json.verifyUrl,
-    `https://stellar.expert/explorer/testnet/tx/${SEED_PROOF_TX}`
+    `https://stellar.expert/explorer/testnet/tx/${SEED_RECORD_PAYMENT_TX}`
   );
 
   const defaultResolutions = await req('/api/resolutions', { token: TOKEN_DEFAULT });

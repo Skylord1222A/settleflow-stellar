@@ -164,6 +164,7 @@ test('honest labels: README limits reflect 4 completed trials, paying users/reve
   assert.match(readme, /SEP-7 was tried and removed from the buyer flow/i);
   assert.match(readme, /SF-Q7JM67/);
   assert.match(readme, /Web\+stellar:pay/i);
+  assert.ok(!readme.includes('<details>'), 'full trial details belong in docs/proofs.md');
   assert.match(proofs, /## Trial 2 — 2026-12-24 phone trial \(role-only\)/);
   assert.match(proofs, /## Trial 3 — 2026-12-25 WAT laptop trial \(role-only\)/);
   assert.match(proofs, /## Trial 4 — 2026-12-25 WAT cross-chain trial \(role-only\)/);
@@ -202,18 +203,15 @@ test('honest labels: README limits reflect 4 completed trials, paying users/reve
     '330fe746753bbab0ce1898ff377381d0547bbe202596f8c5dc807568e07df04d',
   ];
   for (const h of hashes) {
-    assert.ok(readme.includes(h), `README missing Trial 2 tx ${h}`);
     assert.ok(proofs.includes(h), `docs/proofs.md missing Trial 2 tx ${h}`);
     assert.ok(JSON.stringify(trial2).includes(h), `proofs/trial-2.json missing Trial 2 tx ${h}`);
   }
   for (const h of trial3Hashes) {
-    assert.ok(readme.includes(h), `README missing Trial 3 tx ${h}`);
     assert.ok(proofs.includes(h), `docs/proofs.md missing Trial 3 tx ${h}`);
     assert.ok(JSON.stringify(trial3).includes(h), `proofs/trial-3.json missing Trial 3 tx ${h}`);
   }
   for (const h of trial4Hashes) {
     const bare = h.startsWith('0x') ? h.slice(2) : h;
-    assert.ok(readme.toLowerCase().includes(h.toLowerCase()), `README missing Trial 4 tx ${h}`);
     assert.ok(proofs.toLowerCase().includes(h.toLowerCase()), `docs/proofs.md missing Trial 4 tx ${h}`);
     assert.ok(JSON.stringify(trial4).toLowerCase().includes(h.toLowerCase()), `proofs/trial-4.json missing Trial 4 tx ${h}`);
     assert.ok(bare.length >= 64);

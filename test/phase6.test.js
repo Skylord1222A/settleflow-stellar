@@ -72,8 +72,12 @@ test('readme: concise problem, judge demo 3 steps, proof summary, how to run, ho
   assert.match(readme, /^## Honest limits$/m);
   assert.match(readme, /^## Docs$/m);
   assert.equal((readme.match(/^## Honest limits$/gm) || []).length, 1, 'honest limits once');
+  assert.ok(readme.includes('When a crypto client pays wrong, SettleFlow helps you fix the books in one click.'));
+  assert.ok(readme.includes('If SF-NOPE98 already shows PAID, click Reset demo first.'));
+  assert.ok(!/^## Screenshots$/m.test(readme), 'README screenshots section removed');
+  assert.ok(!readme.includes('<details>'), 'README collapsed details removed');
   assert.ok(readme.includes('https://settleflow-stellar.onrender.com'));
-  assert.ok((readme.match(HASH_RE) || []).length >= 10, 'key tx hashes stay in README');
+  assert.ok(new Set(readme.match(HASH_RE) || []).size >= 5, 'key tx hashes stay in README');
   assert.ok(readme.includes('CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT'));
   assert.ok(!readme.includes('CDZ3QBNDYO62IMO2H5KRNVRBUCKRE5RQUN4NWPUAL3AVI2L7QFDQQUEE'), 'legacy IDs moved to docs');
   assert.match(readme, /18\/18 MATCH/);

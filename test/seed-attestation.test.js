@@ -68,8 +68,9 @@ test('seed attestation: SF-KTBXNV is seeded from the real proof and matches the 
   assert.equal(payment.attestTxHash, proof.transactions.recordPayment[0]);
   assert.equal(
     buildVerifyUrl({ contractId: CANONICAL_DEMO_CONTRACT_ID, attestation: record }),
-    `https://stellar.expert/explorer/testnet/tx/${proof.transactions.registerInvoice}`
+    `https://stellar.expert/explorer/testnet/tx/${proof.transactions.recordPayment[0]}`
   );
+  assert.notEqual(proof.transactions.recordPayment[0], proof.transactions.registerInvoice);
 });
 
 test('seed attestation: reset restores the confirmed record after it was overwritten or cleared', (t) => {

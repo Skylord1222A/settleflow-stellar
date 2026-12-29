@@ -1993,7 +1993,7 @@ test('artifacts: contract Cargo.toml, Cargo.lock and built wasm are committed to
 test('artifacts: every 64-hex hash mentioned in README exists in a proof file', () => {
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   const hashes = new Set(readme.match(/\b[0-9a-f]{64}\b/g) || []);
-  assert.ok(hashes.size >= 10, `expected several hashes, got ${hashes.size}`);
+  assert.ok(hashes.size >= 5, `expected key proof hashes, got ${hashes.size}`);
   // Every committed public proof record counts (XLM cases, wallet setup,
   // Soroban deploy/registry, Circle faucet attempt, SDEX quote/acquire, USDC cases).
   const proofText = fs.readdirSync(path.join(ROOT, 'proofs'))

@@ -33,6 +33,7 @@ const ROOT = path.join(__dirname, '..');
 const SEED_PATH = path.join(ROOT, 'seed', 'demo-store.json');
 const CANONICAL_CONTRACT_ID = 'CBKYCYPWWD73MBXB5ZD3UEUKTDV45JSB6SA5UTJUMPW546YWXL6E2HLT';
 const SEED_REGISTER_TX = '4cb73b37080eba4be32869a30e5be16a6c088ca473bfd5c8d7da2e92bf0156a8';
+const SEED_RECORD_PAYMENT_TX = 'e5232f6f3064c51d88f2959b43356a6abb7836936f85d0a8d0c7e2b0d1cd7c9e';
 const SEEDED_PAYMENT_TX = 'd65ba75e58fa4fbb786bc47c33c2dbad7d6b2d6f63c9c2a6e23d3778b9d0f795';
 const REAL_DEMO_TX = 'b14f31e306e2e68c5dfea610e7a0ed22ebb8cc18befeb84e17a6c2a7d781eebe';
 const DEMO_KEY = 'op:27168610199826433';
@@ -685,7 +686,7 @@ test('seed: due dates, SF-NOPE98 ranking and SF-KTBXNV real Verify URL on dashbo
   assert.equal(store.getAttestation('SF-KTBXNV').payments[SEEDED_PAYMENT_TX].status, 'ATTESTED');
   const dash = views.invoiceView(seededInvoice);
   const buyer = views.buyerPayView(seededInvoice);
-  const expected = `https://stellar.expert/explorer/testnet/tx/${SEED_REGISTER_TX}`;
+  const expected = `https://stellar.expert/explorer/testnet/tx/${SEED_RECORD_PAYMENT_TX}`;
   assert.equal(dash.verifyUrl, expected);
   assert.equal(dash.attestation.status, 'REGISTERED');
   assert.equal(dash.attestation.registerTxHash, SEED_REGISTER_TX);

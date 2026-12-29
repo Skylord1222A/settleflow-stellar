@@ -134,6 +134,19 @@ test('attestation helpers: explorer URLs are strict and verify URL requires on-c
   assert.equal(
     buildVerifyUrl({
       contractId: CONTRACT_ID,
+      attestation: {
+        contractId: CONTRACT_ID,
+        status: 'REGISTERED',
+        registerTxHash: TX_A,
+        payments: { op: { status: 'ATTESTED', attestTxHash: TX_B } },
+      },
+    }),
+    `${EXPLORER_BASE}/tx/${TX_B}`,
+    'attested payment verify link must point to record_payment, not invoice registration'
+  );
+  assert.equal(
+    buildVerifyUrl({
+      contractId: CONTRACT_ID,
       attestation: { contractId: CONTRACT_ID, status: 'REGISTERED', registerTxHash: null },
     }),
     `${EXPLORER_BASE}/contract/${CONTRACT_ID}`

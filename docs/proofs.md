@@ -948,9 +948,10 @@ logged, returned, or committed), the server attests automatically:
   truncated error and retried by `processPending()` on startup, on manual
   `POST /api/scan`, and on every background watcher cycle.
 - **Verify links and labels:** dashboard rows show **Verify attestation on Stellar**
-  only after that invoice or payment is confirmed on-chain — the
-  registration/attestation transaction when available, otherwise the contract
-  page for an already-on-chain record. Other dashboard rows use
+  only after that invoice or payment is confirmed on-chain — the `record_payment`
+  transaction when available, otherwise the registration transaction when
+  available, otherwise the contract page for an already-on-chain record. Other
+  dashboard rows use
   **Payment on Horizon · Soroban attestation not submitted** (or **No payment on
   Horizon · Soroban attestation not submitted** before payment), never the old
   old unconfirmed label. The full buyer page shows **Verify on Stellar**
